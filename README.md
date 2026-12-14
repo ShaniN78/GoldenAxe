@@ -85,6 +85,14 @@ I also rebuilt Wolfenstein 3D in C# as [Wolfenshine](https://github.com/deanthec
 
 [![The same Wolfenshine corridor split diagonally between enhanced lighting and the original-style renderer](img/wolfenshine-comparison.png)](https://github.com/deanthecoder/Wolfenshine)
 
+## Copyright & Disclaimer
+
+Golden Axe and all associated characters, artwork, music, sound effects and trademarks are the property of SEGA and their respective rights holders.
+
+This is a personal, non-commercial project created for educational purposes and out of a lifelong appreciation for the original arcade game.
+
+This unofficial project is not affiliated with, endorsed by or sponsored by SEGA. No ownership of the original game assets is claimed.
+
 ## Credits
 
 Thank you to **atomic14** for documenting the System 16B arcade data. The campaign targets the US set 6 release. Golden Axe, its artwork, music and sound effects belong to Sega. The code license below applies to the source.
