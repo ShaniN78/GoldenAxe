@@ -2214,6 +2214,14 @@ internal sealed class Game
     {
         if (Ground(actor.X, actor.Z) < 5248 || Project(actor.X, actor.Z, actor.Y).Y <= ArcadeData.Height + 40)
             return false;
+        // The smoothed view can still show the top of a thrown fighter below the gameplay camera.
+        if (actor.IsEnemy)
+        {
+            var pose = actor.Animation.Current;
+            var top = ProjectView(actor.X, actor.Z, actor.Y).Y + pose.Dy + m_data.Frames[pose.Frame].Oy;
+            if (top < ArcadeData.Height)
+                return false;
+        }
         if (actor == Hero || actor.Rider == Hero)
             EmitSound(ArcadeSound.Land, actor);
         Damage(actor, actor.Health);
@@ -2223,10 +2231,10 @@ internal sealed class Game
             rider.Mount = null;
             Damage(rider, rider.Health);
             actor.SetState(FighterState.Gone);
-            Die(rider);
+            Die(rider, fellIntoPit: true);
         }
         else
-            Die(actor);
+            Die(actor, fellIntoPit: true);
         return true;
     }
 
@@ -2519,14 +2527,16 @@ internal sealed class Game
             heavy));
     }
 
-    private void Die(Fighter actor)
+    private void Die(Fighter actor, bool fellIntoPit = false)
     {
         if (actor == Hero)
             actor.SetState(FighterState.Respawning);
         else
         {
             Kills++;
-            if (actor.IsEnemy)
+            if (fellIntoPit)
+                actor.SetState(FighterState.Gone);
+            else if (actor.IsEnemy)
             {
                 actor.Flash = actor.Invulnerable = 0;
                 if (actor.Kind == ActorKind.DeathAdder && AreaIndex == ArcadeData.AreaCount - 1)

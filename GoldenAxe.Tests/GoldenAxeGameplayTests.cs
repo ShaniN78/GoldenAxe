@@ -2887,6 +2887,22 @@ public class GoldenAxeGameplayTests
     }
 
     [Test]
+    public void EnemyThrownLeftIntoPitLeavesNoSuspendedStoneBody()
+    {
+        var game = new Game(m_areas[2]);
+        AdvanceTo(game, 4625);
+        var enemy = game.Add(ActorKind.Heninger, Moves.Heninger, 0x18, 16, 4823, 4184);
+        enemy.SetState(FighterState.Flying, enemy.Moves.Fly);
+        enemy.Vx = -3;
+        enemy.Y = 5200;
+        var kills = game.Kills;
+        game.Tick(default);
+        Assert.That(enemy.IsGone, Is.True);
+        Assert.That(game.Kills, Is.EqualTo(kills + 1));
+        Assert.That(game.StoneBodies, Does.Not.Contain(enemy));
+    }
+
+    [Test]
     public void PitFallPlaysOneLandingThud([Range(0, 2)] int character, [Range(0, 3)] int mount)
     {
         var game = new Game(m_areas[2], character);
