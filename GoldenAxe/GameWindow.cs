@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Threading;
@@ -22,6 +23,14 @@ internal sealed class GameWindow : Window
     private bool m_fullscreenKeyHeld;
     private readonly Campaign m_campaign;
     private GamepadController m_gamepad;
+    private readonly TextBlock m_padNotice = new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+        Background = new SolidColorBrush(Color.FromArgb(210, 16, 16, 20)), Foreground = Brushes.White,
+        Margin = new Thickness(12), Padding = new Thickness(10, 6),
+        TextTrimming = TextTrimming.CharacterEllipsis, IsHitTestVisible = false, IsVisible = false
+    };
+    private double m_noticeTime;
 
     public GameWindow(bool sound)
     {
@@ -33,7 +42,7 @@ internal sealed class GameWindow : Window
         MinHeight = ArcadeData.Height;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brushes.Black;
-        Content = new Grid { ClipToBounds = true, Children = { m_backdrop, m_image } };
+        Content = new Grid { ClipToBounds = true, Children = { m_backdrop, m_image, m_padNotice } };
         PropertyChanged += (_, change) =>
         {
             if (change.Property == WindowStateProperty)
@@ -44,6 +53,13 @@ internal sealed class GameWindow : Window
         Opened += (_, _) =>
         {
             m_gamepad = GamepadController.TryOpen(m_campaign.SetGamepadKey);
+            if (m_gamepad != null)
+                m_gamepad.Connected += name =>
+                {
+                    m_padNotice.Text = $"Connected · {name}";
+                    m_padNotice.IsVisible = true;
+                    m_noticeTime = 3;
+                };
             m_clock.Start();
             m_timer.Start();
         };
@@ -113,6 +129,12 @@ internal sealed class GameWindow : Window
         var elapsed = m_clock.Elapsed.TotalSeconds;
         m_clock.Restart();
         m_gamepad?.Poll(IsActive);
+        if (m_padNotice.IsVisible)
+        {
+            m_noticeTime -= elapsed;
+            m_padNotice.Opacity = Math.Clamp(m_noticeTime * 2, 0, 1);
+            m_padNotice.IsVisible = m_noticeTime > 0;
+        }
         m_campaign.Update(elapsed);
         m_campaign.CopyFrame(m_frame);
         m_image.Update(m_frame, ClientSize, RenderScaling);

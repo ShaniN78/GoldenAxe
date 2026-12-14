@@ -50,7 +50,7 @@ Only use these steps for a copy you downloaded directly from [this project's Git
 
 If macOS says the app **will damage your computer** or that it **is damaged**, don't override the warning. See [Apple's guide to opening apps safely](https://support.apple.com/en-gb/102445).
 
-Press a key or the left face button on a connected gamepad to start. At the skull, move left or right to rotate the heroes and up or down to choose Easy, Arcade, or Hard, then press Attack to confirm both. Arcade is the default. Easy gives four health bars, reduces enemy health by 25%, and prevents camp thieves from stealing your potions. Arcade and Hard give three health bars. Hard increases enemy health by 25%. Difficulty is included in saved games.
+Press a key or any face button on a connected gamepad to start. At the skull, move left or right to rotate the heroes and up or down to choose Easy, Arcade, or Hard, then press Attack to confirm both. Arcade is the default. Easy gives four health bars, reduces enemy health by 25%, and prevents camp thieves from stealing your potions. Arcade and Hard give three health bars. Hard increases enemy health by 25%. Difficulty is included in saved games.
 
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
@@ -66,6 +66,10 @@ Press a key or the left face button on a connected gamepad to start. At the skul
 | Save the start of the current area | F5 | — |
 | Load the saved area | F9 | — |
 | Return from hero selection to the title | Esc | Back / View / Create |
+
+Plug in a controller at any time. Its name appears briefly in the corner. If you have several connected, press a button or move the stick or D-pad on the one you want to use.
+
+For USB controllers without an SDL mapping, try buttons 1, 2 and 3 for attack, magic and jump. Button 5 acts as the left shoulder. Back and Start use buttons 7 and 8, or 9 and 10 on controllers with ten or more buttons. Physical labels vary by model.
 
 CRT is on by default and softens horizontal pixel transitions while adding scanlines and subtle RGB phosphor stripes. Original shows the unfiltered pixels. The effect fades out at small window sizes to avoid banding.
 
