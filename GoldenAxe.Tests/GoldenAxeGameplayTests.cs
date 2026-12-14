@@ -113,6 +113,29 @@ public class GoldenAxeGameplayTests
     }
 
     [Test]
+    public void RevisitedFadesInGlintsOnceAndRespectsTitleBrightness()
+    {
+        var title = AnimatedTitle.Load(m_areas[0]);
+        var screen = new PixelScreenData(ArcadeData.Width, ArcadeData.Height, title.Palette);
+        var pixels = new int[screen.Width * screen.Height];
+        int Sample(int tick, double brightness = 1)
+        {
+            title.Draw(screen, title.Palette, tick, 900, brightness);
+            screen.CopyToBgra(pixels);
+            // Blue reflection near the top of the R.
+            return pixels[191 * screen.Width + 124] & 0xffffff;
+        }
+
+        var settled = Sample(370);
+        Assert.That(settled, Is.EqualTo(0x366bdf));
+        Assert.That(Sample(311) & 255, Is.InRange((Sample(266) & 255) + 1, (settled & 255) - 1));
+        Assert.That(Sample(414) >> 16, Is.GreaterThan(settled >> 16));
+        Assert.That(Sample(500), Is.EqualTo(settled));
+        Assert.That(Sample(700), Is.EqualTo(settled));
+        Assert.That(Sample(414, 0), Is.Zero);
+    }
+
+    [Test]
     public void StationaryEnemiesReachTheirSecondArcadeIdlePose()
     {
         var game = new Game(m_areas[0]);

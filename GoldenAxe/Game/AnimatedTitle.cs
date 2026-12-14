@@ -20,6 +20,23 @@ internal sealed class AnimatedTitle
     private const int FadeStart = 598, FadeTicks = 30, LogoTop = 145, LogoHeight = 32;
     private const int EmblemGlintStart = FadeStart + FadeTicks + 24;
     private const int WordmarkGlintStart = EmblemGlintStart + 78;
+    private const int SubtitleStart = 650, SubtitleGlintStart = WordmarkGlintStart + 64;
+    private static readonly string[] s_revisited =
+    [
+        "#######   ########  ###  ###  ###   #######  ###  ########  ########  ######  ",
+        "########  ########  ###  ###  ###  ########  ###  ########  ########  ####### ",
+        "###  ###  ###       ###  ###  ###  ###       ###    ####    ###       ###  ###",
+        "###  ###  ###       ###  ###  ###  ###       ###    ####    ###       ###  ###",
+        "########  #######   ###  ###  ###  #######   ###    ####    #######   ###  ###",
+        "#######   #######   ###  ###  ###   #######  ###    ####    #######   ###  ###",
+        "######    ###       ###  ###  ###       ###  ###    ####    ###       ###  ###",
+        "### ###   ###        ######   ###       ###  ###    ####    ###       ###  ###",
+        "###  ###  ###        ######   ###       ###  ###    ####    ###       ###  ###",
+        "###  ###  ########    ####    ###  ########  ###    ####    ########  ####### ",
+        "###  ###  ########    ####    ###  #######   ###    ####    ########  ######  "
+    ];
+    private readonly byte[] m_chrome;
+    private readonly byte m_shadow;
     private readonly byte[] m_background = new byte[Width * LogoHeight];
     private readonly Dictionary<(byte From, byte To, double Opacity), byte> m_blendPens = new();
     private readonly int m_firstBlendPen;
@@ -63,6 +80,13 @@ internal sealed class AnimatedTitle
         m_sky = skyPens.Select((pen, i) => (pen, Pen(new Rgb((byte)darkRed[i],
             (byte)(colors[pen].G - 107), (byte)(colors[pen].B - 107))))).ToArray();
         m_glint = Pen(new Rgb(255, 251, 213));
+        m_shadow = Pen(new Rgb(4, 11, 44));
+        m_chrome = [
+            Pen(new Rgb(225, 253, 255)), Pen(new Rgb(54, 107, 223)), Pen(new Rgb(57, 161, 255)),
+            Pen(new Rgb(120, 222, 255)), Pen(new Rgb(248, 255, 255)), Pen(new Rgb(12, 33, 117)),
+            Pen(new Rgb(26, 68, 191)), Pen(new Rgb(37, 120, 241)), Pen(new Rgb(62, 179, 255)),
+            Pen(new Rgb(157, 241, 255)), Pen(new Rgb(61, 133, 227))
+        ];
         Palette = Enumerable.Repeat(Rgb.Black, 256).ToArray();
         colors.CopyTo(Palette);
         m_firstBlendPen = colors.Count;
@@ -119,6 +143,9 @@ internal sealed class AnimatedTitle
         if (tick >= 620)
             Layer(screen, 480, 32, 192, FadeOpacity(tick - 620));
 
+        if (tick > SubtitleStart)
+            DrawSubtitle(screen, tick);
+
         var inset = Math.Clamp(Width / 2 - (duration - elapsed) * 2, 0, Width / 2);
         if (inset == 0)
             return;
@@ -161,9 +188,32 @@ internal sealed class AnimatedTitle
         screen.EndTranslucentSprite();
     }
 
-    private static double FadeOpacity(int elapsed)
+    private void DrawSubtitle(PixelScreenData screen, int tick)
     {
-        var t = Math.Clamp(elapsed / (double)FadeTicks, 0, 1);
+        const int top = 190;
+        var left = (Width - s_revisited[0].Length - 3) / 2;
+        var sweep = (tick - SubtitleGlintStart) * 2 - 6;
+        screen.BeginTranslucentSprite((byte)Math.Round(255 * FadeOpacity(tick - SubtitleStart, 90)));
+        // Draw downwards so each row covers the preceding shadow in the same opacity group.
+        for (var y = 0; y < s_revisited.Length; y++)
+        {
+            var row = s_revisited[y];
+            var slant = (s_revisited.Length - 1 - y) / 3;
+            for (var x = 0; x < row.Length; x++)
+            {
+                if (row[x] != '#')
+                    continue;
+                var px = left + x + slant;
+                screen.SetPixel(px + 1, top + y + 1, m_shadow);
+                screen.SetPixel(px, top + y, GlintPen(screen, m_chrome[y], (x - sweep) * 2));
+            }
+        }
+        screen.EndTranslucentSprite();
+    }
+
+    private static double FadeOpacity(int elapsed, int duration = FadeTicks)
+    {
+        var t = Math.Clamp(elapsed / (double)duration, 0, 1);
         return t * t * (3 - 2 * t);
     }
 
