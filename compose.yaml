@@ -1,0 +1,8 @@
+services:
+  goldenaxe:
+    build:
+      context: .
+      dockerfile: Browser/Dockerfile
+    ports:
+      - "8088:80"
+    restart: unless-stopped

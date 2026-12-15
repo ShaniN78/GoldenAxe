@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Golden Axe • Arcade</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e9dfc9;background:#101014;font:14px system-ui;min-height:100dvh;display:grid;place-items:center}
+main{width:min(96vw,calc((100dvh - 154px)*10/7),1080px);min-width:min(96vw,520px)}
+nav,footer,.row{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+nav{justify-content:space-between;margin:12px 0}strong{font:bold 20px Georgia;letter-spacing:2px;color:#ffda8b}
+button{color:inherit;background:#26252a;border:1px solid #494548;border-radius:6px;padding:9px 13px;font:600 13px system-ui;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+button:active,button:hover,button.on{color:#ffda8b;border-color:#c49b58}
+#screen{position:relative;background:black;outline:1px solid #685035;box-shadow:0 12px 42px #0008;aspect-ratio:10/7}
+canvas,#cover,.crt:after{width:100%;height:100%;position:absolute;inset:0;image-rendering:pixelated}
+.crt:after{content:'';background:repeating-linear-gradient(#0000 0 2px,#0003 2px 3px);pointer-events:none}
+#cover{background:url(title.png) center/cover;display:grid;justify-items:center;align-content:end;gap:8px;padding-bottom:12%;z-index:1}
+#cover[hidden]{display:none}
+#play{background:#ffcf73;color:#261906;box-shadow:0 4px #985023,0 8px 20px #0009;border:1px solid #ffe6aa;font:bold 16px system-ui;min-width:170px;padding:13px 22px}
+#play:disabled{background:#251f19;color:#ffdc95;cursor:wait}
+footer{padding:15px 0;gap:10px 21px;color:#c5bfb3;font-size:13px}b{color:#ffda8b}
+#touch{display:none;justify-content:space-between;margin-top:18px;touch-action:none}
+.pad{display:grid;grid-template-columns:repeat(3,46px);gap:3px}.pad button{font-size:20px;padding:8px 0}
+#touch .row{max-width:175px;gap:5px}
+@media(pointer:coarse),(max-width:700px){#touch{display:flex}main{width:96vw}nav{justify-content:center}button{padding:9px}footer{display:none}}
+@media(max-height:530px) and (orientation:landscape){main{width:100vw}nav{margin:4px}strong,footer{display:none}#screen{height:calc(100dvh - 52px);margin:auto}#touch{position:fixed;bottom:10px;left:8px;right:8px;opacity:.78;pointer-events:none}#touch button{pointer-events:auto}}
+#notice{position:fixed;bottom:10px;color:#ffda8b;background:#14141a;padding:8px;z-index:5}#notice:empty{display:none}
+</style>
+<main><nav><strong>GOLDEN AXE</strong><div class="row"><button data-tap="P">Pause</button><button data-tap="F5">Save</button><button data-tap="F9">Load</button><button id="audio">Mute</button><button id="crt">CRT</button><button id="full">Fullscreen</button></div></nav>
+<section id="screen"><canvas width="320" height="224"></canvas><div id="cover"><button id="play" disabled>Loading…</button></div></section>
+<div id="touch"><div class="pad"><i></i><button data-key="Up">↑</button><i></i><button data-key="Left">←</button><button data-key="Down">↓</button><button data-key="Right">→</button></div><div class="row"><button data-key="A">Magic</button><button data-key="LeftShift">Shift</button><button data-key="D">Jump</button><button data-key="S">Attack</button></div></div>
+<footer><span><b>↑ ↓ ← →</b> Move</span><span><b>A</b> Magic</span><span><b>S</b> Attack / Select</span><span><b>D</b> Jump</span><span><b>P</b> Pause</span><span><b>F5 / F9</b> Save / Load</span></footer></main>
+<div id="notice" role="status"></div><script type="module" src="game.js"></script></html>

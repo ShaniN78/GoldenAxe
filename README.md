@@ -36,6 +36,24 @@ I found this little chap’s hopping animation in the original Golden Axe ROM. A
 
 ![A frog hops behind the sleeping dwarf as thieves arrive at camp](img/golden-axe-camp-frog.gif)
 
+## Play in a browser
+
+This fork adds a single-player .NET 8 WebAssembly build. From the repository root, run `docker compose up -d --build` and open [localhost on port 8088](http://localhost:8088/). On another device, use your server’s LAN address. The container serves static files on port 8088 on all host interfaces. Keep it on your private network. Run `docker compose down` to stop it.
+
+Click **Play** and wait for the animated title, then press **S** to start. The browser uses the keyboard controls below, plus on-screen buttons and a standard gamepad mapping. Use localhost or HTTPS for gamepads. F2 toggles scanlines. Use the Fullscreen button to expand the page. Save and Load use one checkpoint per browser profile and site address. Clearing site data removes it.
+
+### Build without Docker
+
+Install the .NET 8 SDK, Python 3 with Pillow, and Node.js. The browser project uses the game sources and existing assets directly. It does not require the desktop submodules. From the repository root run
+
+```sh
+python3 Browser/pack.py
+dotnet publish Browser/Browser.csproj -c Release -o dist
+python3 -m http.server 8088 --bind 127.0.0.1 --directory dist/wwwroot
+```
+
+Open [the local game](http://127.0.0.1:8088/). To use another web server, serve the contents of `dist/wwwroot` and set the MIME type for `.wasm` to `application/wasm`. The packer converts PNGs and decompresses Brotli data before compilation. Run it again after changing the assets. See the [asset notice](GoldenAxe/Assets/GoldenAxe/NOTICE.txt) for credits and usage information.
+
 ## Play Golden Axe
 
 Download the installer for Windows x64, the disk image for Apple Silicon or Intel Mac, or the archive for Linux x64. On Linux, extract the archive and run `./GoldenAxe` inside the extracted folder. [Download Golden Axe](https://github.com/deanthecoder/GoldenAxe/releases/latest)

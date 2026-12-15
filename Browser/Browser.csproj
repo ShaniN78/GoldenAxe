@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishTrimmed>false</PublishTrimmed>
+    <CompressionEnabled>false</CompressionEnabled>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <WasmEnableWebcil>false</WasmEnableWebcil>
+    <WasmBuildNative>false</WasmBuildNative>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GoldenAxe/Game/*.cs" Exclude="../GoldenAxe/Game/ArcadeAudio.cs;../GoldenAxe/Game/Gamepad*.cs"/>
+    <Compile Include="../GoldenAxe/Campaign.cs;../GoldenAxe/SaveGameStore.cs;../GoldenAxe/HeroPreference.cs"/>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3"/>
+    <EmbeddedResource Include="data.zip" LogicalName="data.zip"/>
+  </ItemGroup>
+</Project>
