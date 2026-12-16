@@ -2,7 +2,7 @@
 
 # Golden Axe
 
-**Ride a dragon, steal back your potions and take on Death Adder.** Play the 1989 arcade campaign as Ax Battler, Tyris Flare or Gilius Thunderhead in a native C# recreation for Windows and macOS. The original pixel art, music and sound effects are here, with post-processing effects not possible in the original.
+**Ride a dragon, steal back your potions and take on Death Adder.** Play the 1989 arcade campaign as Ax Battler, Tyris Flare or Gilius Thunderhead in a native C# recreation for Windows, Mac and Linux. The original pixel art, music and sound effects are here, with post-processing effects not possible in the original.
 
 As a kid I loved this game, literally spending hours watching people play at the arcade whilst I rationed out my limited money so I could play it myself. Even watching the auto-play was exciting.
 
@@ -36,37 +36,15 @@ I found this little chap’s hopping animation in the original Golden Axe ROM. A
 
 ![A frog hops behind the sleeping dwarf as thieves arrive at camp](img/golden-axe-camp-frog.gif)
 
-## Play in a browser
-
-This fork adds a single-player .NET 8 WebAssembly build. From the repository root, run `docker compose up -d --build` and open [localhost on port 8088](http://localhost:8088/). On another device, use your server’s LAN address. The container serves static files on port 8088 on all host interfaces. Keep it on your private network. Run `docker compose down` to stop it.
-
-Click **Play** and wait for the animated title, then press **S** to start. The browser uses the keyboard controls below, plus on-screen buttons and a standard gamepad mapping. Use localhost or HTTPS for gamepads. F2 toggles scanlines. Use the Fullscreen button to expand the page. Save and Load use one checkpoint per browser profile and site address. Clearing site data removes it.
-
-### Build without Docker
-
-Install the .NET 8 SDK, Python 3 with Pillow, and Node.js. The browser project uses the game sources and existing assets directly. It does not require the desktop submodules. From the repository root run
-
-```sh
-python3 Browser/pack.py
-dotnet publish Browser/Browser.csproj -c Release -o dist
-python3 -m http.server 8088 --bind 127.0.0.1 --directory dist/wwwroot
-```
-
-Open [the local game](http://127.0.0.1:8088/). To use another web server, serve the contents of `dist/wwwroot` and set the MIME type for `.wasm` to `application/wasm`. The packer converts PNGs and decompresses Brotli data before compilation. Run it again after changing the assets. See the [asset notice](GoldenAxe/Assets/GoldenAxe/NOTICE.txt) for credits and usage information.
-
 ## Play Golden Axe
 
-Download the installer for Windows x64, the disk image for Apple Silicon or Intel Mac, or the archive for Linux x64. On Linux, extract the archive and run `./GoldenAxe` inside the extracted folder. [Download Golden Axe](https://github.com/deanthecoder/GoldenAxe/releases/latest)
+[Download Golden Axe](https://github.com/deanthecoder/GoldenAxe/releases/latest)
 
-### If macOS blocks Golden Axe on first launch
+- **Windows x64** — Run the installer or unzip the portable version.
+- **Mac** — Open the disk image for Apple Silicon or Intel and drag Golden Axe into Applications.
+- **Linux x64** — Extract the archive and run `./GoldenAxe` from the extracted folder.
 
-Only use these steps for a copy you downloaded directly from [this project's GitHub Releases](https://github.com/deanthecoder/GoldenAxe/releases/latest), and only if you trust the download.
-
-1. Open the Mac disk image (`.dmg`), drag Golden Axe to **Applications**, and try opening it from there.
-2. If macOS says it can't verify the developer or check the app for malicious software, dismiss the alert. Open **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** for Golden Axe.
-3. Confirm the prompt and authenticate if asked. This allows this copy of the app without turning off Gatekeeper. If **Open Anyway** isn't shown, try opening the app again and return to Settings; the button is only available for about an hour after an attempt.
-
-If macOS says the app **will damage your computer** or that it **is damaged**, don't override the warning. See [Apple's guide to opening apps safely](https://support.apple.com/en-gb/102445).
+### Controls and difficulty
 
 Press a key or any face button on a connected gamepad to start. At the skull, move left or right to rotate the heroes and up or down to choose Easy, Arcade, or Hard, then press Attack to confirm both. Arcade is the default. Easy gives four health bars, reduces enemy health by 25%, and prevents camp thieves from stealing your potions. Arcade and Hard give three health bars. Hard increases enemy health by 25%. Difficulty is included in saved games.
 
@@ -94,6 +72,46 @@ CRT is on by default and softens horizontal pixel transitions while adding scanl
 Leave the title screen idle for 15 seconds to watch a hero play. Press Attack during autoplay to return to the title. Launch with `--mute` for quiet play.
 
 There is one save slot. F5 works during play or while paused and keeps the health, lives and potions you had when you entered the area. **SAVED** briefly appears when the save succeeds. Saving in camp records the start of the area you just finished. F9 works on any screen and replaces the current game without asking.
+
+### If macOS blocks Golden Axe on first launch
+
+Only use these steps for a copy you downloaded directly from [this project's GitHub Releases](https://github.com/deanthecoder/GoldenAxe/releases/latest), and only if you trust the download.
+
+1. Try opening Golden Axe from **Applications**.
+2. If macOS says it can't verify the developer or check the app for malicious software, dismiss the alert. Open **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** for Golden Axe.
+3. Confirm the prompt and authenticate if asked. This allows this copy of the app without turning off Gatekeeper. If **Open Anyway** isn't shown, try opening the app again and return to Settings. The button is only available for about an hour after an attempt.
+
+If macOS says the app **will damage your computer** or that it **is damaged**, don't override the warning. See [Apple's guide to opening apps safely](https://support.apple.com/en-gb/102445).
+
+## Play in a browser
+
+Thanks to [Kris Henriksen](https://github.com/krishenriksen), you can also run Golden Axe in a browser. It uses the same C# game code as the desktop version, compiled to WebAssembly.
+
+You’ll need to host it yourself. If you have Docker, download or clone this repository and run the following command from the project folder.
+
+```sh
+docker compose up -d --build
+```
+
+Open [localhost:8088](http://localhost:8088/), click **Play**, then press **S** at the title screen. On a touchscreen, tap **Attack**.
+
+- Use the keyboard controls above, the on-screen buttons or a standard gamepad. Gamepads need localhost or HTTPS.
+- Use **Fullscreen** to fill the screen and **CRT** or **F2** to toggle scanlines.
+- **Save** and **Load** use one checkpoint per browser profile and site address. Clearing site data removes it.
+
+Docker exposes port 8088 on all network interfaces. Keep it on a private network. To play on another device, open the host computer’s LAN address on port 8088. Run `docker compose down` to stop the server.
+
+### Build without Docker
+
+Install the .NET 8 SDK, Python 3 with Pillow, and Node.js. The browser project uses the game sources and existing assets directly. It does not require the desktop submodules. Run these commands from the project folder.
+
+```sh
+python3 Browser/pack.py
+dotnet publish Browser/Browser.csproj -c Release -o dist
+python3 -m http.server 8088 --bind 127.0.0.1 --directory dist/wwwroot
+```
+
+Open [the local game](http://127.0.0.1:8088/). To use another web server, serve the contents of `dist/wwwroot` and set the MIME type for `.wasm` to `application/wasm`. The packer converts PNGs and decompresses Brotli data before compilation. Run it again after changing the assets. See the [asset notice](GoldenAxe/Assets/GoldenAxe/NOTICE.txt) for credits and usage information.
 
 ## A couple of my other projects
 
