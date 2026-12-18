@@ -56,7 +56,8 @@ Press a key or any face button on a connected gamepad to start. At the skull, mo
 | Jump | Space or D | Top face button (Y / △) |
 | Cast magic | Tab or A | Right face button (B / ○) |
 | Dismount | Shift + Space or Shift + D | Left shoulder + Jump |
-| Toggle between CRT and Original | F2 (Fn + F2 on some Macs) | — |
+| Cycle Classic CRT, Classic Original, and HD Modern | F2 (Fn + F2 on some Macs) | — |
+| Toggle HD Modern and the last classic mode | F3 | — |
 | Toggle fullscreen | Alt + Enter (Windows/Linux), Command + Return (Mac) | — |
 | Pause or resume | P | Start / Options |
 | Save the start of the current area | F5 | — |
@@ -67,7 +68,7 @@ Plug in a controller at any time. Its name appears briefly in the corner. If you
 
 For USB controllers without an SDL mapping, try buttons 1, 2 and 3 for attack, magic and jump. Button 5 acts as the left shoulder. Back and Start use buttons 7 and 8, or 9 and 10 on controllers with ten or more buttons. Physical labels vary by model.
 
-CRT is on by default and softens horizontal pixel transitions while adding scanlines and subtle RGB phosphor stripes. Original shows the unfiltered pixels. The effect fades out at small window sizes to avoid banding.
+CRT is on by default and softens horizontal pixel transitions while adding scanlines and subtle RGB phosphor stripes. Original shows the unfiltered pixels. The effect fades out at small window sizes to avoid banding. HD Modern keeps that same 320×224 simulation and presents it at 1280×896 in true color: an edge-aware upscale, soft bloom on fire and magic, and any PNG you drop in `Assets/HD/` or the local HD folder. See [docs/HD_ASSET_PIPELINE.md](docs/HD_ASSET_PIPELINE.md). Gameplay, hitboxes and audio stay on the classic frame.
 
 Leave the title screen idle for 15 seconds to watch a hero play. Press Attack during autoplay to return to the title. Launch with `--mute` for quiet play.
 
@@ -103,7 +104,7 @@ Docker exposes port 8088 on all network interfaces. Keep it on a private network
 
 ### Build without Docker
 
-Install the .NET 8 SDK, Python 3 with Pillow, and Node.js. The browser project uses the game sources and existing assets directly. It does not require the desktop submodules. Run these commands from the project folder.
+Install the .NET 10 SDK, Python 3 with Pillow, and Node.js. The browser project uses the game sources and existing assets directly. It does not require the desktop submodules. Run these commands from the project folder.
 
 ```sh
 python3 Browser/pack.py

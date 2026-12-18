@@ -1,0 +1,88 @@
+// Code authored by Dean Edis (DeanTheCoder).
+// Anyone is free to copy, modify, use, compile, or distribute this software,
+// either in source code form or as a compiled binary, for any purpose.
+// If you modify the code, please retain this copyright header.
+// THE SOFTWARE IS PROVIDED AS IS, WITHOUT WARRANTY OF ANY KIND.
+
+using System.Collections.Generic;
+
+namespace GoldenAxe;
+
+/// <summary>Names of files the HD pipeline looks up under an HD asset root.</summary>
+internal static class HdAssetKeys
+{
+    public const int Scale = 4;
+
+    public static string Frame(int index) => "sprites/frame-" + index.ToString("D4");
+
+    public static string Portrait(string hero) => "hud/portrait-" + hero;
+
+    public static string Select(string hero) => "select/" + hero;
+
+    public static string StageLayer(int areaIndex, bool camp, string layer)
+    {
+        var area = "stages/area-" + (areaIndex + 1) + "/" + layer;
+        return camp ? "stages/area-" + (areaIndex + 1) + "/camp/" + layer : area;
+    }
+
+    public static string HeroForPortraitTile(int tile) => tile switch
+    {
+        0x1a0 => "ax",
+        0x1a4 => "tyris",
+        0x1a8 => "gilius",
+        _ => "tile-" + tile.ToString("X")
+    };
+}
+
+/// <summary>One arcade sprite submission, in 320×224 screen space. Hitboxes are not involved.</summary>
+internal readonly record struct HdSpriteStamp(
+    int FrameIndex, int Left, int Top, int Width, int Height,
+    int AnchorX, int AnchorY, bool FlipX, bool FlipY, string KeyOverride);
+
+/// <summary>A tile layer's screen placement. Pixel size is the layer in arcade pixels.</summary>
+internal readonly record struct HdLayerStamp(
+    string Name, int ScreenX, int ScreenY, int PixelWidth, int PixelHeight, bool Wrap);
+
+/// <summary>The 16×16 HUD portrait block.</summary>
+internal readonly record struct HdPortraitStamp(string HeroKey, int Left, int Top, int Width, int Height);
+
+/// <summary>
+/// Optional side channel filled while the classic renderer draws.
+/// Classic pixels are unchanged; HD mode replays this list at 4×.
+/// The owner clears it once per frame before drawing.
+/// </summary>
+internal sealed class HdDrawLog
+{
+    public string Screen { get; set; } = "game";
+    public int AreaIndex { get; set; }
+    public bool IsCamp { get; set; }
+    public (int X, int Y) SceneShake { get; set; }
+    public byte[] OutputCurve { get; set; }
+    public bool HasBackground { get; private set; }
+    public int[] BackgroundBgra { get; private set; }
+    public List<HdSpriteStamp> Sprites { get; } = new();
+    public List<HdLayerStamp> Layers { get; } = new();
+    public List<HdPortraitStamp> Portraits { get; } = new();
+
+    public void Clear()
+    {
+        Screen = "game";
+        AreaIndex = 0;
+        IsCamp = false;
+        SceneShake = default;
+        OutputCurve = null;
+        HasBackground = false;
+        Sprites.Clear();
+        Layers.Clear();
+        Portraits.Clear();
+    }
+
+    public void CaptureBackground(PixelScreenData screen)
+    {
+        var length = screen.Width * screen.Height;
+        if (BackgroundBgra == null || BackgroundBgra.Length != length)
+            BackgroundBgra = new int[length];
+        screen.CopyToBgra(BackgroundBgra, applyOutputCurve: false);
+        HasBackground = true;
+    }
+}

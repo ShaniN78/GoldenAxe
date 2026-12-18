@@ -51,6 +51,9 @@ internal sealed class ArcadeRenderer
 
     internal Action<string> ProfileStage { get; set; }
 
+    /// <summary>When set, sprite and layer placements are recorded for HD overrides. Classic pixels stay the same.</summary>
+    internal HdDrawLog HdLog { get; set; }
+
     private enum EllipseEffect { Fire, Smoke, Magic, Dust, Shadow }
     private readonly record struct MagicVisual(int[] Effect, byte Opacity, byte GapOpacity)
     {
@@ -90,6 +93,11 @@ internal sealed class ArcadeRenderer
     {
         ProfileStage?.Invoke("begin");
         screen.Clear(m_data.Black);
+        if (HdLog != null)
+        {
+            HdLog.AreaIndex = m_data.AreaIndex;
+            HdLog.IsCamp = game.IsCamp;
+        }
         if (game.AreaIndex == 3 && !game.IsCamp)
         {
             var black = screen.Palette[m_data.Black];
@@ -128,11 +136,12 @@ internal sealed class ArcadeRenderer
         if (drawSky)
         {
             var scroll = EagleSky.Scroll(game.EagleSkyTick, m_data.SkyScrollX);
-            Layer(screen, m_data.Sky, scroll.X, scroll.Y, palette, false, true, wrap: true);
+            Layer(screen, m_data.Sky, scroll.X, scroll.Y, palette, false, true, wrap: true, hdName: "sky");
         }
         Layer(screen, m_data.Background, backgroundX, backgroundY, palette, false, true, skipSky: drawSky,
-            previousPalette: previousPalette, opacity: paletteOpacity);
-        Layer(screen, m_data.Foreground, (int)u, v, palette, false, false, previousPalette: previousPalette, opacity: paletteOpacity);
+            previousPalette: previousPalette, opacity: paletteOpacity, hdName: "background");
+        Layer(screen, m_data.Foreground, (int)u, v, palette, false, false, previousPalette: previousPalette, opacity: paletteOpacity,
+            hdName: "foreground");
         if (game.AreaIndex == 0 && !game.IsCamp && u < 84)
         {
             ReadOnlySpan<ushort> imprint =
@@ -152,6 +161,7 @@ internal sealed class ArcadeRenderer
                     screen.ShadePixel(y * screen.Width + x, 68);
             }
         }
+        HdLog?.CaptureBackground(screen);
         if (SceneryEyes.Sample(game.AreaIndex, game.IsCamp, game.TickCount) is { } eye)
         {
             var frame = m_data.Frames[eye.Frame];
@@ -363,7 +373,8 @@ internal sealed class ArcadeRenderer
                 PotionSparkles.DrawBursts(screen, game, m_lightBlue, m_data.White, effectOpacity);
         }
         ProfileStage?.Invoke("lighting and dust");
-        Layer(screen, m_data.Foreground, (int)u, v, palette, true, false, previousPalette: previousPalette, opacity: paletteOpacity);
+        Layer(screen, m_data.Foreground, (int)u, v, palette, true, false, previousPalette: previousPalette, opacity: paletteOpacity,
+            hdName: "foreground-priority");
         ProfileStage?.Invoke("priority scenery");
         DrawSurf(screen, game, effects ? effectOpacity : (byte)0);
         ProfileStage?.Invoke("surf");
@@ -371,6 +382,8 @@ internal sealed class ArcadeRenderer
             game.MagicDuration - game.MagicShakeStart, game.MagicLevel);
         if (shake != default)
             screen.OffsetScene(shake.X, shake.Y);
+        if (HdLog != null)
+            HdLog.SceneShake = shake;
         ProfileStage?.Invoke("screen shake");
         if (game.Opening == null)
         {
@@ -419,6 +432,8 @@ internal sealed class ArcadeRenderer
         }
         // Apply the approved contrast after lighting, translucency, screen shake and HUD composition.
         screen.OutputColorCurve = s_outputColorCurve;
+        if (HdLog != null)
+            HdLog.OutputCurve = s_outputColorCurve;
         ProfileStage?.Invoke("final overlays");
     }
 
@@ -1607,6 +1622,7 @@ internal sealed class ArcadeRenderer
     {
         const int left = 136;
         const int top = 200;
+        HdLog?.Portraits.Add(new HdPortraitStamp(HdAssetKeys.HeroForPortraitTile(firstTile), left, top, 16, 16));
         var palette = m_data.PortraitPalettes[firstTile];
         for (var y = 0; y < 16; y++)
         for (var x = 0; x < 16; x++)
@@ -1692,8 +1708,10 @@ internal sealed class ArcadeRenderer
     }
 
     private void Layer(PixelScreenData screen, TileLayer layer, int u, int v, byte[] palette, bool high, bool opaque,
-        bool wrap = false, bool skipSky = false, byte[] previousPalette = null, byte opacity = 255)
+        bool wrap = false, bool skipSky = false, byte[] previousPalette = null, byte opacity = 255, string hdName = null)
     {
+        if (hdName != null && HdLog != null && layer != null)
+            HdLog.Layers.Add(new HdLayerStamp(hdName, layer.X - u, layer.Y - v, layer.Width * 8, layer.Height * 8, wrap));
         var layerWidth = layer.Width * 8;
         var layerHeight = layer.Height * 8;
         var xOrigin = u - layer.X;
@@ -1798,6 +1816,13 @@ internal sealed class ArcadeRenderer
         var left = SnapSpriteCoordinate(flip ? anchorX - (frame.Ox + frame.Width) / (double)divisor : anchorX + frame.Ox / (double)divisor);
         var yStride = divisor * verticalDivisor;
         var top = SnapSpriteCoordinate(anchorY + frame.Oy / (double)yStride);
+        var drawWidth = frame.Width / divisor;
+        var drawHeight = frame.Height / yStride;
+        if (HdLog != null && drawWidth > 0 && drawHeight > 0)
+        {
+            HdLog.Sprites.Add(new HdSpriteStamp(index, left, top, drawWidth, drawHeight,
+                SnapSpriteCoordinate(anchorX), SnapSpriteCoordinate(anchorY), flip, flipY, null));
+        }
         var spritePalette = paletteOverride ?? m_data.SpritePalette[palette];
         var sourceColors = softenOutline ? m_data.SpriteColors[palette] : null;
         var stride = m_data.SpriteStride;

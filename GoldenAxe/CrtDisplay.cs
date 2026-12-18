@@ -21,25 +21,33 @@ internal sealed class CrtDisplay : Control, IDisposable
     private WriteableBitmap m_bitmap;
     private CrtMask m_mask;
     private Rect m_picture;
-    private bool m_crt = true;
+    private bool m_smooth;
 
     internal CrtDisplay() => RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.None);
 
-    internal void ToggleCrt() => m_crt = !m_crt;
-
-    internal void Update(int[] frame, Size size, double dpi)
+    internal void Update(int[] frame, int sourceWidth, int sourceHeight, Size size, double dpi, bool crt, bool smooth)
     {
+        if (sourceWidth < 1 || sourceHeight < 1 || frame == null || frame.Length < sourceWidth * sourceHeight)
+            return;
+
         var width = (int)Math.Round(size.Width * dpi);
         var height = (int)Math.Round(size.Height * dpi);
         if (width < 1 || height < 1)
             return;
 
-        var scale = Math.Min(width / (double)ArcadeData.Width, height / (double)ArcadeData.Height);
-        var w = Math.Max(1, (int)Math.Round(ArcadeData.Width * scale));
-        var h = Math.Max(1, (int)Math.Round(ArcadeData.Height * scale));
+        if (m_smooth != smooth)
+        {
+            m_smooth = smooth;
+            RenderOptions.SetBitmapInterpolationMode(this, smooth ? BitmapInterpolationMode.HighQuality : BitmapInterpolationMode.None);
+        }
+
+        var scale = Math.Min(width / (double)sourceWidth, height / (double)sourceHeight);
+        var w = Math.Max(1, (int)Math.Round(sourceWidth * scale));
+        var h = Math.Max(1, (int)Math.Round(sourceHeight * scale));
         m_picture = new Rect(((width - w) / 2) / dpi, ((height - h) / 2) / dpi, w / dpi, h / dpi);
-        var filtered = m_crt && scale > 2;
-        var pixels = filtered ? new PixelSize(w, h) : new PixelSize(ArcadeData.Width, ArcadeData.Height);
+        // The phosphor mask is built for the arcade framebuffer. HD mode scales the true-color image instead.
+        var filtered = crt && scale > 2 && sourceWidth == ArcadeData.Width && sourceHeight == ArcadeData.Height;
+        var pixels = filtered ? new PixelSize(w, h) : new PixelSize(sourceWidth, sourceHeight);
         if (m_bitmap?.PixelSize != pixels)
         {
             m_bitmap?.Dispose();
@@ -51,8 +59,8 @@ internal sealed class CrtDisplay : Control, IDisposable
             if (filtered)
                 m_mask.Draw(frame, surface.Address, surface.RowBytes);
             else
-                for (var y = 0; y < ArcadeData.Height; y++)
-                    Marshal.Copy(frame, y * ArcadeData.Width, surface.Address + y * surface.RowBytes, ArcadeData.Width);
+                for (var y = 0; y < sourceHeight; y++)
+                    Marshal.Copy(frame, y * sourceWidth, surface.Address + y * surface.RowBytes, sourceWidth);
         }
         InvalidateVisual();
     }

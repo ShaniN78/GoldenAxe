@@ -36,6 +36,10 @@ jobs:
     uses: deanthecoder/DTC.Installer/.github/workflows/installers.yml@main
     with:
       version: ${{ inputs.version }}
+      # DTC.Core stays on net8.0 inside its submodule. The game targets net10.0.
+      dotnet_version: |
+        8.0.x
+        10.0.x
       build_windows: ${{ inputs.build_windows }}
       build_macos: ${{ inputs.build_macos }}
       build_linux: ${{ inputs.build_linux }}
