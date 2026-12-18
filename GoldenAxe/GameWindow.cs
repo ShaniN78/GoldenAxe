@@ -15,8 +15,13 @@ internal sealed class GameWindow : Window
     private readonly Stopwatch m_clock = new();
     private readonly DispatcherTimer m_timer = new() { Interval = TimeSpan.FromSeconds(1.0 / 60) };
     private readonly int[] m_frame = new int[ArcadeData.Width * ArcadeData.Height];
+    private readonly int[] m_hdFrame = new int[ArcadeData.Width * HdAssetKeys.Scale * ArcadeData.Height * HdAssetKeys.Scale];
     private readonly CrtDisplay m_image = new();
+    private readonly DisplayModeController m_display = new();
+    private readonly HdPresenter m_hd = HdPresenter.CreateDefault();
+    private readonly HdDrawLog m_hdLog = new();
     private bool m_displayKeyHeld;
+    private bool m_hdKeyHeld;
     private readonly GameBackdrop m_backdrop = new();
     private readonly Cursor m_hiddenCursor = new(StandardCursorType.None);
     private WindowState m_windowedState;
@@ -67,6 +72,7 @@ internal sealed class GameWindow : Window
         {
             m_fullscreenKeyHeld = false;
             m_displayKeyHeld = false;
+            m_hdKeyHeld = false;
             m_campaign.ClearInput();
         };
         Closed += (_, _) =>
@@ -86,8 +92,14 @@ internal sealed class GameWindow : Window
         if (e.Key == Key.F2)
         {
             if (!m_displayKeyHeld)
-                m_image.ToggleCrt();
+                m_display.Cycle();
             m_displayKeyHeld = true;
+        }
+        else if (e.Key == Key.F3)
+        {
+            if (!m_hdKeyHeld)
+                m_display.ToggleHd();
+            m_hdKeyHeld = true;
         }
         else if (e.Key == Key.Enter && (m_fullscreenKeyHeld || e.KeyModifiers == modifier))
         {
@@ -112,6 +124,8 @@ internal sealed class GameWindow : Window
     {
         if (e.Key == Key.F2)
             m_displayKeyHeld = false;
+        else if (e.Key == Key.F3)
+            m_hdKeyHeld = false;
         else if (e.Key == Key.Enter && m_fullscreenKeyHeld)
             m_fullscreenKeyHeld = false;
         else if (!IsDisplayModifier(e.Key))
@@ -135,9 +149,16 @@ internal sealed class GameWindow : Window
             m_padNotice.Opacity = Math.Clamp(m_noticeTime * 2, 0, 1);
             m_padNotice.IsVisible = m_noticeTime > 0;
         }
+        m_campaign.HdLog = m_display.UseHd ? m_hdLog : null;
         m_campaign.Update(elapsed);
         m_campaign.CopyFrame(m_frame);
-        m_image.Update(m_frame, ClientSize, RenderScaling);
+        if (m_display.UseHd)
+        {
+            m_hd.Present(m_frame, ArcadeData.Width, ArcadeData.Height, m_hdLog, m_hdFrame);
+            m_image.Update(m_hdFrame, m_display.SourceWidth, m_display.SourceHeight, ClientSize, RenderScaling, crt: false, smooth: true);
+        }
+        else
+            m_image.Update(m_frame, ArcadeData.Width, ArcadeData.Height, ClientSize, RenderScaling, m_display.UseCrt, smooth: false);
         m_backdrop.Update(m_frame, ClientSize);
     }
 }
