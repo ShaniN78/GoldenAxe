@@ -76,6 +76,8 @@ internal sealed class Live3DPresenter : IDisposable
         }
     }
 
+    public LightingRig Lighting { get; set; }
+
     public bool Present(ReadOnlySpan<int> classic, HdDrawLog log, Game game, Span<int> destination)
     {
         if (!Available && !TryInitialize())
@@ -154,7 +156,7 @@ internal sealed class Live3DPresenter : IDisposable
 
         if (m_renderer != null && !m_gpuFailed)
         {
-            if (m_renderer.TryRender(snapshot, game) && (!expectVisible || m_renderer.OpaquePixels > 0))
+            if (m_renderer.TryRender(snapshot, game, Lighting) && (!expectVisible || m_renderer.OpaquePixels > 0))
             {
                 m_livePixels = m_renderer.Readback;
                 BackendName = m_device.ApiName;
@@ -169,7 +171,7 @@ internal sealed class Live3DPresenter : IDisposable
 
         if (m_livePixels == null)
         {
-            if (m_software == null || !m_software.TryRender(snapshot, game))
+            if (m_software == null || !m_software.TryRender(snapshot, game, Lighting))
                 return false;
             m_livePixels = m_software.Readback;
             BackendName = "Software 3D";

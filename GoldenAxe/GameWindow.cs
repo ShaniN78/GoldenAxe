@@ -23,11 +23,13 @@ internal sealed class GameWindow : Window
     private readonly Live3DView m_live3DView = new() { Width = 1, Height = 1, Opacity = 0, IsHitTestVisible = false };
     private readonly HdDrawLog m_hdLog = new();
     private readonly HelpOverlay m_help = new();
+    private readonly PresentationEffects m_effects = new();
     private bool m_displayKeyHeld;
     private bool m_hdKeyHeld;
     private bool m_live3DKeyHeld;
     private bool m_overlayKeyHeld;
     private bool m_helpKeyHeld;
+    private bool m_vfxKeyHeld;
     private readonly GameBackdrop m_backdrop = new();
     private readonly Cursor m_hiddenCursor = new(StandardCursorType.None);
     private WindowState m_windowedState;
@@ -87,6 +89,7 @@ internal sealed class GameWindow : Window
             m_live3DKeyHeld = false;
             m_overlayKeyHeld = false;
             m_helpKeyHeld = false;
+            m_vfxKeyHeld = false;
             m_campaign.ClearInput();
         };
         Closed += (_, _) =>
@@ -146,6 +149,15 @@ internal sealed class GameWindow : Window
                 m_live3D.DebugOverlay = !m_live3D.DebugOverlay;
             m_overlayKeyHeld = true;
         }
+        else if (e.Key == Key.F6)
+        {
+            if (!m_vfxKeyHeld)
+            {
+                m_effects.Enabled = !m_effects.Enabled;
+                m_help.ShowToast(m_effects.Enabled ? "Lighting & VFX on" : "Lighting & VFX off");
+            }
+            m_vfxKeyHeld = true;
+        }
         else if (e.Key == Key.Enter && (m_fullscreenKeyHeld || e.KeyModifiers == modifier))
         {
             if (!m_fullscreenKeyHeld)
@@ -177,11 +189,13 @@ internal sealed class GameWindow : Window
             m_live3DKeyHeld = false;
         else if (e.Key == Key.F5)
             m_overlayKeyHeld = false;
+        else if (e.Key == Key.F6)
+            m_vfxKeyHeld = false;
         else if (e.Key == Key.Enter && m_fullscreenKeyHeld)
             m_fullscreenKeyHeld = false;
         if (e.Key != Key.F5 || !m_display.UseLive3D)
         {
-            if (!IsDisplayModifier(e.Key) && e.Key is not (Key.F1 or Key.F2 or Key.F3 or Key.F4))
+            if (!IsDisplayModifier(e.Key) && e.Key is not (Key.F1 or Key.F2 or Key.F3 or Key.F4 or Key.F6))
                 m_campaign.SetKey(e.Key, false);
         }
         e.Handled = true;
@@ -199,7 +213,8 @@ internal sealed class GameWindow : Window
         var backend = m_live3D.BackendName;
         if (!string.IsNullOrEmpty(m_live3D.FallbackReason) && m_live3D.BackendName == "Software 3D")
             backend += " · " + m_live3D.FallbackReason;
-        return $"{m_display.ModeLabel}  |  {backend}  |  {m_live3D.LoadedRigCount} rigs from Assets/3D/";
+        var vfx = m_effects.Enabled ? "Lighting & VFX on" : "Lighting & VFX off";
+        return $"{m_display.ModeLabel}  |  {backend}  |  {m_live3D.LoadedRigCount} rigs from Assets/3D/  |  {vfx}";
     }
 
     private void UpdateFrame()
@@ -221,10 +236,15 @@ internal sealed class GameWindow : Window
         m_campaign.HideLive3DActor = live ? actor => m_live3D.ShouldRender3D(actor, m_campaign.ActiveGame) : null;
         m_campaign.Update(elapsed);
         m_campaign.CopyFrame(m_frame);
+        var game = m_campaign.ActiveGame;
+        var vfx = m_display.UseHd && m_effects.Enabled;
+        if (vfx)
+            m_effects.Update(game, (float)elapsed);
+        m_live3D.Lighting = vfx ? m_effects.Rig : null;
         if (live)
         {
-            if (!m_live3D.Present(m_frame, m_hdLog, m_campaign.ActiveGame, m_hdFrame) ||
-                m_live3D.NeedsSpriteRestore(m_campaign.ActiveGame))
+            if (!m_live3D.Present(m_frame, m_hdLog, game, m_hdFrame) ||
+                m_live3D.NeedsSpriteRestore(game))
             {
                 if (!m_live3D.Available)
                 {
@@ -237,10 +257,10 @@ internal sealed class GameWindow : Window
                 }
                 else
                 {
-                    m_campaign.HideLive3DActor = actor => m_live3D.ShouldSuppressSprite(actor, m_campaign.ActiveGame);
+                    m_campaign.HideLive3DActor = actor => m_live3D.ShouldSuppressSprite(actor, game);
                     m_campaign.Redraw();
                     m_campaign.CopyFrame(m_frame);
-                    if (!m_live3D.Present(m_frame, m_hdLog, m_campaign.ActiveGame, m_hdFrame))
+                    if (!m_live3D.Present(m_frame, m_hdLog, game, m_hdFrame))
                     {
                         m_display.FallBackToHd();
                         ShowModeToast();
@@ -251,11 +271,15 @@ internal sealed class GameWindow : Window
                     }
                 }
             }
+            if (m_display.UseHd && m_effects.Enabled)
+                m_effects.Composite(m_hdFrame, m_display.SourceWidth, m_display.SourceHeight, game);
             m_image.Update(m_hdFrame, m_display.SourceWidth, m_display.SourceHeight, ClientSize, RenderScaling, crt: false, smooth: true);
         }
         else if (m_display.UseHd)
         {
             m_hd.Present(m_frame, ArcadeData.Width, ArcadeData.Height, m_hdLog, m_hdFrame);
+            if (m_effects.Enabled)
+                m_effects.Composite(m_hdFrame, m_display.SourceWidth, m_display.SourceHeight, game);
             m_image.Update(m_hdFrame, m_display.SourceWidth, m_display.SourceHeight, ClientSize, RenderScaling, crt: false, smooth: true);
         }
         else
