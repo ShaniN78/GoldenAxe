@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Numerics;
-using SharpGLTF.Transforms;
 
 namespace GoldenAxe;
 
 /// <summary>
 /// CPU skinned-mesh rasterizer used when the GPU OpenGL path is missing or draws an empty frame.
-/// Uses the same GLB rigs, skeletal clips, oblique camera, Z-buffer, sun/rim lighting and contact blobs.
+/// Samples each GLB baseColorTexture and applies the same oblique camera, lighting and contact blobs.
 /// </summary>
 internal sealed class Software3DRasterizer
 {
@@ -17,16 +15,16 @@ internal sealed class Software3DRasterizer
     private readonly Assets3DCatalog m_catalog;
     private readonly GltfModelCache m_models;
     private readonly AnimationDriver m_driver = new();
+    private readonly Live3DActorDraw m_draw;
     private readonly int[] m_readback = new int[Width * Height];
     private readonly float[] m_depth = new float[Width * Height];
-    private float[] m_positions = new float[4096];
-    private float[] m_normals = new float[4096];
     private LightingRig m_lighting;
 
     public Software3DRasterizer(Assets3DCatalog catalog, GltfModelCache models)
     {
         m_catalog = catalog;
         m_models = models;
+        m_draw = new Live3DActorDraw(models);
     }
 
     public int[] Readback => m_readback;
@@ -58,6 +56,14 @@ internal sealed class Software3DRasterizer
     {
         Array.Clear(m_readback);
         Array.Fill(m_depth, float.PositiveInfinity);
+        var visible = 0;
+        foreach (var actor in snapshot.Actors)
+        {
+            var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
+            if (m_catalog.TryBind(actor.Kind, actor.Palette, hero) != null)
+                visible++;
+        }
+        var stride = visible >= 6 ? 3 : visible >= 3 ? 2 : 1;
         foreach (var actor in snapshot.Actors)
         {
             var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
@@ -67,65 +73,51 @@ internal sealed class Software3DRasterizer
             var model = m_models.TryLoad(binding.Model);
             if (model == null)
                 continue;
-            var moves = MovesFor(actor, game);
+            var moves = Live3DRenderer.MovesFor(actor, game);
             var driven = m_driver.Drive(actor, moves);
-            var clip = AnimationDriver.ClipName(driven.Clip);
             var previous = driven.WeightFromPrevious > 0 ? AnimationDriver.ClipName(m_driver.PreviousClip(actor.Id)) : null;
-            DrawActor(actor, model, clip, previous, driven.WeightFromPrevious, AnimationDriver.NormalizedTime(actor),
-                m_catalog.TintFor(binding, actor.Palette), snapshot);
+            var stone = m_catalog.IsStone(binding, actor.Palette, actor.State);
+            DrawActor(actor, model, binding, driven.Clip, previous, driven.WeightFromPrevious,
+                AnimationDriver.NormalizedTime(actor), m_catalog.TintFor(binding, actor.Palette, stone), stone, snapshot, stride);
         }
     }
 
-    private void DrawActor(ActorSnapshot actor, GltfModel model, string clip, string previous, float previousWeight,
-        float time, float[] tint, SceneSnapshot snapshot)
+    private void DrawActor(ActorSnapshot actor, GltfModel model, Actor3DBinding binding, Live3DClip clip, string previous,
+        float previousWeight, float time, float[] tint, bool stone, SceneSnapshot snapshot, int stride)
     {
-        var instance = model.Template.CreateInstance();
-        GltfModelCache.Pose(instance, model, clip, time, previous, previousWeight);
-        IReadOnlyList<Matrix4x4> bones = Array.Empty<Matrix4x4>();
-        for (var d = 0; d < instance.Count; d++)
-        {
-            if (instance[d].Transform is SkinnedTransform skin)
-            {
-                bones = skin.SkinMatrices;
-                break;
-            }
-        }
-
-        var yaw = ObliqueCamera.ArtisticYaw(actor.Facing);
+        var posed = m_draw.Pose(model, binding, actor, clip, time, previous, previousWeight, snapshot.TickCount, stone);
+        var yaw = ObliqueCamera.ArtisticYaw(actor.Facing, model.Mixamo || model.Dragon);
         var facing = actor.Facing < 0 ? -1f : 1f;
         var cos = MathF.Cos(yaw);
         var sin = MathF.Sin(yaw);
-        foreach (var primitive in model.Primitives)
+        foreach (var primitive in posed)
         {
-            var vertCount = primitive.Positions.Length;
-            EnsureScratch(vertCount);
-            GltfModelCache.Skin(primitive, bones, m_positions.AsSpan(0, vertCount), m_normals.AsSpan(0, primitive.Normals.Length));
-            var albedoR = primitive.BaseColor.X * tint[0];
-            var albedoG = primitive.BaseColor.Y * tint[1];
-            var albedoB = primitive.BaseColor.Z * tint[2];
-            for (var i = 0; i < primitive.Indices.Length; i += 3)
+            for (var i = 0; i < primitive.Source.Indices.Length; i += 3 * stride)
             {
-                var i0 = (int)primitive.Indices[i];
-                var i1 = (int)primitive.Indices[i + 1];
-                var i2 = (int)primitive.Indices[i + 2];
-                var v0 = Project(actor, snapshot, i0, cos, sin, facing);
-                var v1 = Project(actor, snapshot, i1, cos, sin, facing);
-                var v2 = Project(actor, snapshot, i2, cos, sin, facing);
-                Rasterize(v0, v1, v2, albedoR, albedoG, albedoB, actor.Flash > 0);
+                var i0 = (int)primitive.Source.Indices[i];
+                var i1 = (int)primitive.Source.Indices[i + 1];
+                var i2 = (int)primitive.Source.Indices[i + 2];
+                var v0 = Project(actor, snapshot, primitive, i0, cos, sin, facing);
+                var v1 = Project(actor, snapshot, primitive, i1, cos, sin, facing);
+                var v2 = Project(actor, snapshot, primitive, i2, cos, sin, facing);
+                Rasterize(v0, v1, v2, primitive, tint, stone, actor.Flash > 0);
             }
         }
 
         DrawContactBlob(actor, snapshot);
     }
 
-    private Vertex Project(ActorSnapshot actor, SceneSnapshot snapshot, int index, float cos, float sin, float facing)
+    private static Vertex Project(ActorSnapshot actor, SceneSnapshot snapshot, PosedPrimitive primitive, int index,
+        float cos, float sin, float facing)
     {
-        var px = m_positions[index * 3];
-        var py = m_positions[index * 3 + 1];
-        var pz = m_positions[index * 3 + 2];
-        var nx = m_normals[index * 3];
-        var ny = m_normals[index * 3 + 1];
-        var nz = m_normals[index * 3 + 2];
+        var px = primitive.Positions[index * 3];
+        var py = primitive.Positions[index * 3 + 1];
+        var pz = primitive.Positions[index * 3 + 2];
+        var nx = primitive.Normals[index * 3];
+        var ny = primitive.Normals[index * 3 + 1];
+        var nz = primitive.Normals[index * 3 + 2];
+        var u = primitive.Uvs != null && primitive.Uvs.Length > index * 2 + 1 ? primitive.Uvs[index * 2] : 0;
+        var v = primitive.Uvs != null && primitive.Uvs.Length > index * 2 + 1 ? primitive.Uvs[index * 2 + 1] : 0;
         var rx = px * cos + pz * sin;
         var rz = -px * sin + pz * cos;
         var wx = (float)actor.X + rx * facing;
@@ -146,10 +138,10 @@ internal sealed class Software3DRasterizer
             nny /= len;
             nnz /= len;
         }
-        return new Vertex(sx * HdAssetKeys.Scale, sy * HdAssetKeys.Scale, depth, nnx, nny, nnz, wx, wy, wz);
+        return new Vertex(sx * HdAssetKeys.Scale, sy * HdAssetKeys.Scale, depth, nnx, nny, nnz, wx, wy, wz, u, v);
     }
 
-    private void Rasterize(Vertex a, Vertex b, Vertex c, float albedoR, float albedoG, float albedoB, bool flash)
+    private void Rasterize(Vertex a, Vertex b, Vertex c, PosedPrimitive primitive, float[] tint, bool stone, bool flash)
     {
         var minX = Math.Max(0, (int)MathF.Floor(Math.Min(a.X, Math.Min(b.X, c.X))));
         var maxX = Math.Min(Width - 1, (int)MathF.Ceiling(Math.Max(a.X, Math.Max(b.X, c.X))));
@@ -182,11 +174,36 @@ internal sealed class Software3DRasterizer
                 var wx = a.Wx * w0 + b.Wx * w1 + c.Wx * w2;
                 var wy = a.Wy * w0 + b.Wy * w1 + c.Wy * w2;
                 var wz = a.Wz * w0 + b.Wz * w1 + c.Wz * w2;
+                var u = a.U * w0 + b.U * w1 + c.U * w2;
+                var v = a.V * w0 + b.V * w1 + c.V * w2;
+                SampleAlbedo(primitive, u, v, tint, stone, out var albedoR, out var albedoG, out var albedoB);
                 Shade(nx, ny, nz, wx, wy, wz, albedoR, albedoG, albedoB, flash, out var r, out var g, out var bcol);
                 m_depth[i] = depth;
                 m_readback[i] = Pack(r, g, bcol, 255);
             }
         }
+    }
+
+    private static void SampleAlbedo(PosedPrimitive primitive, float u, float v, float[] tint, bool stone,
+        out float r, out float g, out float b)
+    {
+        if (primitive.Texture != null)
+            primitive.Texture.Sample(u, v, out r, out g, out b);
+        else
+        {
+            r = primitive.BaseColor.X;
+            g = primitive.BaseColor.Y;
+            b = primitive.BaseColor.Z;
+        }
+        r = MathF.Pow(r, 0.85f) * tint[0];
+        g = MathF.Pow(g, 0.85f) * tint[1];
+        b = MathF.Pow(b, 0.85f) * tint[2];
+        if (!stone)
+            return;
+        var gray = r * 0.30f + g * 0.50f + b * 0.20f;
+        r = gray * 0.55f + 0.55f * 0.45f;
+        g = gray * 0.55f + 0.53f * 0.45f;
+        b = gray * 0.55f + 0.48f * 0.45f;
     }
 
     private void DrawContactBlob(ActorSnapshot actor, SceneSnapshot snapshot)
@@ -242,9 +259,9 @@ internal sealed class Software3DRasterizer
             var sl = MathF.Sqrt(sx * sx + sy * sy + sz * sz);
             var ndotl = Math.Max((nx * sx + ny * sy + nz * sz) / sl, 0f);
             var rim = MathF.Pow(1f - Math.Max(nz, 0f), 2.2f) * 0.28f;
-            litR = albedoR * (0.38f + 1.05f * ndotl) + rim;
-            litG = albedoG * (0.40f + 0.96f * ndotl) + rim;
-            litB = albedoB * (0.46f + 0.82f * ndotl) + rim;
+            litR = albedoR * (0.52f + 1.18f * ndotl) + rim;
+            litG = albedoG * (0.52f + 1.08f * ndotl) + rim;
+            litB = albedoB * (0.56f + 0.94f * ndotl) + rim;
             if (flash)
             {
                 litR = litR * 0.35f + 0.65f;
@@ -257,31 +274,11 @@ internal sealed class Software3DRasterizer
         b = ToByte(litB);
     }
 
-    private void EnsureScratch(int floats)
-    {
-        if (m_positions.Length < floats)
-            m_positions = new float[floats];
-        if (m_normals.Length < floats)
-            m_normals = new float[floats];
-    }
-
     private static float Edge(Vertex a, Vertex b, float x, float y) => (x - a.X) * (b.Y - a.Y) - (y - a.Y) * (b.X - a.X);
 
     private static int ToByte(float value) => Math.Clamp((int)MathF.Round(value * 255f), 0, 255);
 
     private static int Pack(int r, int g, int b, int a) => b | (g << 8) | (r << 16) | (a << 24);
 
-    private static Moves MovesFor(ActorSnapshot actor, Game game)
-    {
-        if (actor.Kind == ActorKind.Hero)
-            return game.Character.Moves;
-        foreach (var live in game.Actors)
-        {
-            if (live.Id == actor.Id)
-                return live.Moves;
-        }
-        return actor.Kind == ActorKind.Heninger ? Moves.Heninger : null;
-    }
-
-    private readonly record struct Vertex(float X, float Y, float Z, float Nx, float Ny, float Nz, float Wx, float Wy, float Wz);
+    private readonly record struct Vertex(float X, float Y, float Z, float Nx, float Ny, float Nz, float Wx, float Wy, float Wz, float U, float V);
 }

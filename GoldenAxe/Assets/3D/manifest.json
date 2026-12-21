@@ -1,27 +1,154 @@
 {
-  "version": 1,
-  "clips": ["idle", "walk", "run", "slash", "jump", "hurt", "knockdown"],
+  "version": 2,
+  "clips": ["Walking", "Running"],
   "actors": [
     {
       "kind": "Hero",
       "hero": "ax",
       "palette": 19,
-      "model": "ido_ax.glb",
-      "tint": [1.0, 1.0, 1.0],
-      "paletteTint": false
+      "model": "characters/ido.glb",
+      "weapon": "weapons/ido_sword.glb",
+      "height": 46,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    {
+      "kind": "Hero",
+      "hero": "tyris",
+      "palette": 20,
+      "model": "characters/tyris.glb",
+      "weapon": "weapons/tyris_sword.glb",
+      "height": 46,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    {
+      "kind": "Hero",
+      "hero": "gilius",
+      "palette": 21,
+      "model": "characters/gilius.glb",
+      "weapon": "weapons/gilius_axe.glb",
+      "height": 34,
+      "tint": [1.0, 1.0, 1.0]
     },
     {
       "kind": "Heninger",
-      "model": "heninger.glb",
-      "tint": [1.0, 1.0, 1.0],
+      "model": "characters/heninger.glb",
+      "weapon": "weapons/heninger_club.glb",
+      "height": 46,
       "paletteTint": true,
       "palettes": {
-        "26": [1.00, 0.42, 0.38],
-        "27": [0.72, 0.74, 0.78],
-        "29": [0.86, 0.74, 0.38],
-        "24": [0.55, 0.64, 0.78],
-        "31": [0.70, 0.70, 0.68]
+        "26": [1.00, 0.92, 0.88],
+        "27": [0.78, 0.80, 0.84],
+        "29": [1.00, 0.90, 0.62],
+        "24": [0.70, 0.80, 0.95],
+        "31": [0.72, 0.70, 0.66]
+      },
+      "stonePalettes": [31]
+    },
+    {
+      "kind": "Longmoan",
+      "model": "characters/longmoan.glb",
+      "weapon": "weapons/enemy_sword.glb",
+      "height": 48,
+      "paletteTint": true,
+      "palettes": {
+        "121": [1.00, 0.92, 0.82],
+        "120": [0.72, 0.80, 0.92],
+        "123": [1.00, 0.62, 0.55],
+        "119": [0.82, 0.62, 0.95],
+        "125": [0.72, 0.70, 0.66]
+      },
+      "stonePalettes": [125]
+    },
+    {
+      "kind": "Amazon",
+      "model": "characters/amazon.glb",
+      "weapon": "weapons/enemy_sword.glb",
+      "height": 46,
+      "paletteTint": true,
+      "palettes": {
+        "99": [0.92, 0.78, 1.00],
+        "100": [0.72, 1.00, 0.74],
+        "101": [1.00, 0.62, 0.58]
       }
+    },
+    {
+      "kind": "Skeleton",
+      "palette": 113,
+      "model": "characters/skeleton.glb",
+      "weapon": "weapons/enemy_sword.glb",
+      "shield": "weapons/enemy_shield.glb",
+      "height": 46,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    {
+      "kind": "Skeleton",
+      "model": "characters/armored_skeleton.glb",
+      "weapon": "weapons/enemy_sword.glb",
+      "shield": "weapons/enemy_shield.glb",
+      "height": 48,
+      "paletteTint": true,
+      "palettes": {
+        "111": [0.92, 0.88, 0.78],
+        "112": [0.72, 0.86, 0.70]
+      }
+    },
+    {
+      "kind": "Knight",
+      "model": "characters/knight.glb",
+      "weapon": "weapons/enemy_sword.glb",
+      "shield": "weapons/enemy_shield.glb",
+      "height": 50,
+      "paletteTint": true,
+      "palettes": {
+        "134": [0.92, 0.90, 0.82],
+        "136": [1.00, 0.55, 0.48]
+      }
+    },
+    {
+      "kind": "BadBrother",
+      "model": "characters/bad_brother.glb",
+      "weapon": "weapons/bad_brother_hammer.glb",
+      "height": 56,
+      "paletteTint": true,
+      "palettes": {
+        "56": [0.78, 1.00, 0.70],
+        "57": [1.00, 0.58, 0.50]
+      }
+    },
+    {
+      "kind": "Thief",
+      "model": "characters/thief_gnome.glb",
+      "height": 28,
+      "paletteTint": true,
+      "palettes": {
+        "60": [0.74, 1.00, 0.70],
+        "61": [0.68, 0.78, 1.00]
+      }
+    },
+    {
+      "kind": "DeathAdder",
+      "model": "characters/death_adder.glb",
+      "weapon": "weapons/death_adder_axe.glb",
+      "height": 58,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    {
+      "kind": "Chicken",
+      "model": "characters/chicken_leg.glb",
+      "height": 50,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    {
+      "kind": "BlueDragon",
+      "model": "characters/dragon.glb",
+      "height": 54,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    {
+      "kind": "RedDragon",
+      "model": "characters/dragon.glb",
+      "height": 54,
+      "tint": [1.15, 0.42, 0.32]
     }
   ]
 }

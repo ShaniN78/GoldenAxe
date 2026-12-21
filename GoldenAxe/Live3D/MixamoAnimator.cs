@@ -1,0 +1,191 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using SharpGLTF.Runtime;
+using SharpGLTF.Transforms;
+
+namespace GoldenAxe;
+
+/// <summary>Poses Mixamo / Meshy rigs from embedded walk/run clips plus procedural combat offsets.</summary>
+internal static class MixamoAnimator
+{
+    public static void Pose(SceneInstance instance, GltfModel model, ActorSnapshot actor, Live3DClip clip,
+        float normalized, string previousClip, float previousWeight, int tick)
+    {
+        var armature = instance.Armature;
+        if (model.Dragon)
+        {
+            armature.SetPoseTransforms();
+            ApplyDragon(armature, clip, normalized, tick);
+            return;
+        }
+
+        var walk = Resolve(model, "Walking", "walk");
+        var run = Resolve(model, "Running", "run");
+        if (clip is Live3DClip.Walk or Live3DClip.Run)
+        {
+            var name = clip == Live3DClip.Run ? run : walk;
+            var duration = model.ClipDuration.GetValueOrDefault(name, 1f);
+            var time = Wrap(normalized, duration, tick, clip == Live3DClip.Run ? 0.63f : 1.03f);
+            if (previousWeight > 0.001f && !string.IsNullOrEmpty(previousClip))
+            {
+                var prev = previousClip is "run" or "Running" ? run : walk;
+                var prevDuration = model.ClipDuration.GetValueOrDefault(prev, 1f);
+                armature.SetAnimationFrame(
+                [
+                    (Track(model, prev), Wrap(normalized, prevDuration, tick, 1f), previousWeight),
+                    (Track(model, name), time, 1f - previousWeight)
+                ]);
+            }
+            else
+                armature.SetAnimationFrame(Track(model, name), time, looped: true);
+        }
+        else
+        {
+            armature.SetPoseTransforms();
+            ApplyBiped(armature, actor, clip, normalized, tick);
+        }
+    }
+
+    public static IReadOnlyList<Matrix4x4> SkinMatrices(SceneInstance instance)
+    {
+        for (var d = 0; d < instance.Count; d++)
+        {
+            if (instance[d].Transform is SkinnedTransform skin)
+                return skin.SkinMatrices;
+        }
+        return Array.Empty<Matrix4x4>();
+    }
+
+    public static Matrix4x4? JointWorld(SceneInstance instance, string name)
+    {
+        foreach (var node in instance.Armature.LogicalNodes)
+        {
+            if (string.Equals(node.Name, name, StringComparison.OrdinalIgnoreCase))
+                return node.ModelMatrix;
+        }
+        return null;
+    }
+
+    private static void ApplyBiped(ArmatureInstance armature, ActorSnapshot actor, Live3DClip clip, float t, int tick)
+    {
+        var breath = MathF.Sin(tick * 0.11f) * 0.035f;
+        AddRotation(armature, "mixamorig:Spine", breath, 0, 0);
+        AddRotation(armature, "mixamorig:Spine1", breath * 0.6f, 0, 0);
+        AddRotation(armature, "mixamorig:RightArm", 0.18f, 0, -0.22f);
+        AddRotation(armature, "mixamorig:LeftArm", 0.12f, 0, 0.18f);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.25f, 0, 0);
+        AddRotation(armature, "mixamorig:LeftForeArm", 0.18f, 0, 0);
+
+        if (actor.Mounted)
+        {
+            AddRotation(armature, "mixamorig:LeftUpLeg", -1.15f, 0, 0.18f);
+            AddRotation(armature, "mixamorig:RightUpLeg", -1.15f, 0, -0.18f);
+            AddRotation(armature, "mixamorig:LeftLeg", 1.25f, 0, 0);
+            AddRotation(armature, "mixamorig:RightLeg", 1.25f, 0, 0);
+            AddRotation(armature, "mixamorig:Spine", -0.12f, 0, 0);
+        }
+
+        switch (clip)
+        {
+            case Live3DClip.Slash:
+                var swing = MathF.Sin(Math.Clamp(t, 0, 1) * MathF.PI);
+                AddRotation(armature, "mixamorig:Spine", 0, swing * 0.55f, 0);
+                AddRotation(armature, "mixamorig:Spine2", 0, swing * 0.35f, 0);
+                AddRotation(armature, "mixamorig:RightArm", -0.4f - swing * 1.1f, swing * 0.4f, -0.2f);
+                AddRotation(armature, "mixamorig:RightForeArm", -swing * 0.8f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftArm", 0.2f, -swing * 0.25f, 0.3f);
+                break;
+            case Live3DClip.Jump:
+                AddRotation(armature, "mixamorig:LeftUpLeg", -0.55f, 0, 0);
+                AddRotation(armature, "mixamorig:RightUpLeg", -0.35f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftLeg", 0.7f, 0, 0);
+                AddRotation(armature, "mixamorig:RightLeg", 0.45f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftArm", -0.4f, 0, 0.4f);
+                AddRotation(armature, "mixamorig:RightArm", -0.5f, 0, -0.3f);
+                break;
+            case Live3DClip.Hurt:
+                AddRotation(armature, "mixamorig:Spine", -0.25f, 0.2f, 0);
+                AddRotation(armature, "mixamorig:Head", -0.2f, 0, 0);
+                AddRotation(armature, "mixamorig:RightArm", 0.4f, 0, -0.5f);
+                break;
+            case Live3DClip.Knockdown:
+                AddRotation(armature, "mixamorig:Hips", 1.35f, 0, 0.15f);
+                AddRotation(armature, "mixamorig:Spine", 0.2f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftUpLeg", -0.3f, 0, 0);
+                AddRotation(armature, "mixamorig:RightUpLeg", -0.2f, 0, 0);
+                break;
+            case Live3DClip.Magic:
+                AddRotation(armature, "mixamorig:LeftArm", -1.3f, 0, 0.4f);
+                AddRotation(armature, "mixamorig:RightArm", -1.3f, 0, -0.4f);
+                AddRotation(armature, "mixamorig:LeftForeArm", -0.4f, 0, 0);
+                AddRotation(armature, "mixamorig:RightForeArm", -0.4f, 0, 0);
+                AddRotation(armature, "mixamorig:Head", -0.15f, 0, 0);
+                break;
+        }
+    }
+
+    private static void ApplyDragon(ArmatureInstance armature, Live3DClip clip, float t, int tick)
+    {
+        var gait = clip is Live3DClip.Walk or Live3DClip.Run ? 1f : 0.35f;
+        var speed = clip == Live3DClip.Run ? 0.28f : 0.18f;
+        var phase = tick * speed;
+        Swing(armature, "joint_06", MathF.Sin(phase) * 0.35f * gait);
+        Swing(armature, "joint_07", MathF.Sin(phase + 0.6f) * 0.28f * gait);
+        Swing(armature, "joint_11", MathF.Sin(phase + MathF.PI) * 0.35f * gait);
+        Swing(armature, "joint_12", MathF.Sin(phase + MathF.PI + 0.6f) * 0.28f * gait);
+        Swing(armature, "joint_30", MathF.Sin(phase + MathF.PI) * 0.32f * gait);
+        Swing(armature, "joint_31", MathF.Sin(phase + MathF.PI + 0.5f) * 0.26f * gait);
+        Swing(armature, "joint_35", MathF.Sin(phase) * 0.32f * gait);
+        Swing(armature, "joint_36", MathF.Sin(phase + 0.5f) * 0.26f * gait);
+        for (var i = 16; i <= 24; i++)
+            Swing(armature, "joint_" + i.ToString("00"), MathF.Sin(phase * 0.7f + i * 0.35f) * 0.12f);
+        Swing(armature, "joint_25", MathF.Sin(phase * 0.5f) * 0.08f);
+        Swing(armature, "joint_26", MathF.Sin(phase * 0.5f + 0.4f) * 0.1f);
+        Swing(armature, "joint_27", 0.06f + MathF.Sin(tick * 0.09f) * 0.05f);
+        if (clip == Live3DClip.Slash)
+            Swing(armature, "joint_28", -0.35f - MathF.Sin(t * MathF.PI) * 0.4f);
+        if (clip == Live3DClip.Hurt)
+            Swing(armature, "joint_03", -0.2f);
+        if (clip == Live3DClip.Knockdown)
+        {
+            Swing(armature, "joint_01", 0.8f);
+            Swing(armature, "joint_02", 0.4f);
+        }
+    }
+
+    private static void Swing(ArmatureInstance armature, string name, float radians) =>
+        AddRotation(armature, name, radians, 0, 0);
+
+    private static void AddRotation(ArmatureInstance armature, string name, float x, float y, float z)
+    {
+        NodeInstance node = null;
+        foreach (var candidate in armature.LogicalNodes)
+        {
+            if (string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                node = candidate;
+                break;
+            }
+        }
+        if (node == null)
+            return;
+        var extra = Matrix4x4.CreateFromYawPitchRoll(y, x, z);
+        node.LocalMatrix = extra * node.LocalMatrix;
+    }
+
+    private static string Resolve(GltfModel model, string preferred, string fallback) =>
+        model.ClipIndex.ContainsKey(preferred) ? preferred : fallback;
+
+    private static int Track(GltfModel model, string clip) =>
+        model.ClipIndex.TryGetValue(clip ?? "", out var index) ? index : 0;
+
+    private static float Wrap(float normalized, float duration, int tick, float cycle)
+    {
+        var loop = cycle <= 0 ? 1f : cycle;
+        var time = (tick / 60f) % loop;
+        if (duration > 0)
+            time %= duration;
+        return time;
+    }
+}

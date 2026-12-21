@@ -8,6 +8,10 @@ namespace GoldenAxe;
 /// <summary>Subtle stage grade, vignette and screen-space point-light wash for HD / Live 3D frames.</summary>
 internal static class HdLightingGrade
 {
+    private static int m_cachedWidth;
+    private static int m_cachedHeight;
+    private static float[] m_radial = [];
+
     public static void Apply(Span<int> pixels, int width, int height, LightingRig rig, Game game)
     {
         if (pixels.Length < width * height)
@@ -31,35 +35,55 @@ internal static class HdLightingGrade
 
     private static void GradeFrame(Span<int> pixels, int width, int height, in StageLighting stage)
     {
+        EnsureRadial(width, height);
+        var gradeR = (int)(stage.GradeR * 256f);
+        var gradeG = (int)(stage.GradeG * 256f);
+        var gradeB = (int)(stage.GradeB * 256f);
+        var vignette = stage.Vignette;
+        var radial = m_radial;
+        unsafe
+        {
+            fixed (int* pix = &MemoryMarshal.GetReference(pixels))
+            fixed (float* rad = radial)
+            {
+                var ptr = (IntPtr)pix;
+                var rptr = (IntPtr)rad;
+                Parallel.For(0, height, y =>
+                {
+                    var p = (int*)ptr;
+                    var table = (float*)rptr;
+                    var row = y * width;
+                    for (var x = 0; x < width; x++)
+                    {
+                        var shade = 1f - vignette * table[row + x] * 0.55f;
+                        p[row + x] = Grade(p[row + x], (int)(gradeR * shade), (int)(gradeG * shade), (int)(gradeB * shade));
+                    }
+                });
+            }
+        }
+    }
+
+    private static void EnsureRadial(int width, int height)
+    {
+        if (m_radial.Length == width * height && m_cachedWidth == width && m_cachedHeight == height)
+            return;
+        m_cachedWidth = width;
+        m_cachedHeight = height;
+        m_radial = new float[width * height];
         var cx = (width - 1) * 0.5f;
         var cy = (height - 1) * 0.5f;
         var invRx = 1f / Math.Max(1f, cx);
         var invRy = 1f / Math.Max(1f, cy);
-        var gradeR = stage.GradeR;
-        var gradeG = stage.GradeG;
-        var gradeB = stage.GradeB;
-        var vignette = stage.Vignette;
-        unsafe
+        for (var y = 0; y < height; y++)
         {
-            fixed (int* pix = &MemoryMarshal.GetReference(pixels))
+            var ny = (y - cy) * invRy;
+            var ny2 = ny * ny;
+            var row = y * width;
+            for (var x = 0; x < width; x++)
             {
-                var ptr = (IntPtr)pix;
-                Parallel.For(0, height, y =>
-                {
-                    var p = (int*)ptr;
-                    var ny = (y - cy) * invRy;
-                    var ny2 = ny * ny;
-                    var row = y * width;
-                    for (var x = 0; x < width; x++)
-                    {
-                        var nx = (x - cx) * invRx;
-                        var radial = nx * nx + ny2;
-                        if (radial > 1.4f)
-                            radial = 1.4f;
-                        var shade = 1f - vignette * radial * 0.55f;
-                        p[row + x] = Grade(p[row + x], gradeR * shade, gradeG * shade, gradeB * shade);
-                    }
-                });
+                var nx = (x - cx) * invRx;
+                var radial = nx * nx + ny2;
+                m_radial[row + x] = radial > 1.4f ? 1.4f : radial;
             }
         }
     }
@@ -75,6 +99,7 @@ internal static class HdLightingGrade
         var top = Math.Max(0, cy - radius);
         var bottom = Math.Min(height - 1, cy + radius);
         var radiusSq = radius * radius;
+        var invRadiusSq = 1f / radiusSq;
         var gain = light.Intensity * 0.42f;
         var lr = (int)(light.R * 255f);
         var lg = (int)(light.G * 255f);
@@ -82,14 +107,15 @@ internal static class HdLightingGrade
         for (var y = top; y <= bottom; y++)
         {
             var dy = y - cy;
+            var dy2 = dy * dy;
             var row = y * width;
             for (var x = left; x <= right; x++)
             {
                 var dx = x - cx;
-                var d2 = dx * dx + dy * dy;
+                var d2 = dx * dx + dy2;
                 if (d2 >= radiusSq)
                     continue;
-                var atten = 1f - d2 / (float)radiusSq;
+                var atten = 1f - d2 * invRadiusSq;
                 atten *= atten * gain;
                 pixels[row + x] = Add(pixels[row + x], lr, lg, lb, atten);
             }
@@ -119,11 +145,11 @@ internal static class HdLightingGrade
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int Grade(int pixel, float r, float g, float b)
+    private static int Grade(int pixel, int r, int g, int b)
     {
-        var pb = (int)((pixel & 255) * b);
-        var pg = (int)(((pixel >> 8) & 255) * g);
-        var pr = (int)(((pixel >> 16) & 255) * r);
+        var pb = ((pixel & 255) * b) >> 8;
+        var pg = (((pixel >> 8) & 255) * g) >> 8;
+        var pr = (((pixel >> 16) & 255) * r) >> 8;
         if (pb > 255) pb = 255;
         if (pg > 255) pg = 255;
         if (pr > 255) pr = 255;

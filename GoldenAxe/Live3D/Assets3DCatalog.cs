@@ -14,9 +14,13 @@ internal sealed class Actor3DBinding
     public string Hero { get; init; }
     public int? Palette { get; init; }
     public string Model { get; init; }
+    public string Weapon { get; init; }
+    public string Shield { get; init; }
+    public float Height { get; init; }
     public float[] Tint { get; init; } = [1, 1, 1];
     public bool PaletteTint { get; init; }
     public Dictionary<int, float[]> Palettes { get; init; } = new();
+    public HashSet<int> StonePalettes { get; init; } = [];
 }
 
 /// <summary>Loads Assets/3D/manifest.json and caches lookups. Disk is not touched every frame.</summary>
@@ -110,13 +114,29 @@ internal sealed class Assets3DCatalog
         return bytes;
     }
 
-    public float[] TintFor(Actor3DBinding binding, int palette)
+    public float[] TintFor(Actor3DBinding binding, int palette, bool stone = false)
     {
         if (binding == null)
             return [1, 1, 1];
+        if (stone || binding.StonePalettes.Contains(palette))
+            return [0.62f, 0.60f, 0.56f];
         if (binding.PaletteTint && binding.Palettes.TryGetValue(palette, out var tint))
             return tint;
         return binding.Tint ?? [1, 1, 1];
+    }
+
+    public bool IsStone(Actor3DBinding binding, int palette, FighterState state) =>
+        state == FighterState.Petrified || (binding != null && binding.StonePalettes.Contains(palette));
+
+    public float HeightFor(string relative)
+    {
+        MaybeReload();
+        foreach (var actor in m_actors)
+        {
+            if (string.Equals(actor.Model, relative, StringComparison.OrdinalIgnoreCase) && actor.Height > 0)
+                return actor.Height;
+        }
+        return 0;
     }
 
     private string CachedPath(string relative)
@@ -180,15 +200,25 @@ internal sealed class Assets3DCatalog
                         palettes[key] = ReadTint(prop.Value);
                 }
             }
+            var stones = new HashSet<int>();
+            if (item.TryGetProperty("stonePalettes", out var stoneList))
+            {
+                foreach (var stone in stoneList.EnumerateArray())
+                    stones.Add(stone.GetInt32());
+            }
             list.Add(new Actor3DBinding
             {
                 Kind = kind,
                 Hero = item.TryGetProperty("hero", out var hero) ? hero.GetString() : null,
                 Palette = item.TryGetProperty("palette", out var palette) ? palette.GetInt32() : null,
                 Model = item.GetProperty("model").GetString(),
+                Weapon = item.TryGetProperty("weapon", out var weapon) ? weapon.GetString() : null,
+                Shield = item.TryGetProperty("shield", out var shield) ? shield.GetString() : null,
+                Height = item.TryGetProperty("height", out var height) ? height.GetSingle() : 0,
                 Tint = item.TryGetProperty("tint", out var tint) ? ReadTint(tint) : [1, 1, 1],
                 PaletteTint = item.TryGetProperty("paletteTint", out var flag) && flag.GetBoolean(),
-                Palettes = palettes
+                Palettes = palettes,
+                StonePalettes = stones
             });
         }
         return list;

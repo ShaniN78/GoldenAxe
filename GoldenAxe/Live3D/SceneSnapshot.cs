@@ -18,7 +18,8 @@ internal readonly record struct ActorSnapshot(
     int Flash,
     bool Alive,
     int AttackContactStep,
-    int AttackLeft, int AttackRight, int AttackTop, int AttackBottom);
+    int AttackLeft, int AttackRight, int AttackTop, int AttackBottom,
+    bool Mounted = false, bool Stone = false, float SeatLift = 0);
 
 internal sealed class SceneSnapshot
 {
