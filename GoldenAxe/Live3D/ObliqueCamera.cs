@@ -10,6 +10,15 @@ internal static class ObliqueCamera
 {
     public const int Scale = HdAssetKeys.Scale;
     public const float DepthPixelsPerUnit = 0.75f;
+    /// <summary>Arcade lanes sit near Z=4096–4300. Keep the far plane inside the depth buffer.</summary>
+    public const float DepthMin = 3840f;
+    public const float DepthMax = 5248f;
+
+    public static float ToNdcZ(float depth)
+    {
+        var t = Math.Clamp((depth - DepthMin) / (DepthMax - DepthMin), 0f, 1f);
+        return t * 2f - 1f;
+    }
 
     public static (double X, double Y) Project(double x, double z, double y, double cameraX, double cameraY) =>
         (x - 4096 + cameraX + 8, z - 4096 - Math.Floor((z - 4096) / 4) + y - 4096 + cameraY);
@@ -38,7 +47,7 @@ internal static class ObliqueCamera
         ndcX = (float)(screenX / ArcadeData.Width * 2 - 1);
         ndcY = (float)(1 - screenY / ArcadeData.Height * 2);
         var span = Math.Max(1f, zMax - zMin);
-        ndcZ = 1f - 2f * Math.Clamp((depth - zMin) / span, 0f, 1f);
+        ndcZ = Math.Clamp((depth - zMin) / span, 0f, 1f) * 2f - 1f;
     }
 
     public static float ArtisticYaw(int facing) => facing < 0 ? 0.42f : -0.42f;

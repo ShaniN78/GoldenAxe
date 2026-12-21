@@ -1,11 +1,14 @@
 # Live 3D (Phase 3A)
 
-The game starts in **Live 3D** when OpenGL ES 3.0 / desktop OpenGL can create the offscreen renderer. If that fails, it falls back to **HD Modern** automatically. Classic simulation, hitboxes and audio stay unchanged.
+The game starts in **Live 3D**. The GPU path draws into an offscreen OpenGL / GLES framebuffer. If that context is missing or produces an empty frame, a CPU skinned-mesh rasterizer keeps Live 3D visible. If both 3D backends fail, the window falls back to **HD Modern**. Classic simulation, hitboxes and audio stay unchanged.
+
+A 2D/HD sprite is hidden only after that actor has shaded 3D pixels in the current frame. Empty hitboxes never replace a missing model.
 
 ## Controls
 
 | Key | Action |
 | --- | --- |
+| **F1** | Show / hide Help & Shortcuts |
 | **F2** | Cycle Classic CRT → Classic Original → HD Modern → Live 3D |
 | **F3** | Toggle HD Modern and the last classic mode |
 | **F4** | Toggle Live 3D and the previous picture mode |

@@ -54,6 +54,8 @@ internal sealed class Campaign : IDisposable
     private readonly SaveGameStore m_saveGame;
     private AreaCheckpoint m_checkpoint;
     private double m_savedSeconds;
+    private int m_lastFade = 30;
+    private double m_lastElapsed;
     private bool CanPause => m_introTicks == 0 && !m_titleSeconds.HasValue && m_selection == null;
 
     internal static int EndDelayTicks(Game game) => game.RescuingCaptives
@@ -243,6 +245,8 @@ internal sealed class Campaign : IDisposable
             }
         }
         var fade = FadeLevel(m_game, m_endTicks);
+        m_lastFade = fade;
+        m_lastElapsed = elapsed;
         if (m_audio is { } audio)
         {
             var music = m_introTicks > 0 ? 0 : m_titleSeconds.HasValue || m_selection != null ? 0xc5 :
@@ -265,6 +269,21 @@ internal sealed class Campaign : IDisposable
     internal Func<Fighter, bool> HideLive3DActor { get; set; }
 
     public void CopyFrame(Span<int> destination) => m_pixels.CopyToBgra(destination);
+
+    /// <summary>Redraws the current picture without advancing simulation, used when Live 3D must restore sprites.</summary>
+    internal void Redraw()
+    {
+        if (m_renderer != null)
+        {
+            m_renderer.HdLog = HdLog;
+            m_renderer.HideLive3DActor = HideLive3DActor;
+        }
+        Draw(m_lastFade);
+        if (m_pause.Paused)
+            m_pause.Draw(m_pixels, m_renderer, m_game, m_lastElapsed);
+        if (CanSave && m_savedSeconds > 0)
+            m_renderer.DrawSavedLabel(m_pixels, (byte)(255 * Math.Min(1, m_savedSeconds / 0.75)));
+    }
 
     private void Draw(int fade)
     {

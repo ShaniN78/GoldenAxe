@@ -45,6 +45,14 @@ internal sealed class DisplayModeController
 
     public int SourceHeight => UseHd ? ArcadeData.Height * HdAssetKeys.Scale : ArcadeData.Height;
 
+    public string ModeLabel => Mode switch
+    {
+        PictureMode.ClassicCrt => "Classic CRT",
+        PictureMode.ClassicOriginal => "Classic Original",
+        PictureMode.HdModern => "HD Modern",
+        _ => "Live 3D"
+    };
+
     public void SetLive3DAvailable(bool available)
     {
         Live3DAvailable = available;
