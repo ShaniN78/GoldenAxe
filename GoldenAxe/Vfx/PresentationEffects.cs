@@ -72,6 +72,7 @@ internal sealed class PresentationEffects
             return;
         HdLightingGrade.Apply(hdFrame, width, height, m_rig, game);
         ParticleRenderer.Draw(hdFrame, width, height, m_pool);
+        HdLightingGrade.ForceOpaque(hdFrame, width * height);
     }
 
     private void EmitFromGame(Game game)
