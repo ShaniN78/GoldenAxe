@@ -22,7 +22,7 @@ internal static class MixamoAnimator
 
         var walk = Resolve(model, "Walking", "walk");
         var run = Resolve(model, "Running", "run");
-        if (clip is Live3DClip.Walk or Live3DClip.Run)
+        if (!actor.Mounted && clip is Live3DClip.Walk or Live3DClip.Run)
         {
             var name = clip == Live3DClip.Run ? run : walk;
             var duration = model.ClipDuration.GetValueOrDefault(name, 1f);
@@ -72,18 +72,14 @@ internal static class MixamoAnimator
         var breath = MathF.Sin(tick * 0.11f) * 0.035f;
         AddRotation(armature, "mixamorig:Spine", breath, 0, 0);
         AddRotation(armature, "mixamorig:Spine1", breath * 0.6f, 0, 0);
-        AddRotation(armature, "mixamorig:RightArm", 0.18f, 0, -0.22f);
-        AddRotation(armature, "mixamorig:LeftArm", 0.12f, 0, 0.18f);
-        AddRotation(armature, "mixamorig:RightForeArm", 0.25f, 0, 0);
-        AddRotation(armature, "mixamorig:LeftForeArm", 0.18f, 0, 0);
-
         if (actor.Mounted)
+            ApplyRide(armature, tick);
+        else
         {
-            AddRotation(armature, "mixamorig:LeftUpLeg", -1.15f, 0, 0.18f);
-            AddRotation(armature, "mixamorig:RightUpLeg", -1.15f, 0, -0.18f);
-            AddRotation(armature, "mixamorig:LeftLeg", 1.25f, 0, 0);
-            AddRotation(armature, "mixamorig:RightLeg", 1.25f, 0, 0);
-            AddRotation(armature, "mixamorig:Spine", -0.12f, 0, 0);
+            AddRotation(armature, "mixamorig:RightArm", 0.18f, 0, -0.22f);
+            AddRotation(armature, "mixamorig:LeftArm", 0.12f, 0, 0.18f);
+            AddRotation(armature, "mixamorig:RightForeArm", 0.25f, 0, 0);
+            AddRotation(armature, "mixamorig:LeftForeArm", 0.18f, 0, 0);
         }
 
         switch (clip)
@@ -123,6 +119,25 @@ internal static class MixamoAnimator
                 AddRotation(armature, "mixamorig:Head", -0.15f, 0, 0);
                 break;
         }
+    }
+
+    private static void ApplyRide(ArmatureInstance armature, int tick)
+    {
+        var bob = MathF.Sin(tick * 0.18f) * 0.03f;
+        AddRotation(armature, "mixamorig:Hips", 0.06f + bob, 0, 0);
+        AddRotation(armature, "mixamorig:Spine", -0.18f, 0, 0);
+        AddRotation(armature, "mixamorig:Spine1", -0.06f, 0, 0);
+        AddRotation(armature, "mixamorig:LeftUpLeg", -1.22f, 0, 0.32f);
+        AddRotation(armature, "mixamorig:RightUpLeg", -1.22f, 0, -0.32f);
+        AddRotation(armature, "mixamorig:LeftLeg", 1.38f, 0, 0);
+        AddRotation(armature, "mixamorig:RightLeg", 1.38f, 0, 0);
+        AddRotation(armature, "mixamorig:LeftFoot", -0.12f, 0, 0);
+        AddRotation(armature, "mixamorig:RightFoot", -0.12f, 0, 0);
+        AddRotation(armature, "mixamorig:LeftArm", 0.22f, 0, 0.28f);
+        AddRotation(armature, "mixamorig:RightArm", 0.28f, 0, -0.32f);
+        AddRotation(armature, "mixamorig:LeftForeArm", 0.42f, 0, 0);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.48f, 0, 0);
+        AddRotation(armature, "mixamorig:Head", 0.04f, 0, 0);
     }
 
     private static void ApplyDragon(ArmatureInstance armature, Live3DClip clip, float t, int tick)

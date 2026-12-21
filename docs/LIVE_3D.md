@@ -28,6 +28,8 @@ Palette variants reuse the same rig with a tint. Clay / petrified bodies switch 
 
 Bipeds play the embedded Mixamo `Walking` and `Running` clips. Idle, slash, jump, hurt, knockdown, magic and riding poses are procedural Mixamo bone offsets. The dragon uses a 75-joint quadruped rig with procedural legs, neck and tail.
 
+When a hero or enemy rides a Chicken Leg, Blue Dragon or Red Dragon, Live 3D draws the 3D rider in a seated pose on the 3D mount. The arcade rider overlay — both the classic sprite and any HD replacement — stays hidden for that pair. Classic and HD Modern keep drawing the original mounted sprites.
+
 Weapons attach to `mixamorig:RightHand`. Skeleton, Armoured Skeleton and Knight also carry `enemy_shield.glb` on the left forearm.
 
 Feet use the same `Game.Project` formula as the arcade sprites. `foreground-priority` tiles still cover 3D characters.

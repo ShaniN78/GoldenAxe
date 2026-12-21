@@ -24,11 +24,31 @@ internal static class SceneExtractor
             var durations = steps == null ? [] : steps.Select(s => s.Duration).ToArray();
             game.TryGetAttack(actor.Animation.Address, out var attack);
             var mounted = actor.Mount != null;
-            var lift = mounted ? MountLift(actor.Mount.Kind) : 0f;
+            var lift = 0f;
+            var offsetX = 0f;
+            var facing = actor.Facing;
+            var x = actor.X;
+            var y = actor.Y;
+            var z = actor.Z;
+            var state = actor.State;
+            if (mounted)
+            {
+                var mount = actor.Mount;
+                facing = mount.Facing;
+                x = mount.X;
+                y = mount.Y;
+                z = mount.Z;
+                lift = Live3DMount.SeatLift(mount.Kind, actor.Kind, actor.Palette);
+                offsetX = Live3DMount.SeatOffsetX(mount.Kind);
+                x += offsetX * facing;
+                y -= lift;
+                if (actor.State != FighterState.Magic)
+                    state = mount.State;
+            }
             snapshot.Actors.Add(new ActorSnapshot(
-                actor.Id, actor.Kind, actor.Palette, actor.State,
-                actor.X, actor.Z, actor.Y - lift, game.Ground(actor.X, actor.Z),
-                actor.Facing,
+                actor.Id, actor.Kind, actor.Palette, state,
+                x, z, y, game.Ground(x, z),
+                facing,
                 actor.Animation.Address, actor.Animation.Index, actor.Animation.StepTicks,
                 actor.Animation.ScriptTicks, durations,
                 actor.Animation.Current?.Body ?? [0, 0, 0, 0],
@@ -45,6 +65,4 @@ internal static class SceneExtractor
         }
         return snapshot;
     }
-
-    private static float MountLift(ActorKind mount) => mount is ActorKind.BlueDragon or ActorKind.RedDragon ? 28f : 22f;
 }
