@@ -9,10 +9,7 @@ internal static class WeaponBinder
     public static void Transform(GltfPrimitive primitive, Matrix4x4 socket, float characterScale, bool shield,
         Span<float> positions, Span<float> normals)
     {
-        var grip = shield
-            ? Matrix4x4.CreateScale(0.28f) * Matrix4x4.CreateRotationY(MathF.PI * 0.5f) * Matrix4x4.CreateTranslation(0.04f, 0.02f, 0.08f)
-            : Matrix4x4.CreateScale(0.78f) * Matrix4x4.CreateRotationX(MathF.PI * 0.5f) * Matrix4x4.CreateRotationZ(-0.35f) *
-              Matrix4x4.CreateTranslation(0.02f, 0.10f, 0.04f);
+        var grip = shield ? ShieldGrip() : WeaponGrip(primitive);
         var world = grip * socket;
         var count = primitive.Positions.Length / 3;
         for (var i = 0; i < count; i++)
@@ -31,4 +28,32 @@ internal static class WeaponBinder
             normals[i * 3 + 2] = n.Z;
         }
     }
+
+    /// <summary>
+    /// Meshy weapons are centred on the mesh origin and run along +Y, with the handle at -Y.
+    /// Shift the handle into the palm, then rotate the blade/head out of the fist.
+    /// </summary>
+    private static Matrix4x4 WeaponGrip(GltfPrimitive primitive)
+    {
+        float minY = float.PositiveInfinity, maxY = float.NegativeInfinity;
+        for (var i = 1; i < primitive.Positions.Length; i += 3)
+        {
+            var y = primitive.Positions[i];
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+        var length = Math.Max(0.2f, maxY - minY);
+        var handleY = minY + length * 0.16f;
+        return Matrix4x4.CreateTranslation(0f, -handleY, 0f) *
+               Matrix4x4.CreateScale(0.70f) *
+               Matrix4x4.CreateRotationX(MathF.PI * 0.5f) *
+               Matrix4x4.CreateRotationZ(-1.05f) *
+               Matrix4x4.CreateRotationY(0.18f) *
+               Matrix4x4.CreateTranslation(0.01f, 0.06f, 0.03f);
+    }
+
+    private static Matrix4x4 ShieldGrip() =>
+        Matrix4x4.CreateScale(0.36f) *
+        Matrix4x4.CreateRotationY(MathF.PI * 0.5f) *
+        Matrix4x4.CreateTranslation(0.05f, 0.02f, 0.10f);
 }

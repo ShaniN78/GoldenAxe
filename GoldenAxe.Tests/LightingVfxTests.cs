@@ -143,7 +143,7 @@ public class LightingVfxTests
 
         var rig = new LightingRig();
         rig.Begin(village);
-        rig.Shade(0, 1, 0.2f, 0, 0, 0, 0.7f, 0.6f, 0.5f, false, out var baseR, out _, out _);
+        rig.Shade(0, 1, 0.2f, 0, 0, 0, 0.22f, 0.18f, 0.16f, false, out var baseR, out _, out _);
         Assert.That(rig.TryAdd(new PointLight
         {
             X = 0, Y = 0, Z = 0,
@@ -151,7 +151,7 @@ public class LightingVfxTests
             Radius = 80, Intensity = 1.4f,
             Kind = PointLightKind.Torch
         }), Is.True);
-        rig.Shade(0, 1, 0.2f, 0, 0, 0, 0.7f, 0.6f, 0.5f, false, out var litR, out _, out _);
+        rig.Shade(0, 1, 0.2f, 0, 0, 0, 0.22f, 0.18f, 0.16f, false, out var litR, out _, out _);
         Assert.That(litR, Is.GreaterThan(baseR));
         Assert.That(rig.PointContribution(0, 0, 0), Is.GreaterThan(rig.PointContribution(200, 0, 0)));
 

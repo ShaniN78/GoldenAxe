@@ -62,6 +62,7 @@ Press a key or any face button on a connected gamepad to start. At the skull, mo
 | Toggle Live 3D and the previous picture mode | F4 | — |
 | Toggle Live 3D hitbox overlay (save in Classic/HD) | F5 | — |
 | Toggle Lighting & VFX on Live 3D and HD Modern | F6 | — |
+| Toggle the Live 3D Camera Tuner | F7 | — |
 | Toggle fullscreen | Alt + Enter (Windows/Linux), Command + Return (Mac) | — |
 | Pause or resume | P | Start / Options |
 | Save the start of the current area | F5 | — |
