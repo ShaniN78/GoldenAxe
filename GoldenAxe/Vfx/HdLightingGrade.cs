@@ -15,17 +15,39 @@ internal static class HdLightingGrade
 
         GradeFrame(pixels, width, height, rig.Stage);
 
-        if (game == null)
-            return;
-
-        var points = rig.Points;
-        for (var i = 0; i < points.Length; i++)
-            Wash(pixels, width, height, game, points[i]);
-
-        if (game.MagicTick >= 0)
+        if (game != null)
         {
-            LightingRig.MagicColor(game.Character.MagicKey, out var r, out var g, out var b);
-            Tint(pixels, width * height, r, g, b, 0.10f);
+            var points = rig.Points;
+            for (var i = 0; i < points.Length; i++)
+                Wash(pixels, width, height, game, points[i]);
+
+            if (game.MagicTick >= 0)
+            {
+                LightingRig.MagicColor(game.Character.MagicKey, out var r, out var g, out var b);
+                Tint(pixels, width * height, r, g, b, 0.10f);
+            }
+        }
+
+        ForceOpaque(pixels, width * height);
+    }
+
+    public static void ForceOpaque(Span<int> pixels, int count)
+    {
+        count = Math.Min(count, pixels.Length);
+        unsafe
+        {
+            fixed (int* pix = &MemoryMarshal.GetReference(pixels))
+            {
+                var ptr = (IntPtr)pix;
+                Parallel.For(0, (count + 255) / 256, block =>
+                {
+                    var p = (int*)ptr;
+                    var start = block * 256;
+                    var end = Math.Min(count, start + 256);
+                    for (var i = start; i < end; i++)
+                        p[i] |= unchecked((int)0xff000000);
+                });
+            }
         }
     }
 
@@ -39,6 +61,15 @@ internal static class HdLightingGrade
         var gradeG = stage.GradeG;
         var gradeB = stage.GradeB;
         var vignette = stage.Vignette;
+        // A missing preset must never multiply the whole frame to black.
+        if (gradeR < 0.05f || gradeG < 0.05f || gradeB < 0.05f)
+        {
+            gradeR = 1f;
+            gradeG = 1f;
+            gradeB = 1f;
+            vignette = 0f;
+        }
+
         unsafe
         {
             fixed (int* pix = &MemoryMarshal.GetReference(pixels))
@@ -57,7 +88,10 @@ internal static class HdLightingGrade
                         if (radial > 1.4f)
                             radial = 1.4f;
                         var shade = 1f - vignette * radial * 0.55f;
-                        p[row + x] = Grade(p[row + x], gradeR * shade, gradeG * shade, gradeB * shade);
+                        var scaleR = (int)(gradeR * shade * 256f + 0.5f);
+                        var scaleG = (int)(gradeG * shade * 256f + 0.5f);
+                        var scaleB = (int)(gradeB * shade * 256f + 0.5f);
+                        p[row + x] = Grade(p[row + x], scaleR, scaleG, scaleB);
                     }
                 });
             }
@@ -82,11 +116,12 @@ internal static class HdLightingGrade
         for (var y = top; y <= bottom; y++)
         {
             var dy = y - cy;
+            var dy2 = dy * dy;
             var row = y * width;
             for (var x = left; x <= right; x++)
             {
                 var dx = x - cx;
-                var d2 = dx * dx + dy * dy;
+                var d2 = dx * dx + dy2;
                 if (d2 >= radiusSq)
                     continue;
                 var atten = 1f - d2 / (float)radiusSq;
@@ -119,15 +154,15 @@ internal static class HdLightingGrade
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int Grade(int pixel, float r, float g, float b)
+    private static int Grade(int pixel, int scaleR, int scaleG, int scaleB)
     {
-        var pb = (int)((pixel & 255) * b);
-        var pg = (int)(((pixel >> 8) & 255) * g);
-        var pr = (int)(((pixel >> 16) & 255) * r);
+        var pb = ((pixel & 255) * scaleB) >> 8;
+        var pg = (((pixel >> 8) & 255) * scaleG) >> 8;
+        var pr = (((pixel >> 16) & 255) * scaleR) >> 8;
         if (pb > 255) pb = 255;
         if (pg > 255) pg = 255;
         if (pr > 255) pr = 255;
-        return pb | (pg << 8) | (pr << 16) | (pixel & unchecked((int)0xff000000));
+        return pb | (pg << 8) | (pr << 16) | unchecked((int)0xff000000);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

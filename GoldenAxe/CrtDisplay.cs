@@ -59,10 +59,18 @@ internal sealed class CrtDisplay : Control, IDisposable
             if (filtered)
                 m_mask.Draw(frame, surface.Address, surface.RowBytes);
             else if (surface.RowBytes == sourceWidth * 4)
+            {
                 Marshal.Copy(frame, 0, surface.Address, sourceWidth * sourceHeight);
+                if (smooth)
+                    ForceOpaque(surface.Address, sourceWidth * sourceHeight);
+            }
             else
                 for (var y = 0; y < sourceHeight; y++)
+                {
                     Marshal.Copy(frame, y * sourceWidth, surface.Address + y * surface.RowBytes, sourceWidth);
+                    if (smooth)
+                        ForceOpaque(surface.Address + y * surface.RowBytes, sourceWidth);
+                }
         }
         InvalidateVisual();
     }
@@ -71,6 +79,13 @@ internal sealed class CrtDisplay : Control, IDisposable
     {
         if (m_bitmap != null)
             context.DrawImage(m_bitmap, m_picture);
+    }
+
+    private static unsafe void ForceOpaque(IntPtr address, int count)
+    {
+        var pixels = (int*)address;
+        for (var i = 0; i < count; i++)
+            pixels[i] |= unchecked((int)0xff000000);
     }
 
     public void Dispose() => m_bitmap?.Dispose();
