@@ -117,6 +117,102 @@ public class Live3DTests
     }
 
     [Test]
+    public void ArcadeLaneDepthStaysInsideTheClipVolume()
+    {
+        Assert.That(ObliqueCamera.ToNdcZ(4240f), Is.GreaterThan(-1f).And.LessThan(1f));
+        Assert.That(ObliqueCamera.ToNdcZ(4096f), Is.GreaterThan(-1f).And.LessThan(1f));
+        Assert.That(ObliqueCamera.ToNdcZ(4300f), Is.GreaterThan(-1f).And.LessThan(1f));
+    }
+
+    [Test]
+    public void Live3DPipelineDrawsShadedPixelsInsideIdoAndHeningerHitboxes()
+    {
+        var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
+        var game = new Game(data);
+        var heninger = game.Add(ActorKind.Heninger, Moves.Heninger, 0x1a, 16, game.Hero.X + 56, game.Hero.Z);
+        heninger.Y = game.Ground(heninger.X, heninger.Z);
+        game.Tick(default);
+
+        var catalog = new Assets3DCatalog([Path.Combine(AppContext.BaseDirectory, "Assets", "3D")]);
+        var models = new GltfModelCache(catalog);
+        var snapshot = SceneExtractor.Extract(game, null);
+        var idoSnap = snapshot.Actors.First(a => a.Kind == ActorKind.Hero);
+        var heningerSnap = snapshot.Actors.First(a => a.Id == heninger.Id);
+
+        var software = new Software3DRasterizer(catalog, models);
+        Assert.That(software.TryRender(snapshot, game), Is.True);
+        Assert.That(software.OpaquePixels, Is.GreaterThan(200), "software Live 3D must shade character pixels");
+        Assert.That(Live3DCoverage.ActorHasPixels(software.Readback, Software3DRasterizer.Width, Software3DRasterizer.Height,
+            idoSnap, snapshot), Is.True, "Ido software pixels must land in the projected hitbox");
+        Assert.That(Live3DCoverage.ActorHasPixels(software.Readback, Software3DRasterizer.Width, Software3DRasterizer.Height,
+            heningerSnap, snapshot), Is.True, "Heninger software pixels must land in the projected hitbox");
+        AssertShaded(software.Readback, idoSnap, snapshot, "Ido software");
+        AssertShaded(software.Readback, heningerSnap, snapshot, "Heninger software");
+
+        var device = GlDevice.TryCreate();
+        if (device == null)
+            return;
+        try
+        {
+            var renderer = new Live3DRenderer(device, catalog, models);
+            Assert.That(renderer.TryRender(snapshot, game), Is.True);
+            Assert.That(renderer.OpaquePixels, Is.GreaterThan(200), "GPU Live 3D must shade character pixels");
+            Assert.That(Live3DCoverage.ActorHasPixels(renderer.Readback, GlDevice.Width, GlDevice.Height,
+                idoSnap, snapshot), Is.True, "Ido GPU pixels must land in the projected hitbox");
+            Assert.That(Live3DCoverage.ActorHasPixels(renderer.Readback, GlDevice.Width, GlDevice.Height,
+                heningerSnap, snapshot), Is.True, "Heninger GPU pixels must land in the projected hitbox");
+            AssertShaded(renderer.Readback, idoSnap, snapshot, "Ido GPU");
+            AssertShaded(renderer.Readback, heningerSnap, snapshot, "Heninger GPU");
+            renderer.Dispose();
+        }
+        finally
+        {
+            device.Dispose();
+        }
+    }
+
+    [Test]
+    public void Live3DPresenterKeepsSpritesWhenAnActorHasNo3DPixels()
+    {
+        var presenter = new Live3DPresenter(HdPresenter.CreateDefault());
+        Assert.That(presenter.TryInitialize(), Is.True);
+        var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
+        var game = new Game(data);
+        Assert.That(presenter.ShouldRender3D(game.Hero, game), Is.True);
+        Assert.That(presenter.ShouldSuppressSprite(game.Hero, game), Is.False,
+            "sprites must stay visible until a 3D frame has actually drawn the actor");
+
+        var opening = new Game(data, playOpening: true);
+        var classic = new int[ArcadeData.Width * ArcadeData.Height];
+        var dest = new int[ArcadeData.Width * HdAssetKeys.Scale * ArcadeData.Height * HdAssetKeys.Scale];
+        Assert.That(presenter.Present(classic, new HdDrawLog(), opening, dest), Is.True);
+        Assert.That(presenter.Available, Is.True, "an off-screen opening pose must not disable Live 3D");
+        presenter.Dispose();
+    }
+
+    private static void AssertShaded(int[] pixels, ActorSnapshot actor, SceneSnapshot snapshot, string label)
+    {
+        var scale = HdAssetKeys.Scale;
+        var (sx, sy) = ObliqueCamera.Project(actor.X, actor.Z, actor.Y, snapshot.CameraX, snapshot.CameraY);
+        var cx = (int)Math.Round(sx * scale);
+        var cy = (int)Math.Round((sy - 20) * scale);
+        var shaded = 0;
+        var width = GlDevice.Width;
+        for (var y = cy - 24; y <= cy + 24; y++)
+        for (var x = cx - 24; x <= cx + 24; x++)
+        {
+            if ((uint)x >= (uint)width || (uint)y >= (uint)GlDevice.Height)
+                continue;
+            var pixel = pixels[y * width + x];
+            var alpha = (pixel >> 24) & 255;
+            var luma = (pixel & 255) + ((pixel >> 8) & 255) + ((pixel >> 16) & 255);
+            if (alpha >= 250 && luma > 40)
+                shaded++;
+        }
+        Assert.That(shaded, Is.GreaterThan(20), label + " must draw non-transparent shaded 3D pixels");
+    }
+
+    [Test]
     public void Live3DSuppressionLeavesClassicAndHdPixelsUnchangedWhenOff()
     {
         var data = new ArcadeData(ArcadeData.AssetDirectory, 0);

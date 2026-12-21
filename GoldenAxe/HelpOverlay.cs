@@ -1,0 +1,125 @@
+using System;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+
+namespace GoldenAxe;
+
+/// <summary>F1 Help & Shortcuts card and the brief display-mode toast.</summary>
+internal sealed class HelpOverlay
+{
+    private readonly Border m_card;
+    private readonly TextBlock m_status;
+    private readonly TextBlock m_toast;
+    private double m_toastTime;
+
+    public HelpOverlay()
+    {
+        m_status = Line("", 13, FontWeight.SemiBold, Color.FromRgb(255, 220, 120));
+        var body = new StackPanel { Spacing = 4 };
+        body.Children.Add(Title("Help & Shortcuts"));
+        body.Children.Add(Heading("Display & 3D"));
+        body.Children.Add(Line("F1  -  Show / hide Help & Shortcuts"));
+        body.Children.Add(Line("F2  -  Cycle display mode (Classic CRT -> Classic Original -> HD Modern -> Live 3D)"));
+        body.Children.Add(Line("F3  -  Toggle HD Modern / Classic"));
+        body.Children.Add(Line("F4  -  Toggle Live 3D mode"));
+        body.Children.Add(Line("F5  -  Hitbox & foot-anchor debug overlay (Live 3D) / Quick Save (Classic & HD)"));
+        body.Children.Add(Line(OperatingSystem.IsMacOS()
+            ? "Cmd+Enter  -  Toggle Fullscreen"
+            : "Alt+Enter  -  Toggle Fullscreen"));
+        body.Children.Add(Heading("Gameplay"));
+        body.Children.Add(Line("Arrow keys  -  Move"));
+        body.Children.Add(Line("Double-tap Left / Right  -  Run"));
+        body.Children.Add(Line("Ctrl or S  -  Attack, choose a hero, advance dialogue, skip the map"));
+        body.Children.Add(Line("Space or D  -  Jump"));
+        body.Children.Add(Line("Tab or A  -  Cast magic"));
+        body.Children.Add(Line("Shift + Space or Shift + D  -  Dismount"));
+        body.Children.Add(Line("P  -  Pause or resume"));
+        body.Children.Add(Line("F9  -  Load the saved area"));
+        body.Children.Add(Line("Esc  -  Return from hero selection to the title"));
+        body.Children.Add(Line("USB / Bluetooth gamepad  -  D-pad or left stick move; X attack; Y jump; B magic; LB + jump dismount; Start pause; Back title"));
+        body.Children.Add(Heading("Live status"));
+        body.Children.Add(m_status);
+
+        m_card = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(220, 12, 12, 16)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(180, 220, 190, 90)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(22, 16),
+            MaxWidth = 720,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsVisible = false,
+            IsHitTestVisible = false,
+            Child = body
+        };
+
+        m_toast = new TextBlock
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Background = new SolidColorBrush(Color.FromArgb(200, 16, 16, 20)),
+            Foreground = Brushes.White,
+            Margin = new Thickness(12),
+            Padding = new Thickness(10, 6),
+            IsHitTestVisible = false,
+            IsVisible = false
+        };
+    }
+
+    public Control Card => m_card;
+
+    public Control Toast => m_toast;
+
+    public bool Visible => m_card.IsVisible;
+
+    public void Toggle() => m_card.IsVisible = !m_card.IsVisible;
+
+    public void ShowToast(string text)
+    {
+        m_toast.Text = text;
+        m_toast.IsVisible = true;
+        m_toast.Opacity = 1;
+        m_toastTime = 3.5;
+    }
+
+    public void Update(double elapsed, string status)
+    {
+        m_status.Text = status.Replace('·', '|').Replace("—", "-");
+        if (!m_toast.IsVisible)
+            return;
+        m_toastTime -= elapsed;
+        m_toast.Opacity = Math.Clamp(m_toastTime * 2, 0, 1);
+        m_toast.IsVisible = m_toastTime > 0;
+    }
+
+    private static TextBlock Title(string text) => new()
+    {
+        Text = text,
+        FontSize = 22,
+        FontWeight = FontWeight.Bold,
+        Foreground = Brushes.White,
+        Margin = new Thickness(0, 0, 0, 6)
+    };
+
+    private static TextBlock Heading(string text) => new()
+    {
+        Text = text,
+        FontSize = 14,
+        FontWeight = FontWeight.SemiBold,
+        Foreground = new SolidColorBrush(Color.FromRgb(180, 210, 255)),
+        Margin = new Thickness(0, 8, 0, 2)
+    };
+
+    private static TextBlock Line(string text, double size = 13, FontWeight weight = FontWeight.Normal, Color? color = null) => new()
+    {
+        Text = text,
+        FontSize = size,
+        FontWeight = weight,
+        Foreground = new SolidColorBrush(color ?? Color.FromRgb(235, 235, 240)),
+        TextWrapping = TextWrapping.Wrap
+    };
+}

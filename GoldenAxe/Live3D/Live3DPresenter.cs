@@ -1,8 +1,9 @@
 using System;
+using System.Collections.Generic;
 
 namespace GoldenAxe;
 
-/// <summary>Owns Live 3D initialization, per-frame rendering and HD fallback.</summary>
+/// <summary>Owns Live 3D initialization, GPU/software rendering, HD fallback and sprite suppression.</summary>
 internal sealed class Live3DPresenter : IDisposable
 {
     private readonly HdPresenter m_hd;
@@ -12,9 +13,14 @@ internal sealed class Live3DPresenter : IDisposable
     private readonly int[] m_classicHd = new int[ArcadeData.Width * HdAssetKeys.Scale * ArcadeData.Height * HdAssetKeys.Scale];
     private readonly int[] m_scratch = new int[ArcadeData.Width * HdAssetKeys.Scale * ArcadeData.Height * HdAssetKeys.Scale];
     private readonly int[] m_blur = new int[ArcadeData.Width * HdAssetKeys.Scale * ArcadeData.Height * HdAssetKeys.Scale];
+    private readonly HashSet<int> m_drawnActors = [];
     private GlDevice m_device;
     private Live3DRenderer m_renderer;
+    private Software3DRasterizer m_software;
+    private SceneSnapshot m_snapshot;
+    private int[] m_livePixels;
     private bool m_attempted;
+    private bool m_gpuFailed;
 
     public Live3DPresenter(HdPresenter hd)
     {
@@ -29,6 +35,12 @@ internal sealed class Live3DPresenter : IDisposable
 
     public Assets3DCatalog Catalog => m_catalog;
 
+    public string BackendName { get; private set; } = "Unavailable";
+
+    public string FallbackReason { get; private set; }
+
+    public int LoadedRigCount { get; private set; }
+
     public bool TryInitialize()
     {
         if (m_attempted)
@@ -37,21 +49,30 @@ internal sealed class Live3DPresenter : IDisposable
         try
         {
             if (m_catalog.Actors.Count == 0 || m_catalog.TryReadModel("ido_ax.glb") == null || m_catalog.TryReadModel("heninger.glb") == null)
+            {
+                FallbackReason = "3D assets missing";
                 return false;
-            m_models.TryLoad("ido_ax.glb");
-            m_models.TryLoad("heninger.glb");
-            m_device = GlDevice.TryCreate();
-            if (m_device == null)
-                return false;
-            m_renderer = new Live3DRenderer(m_device, m_catalog, m_models);
-            Available = true;
-            return true;
+            }
+            LoadedRigCount = 0;
+            if (m_models.TryLoad("ido_ax.glb") != null)
+                LoadedRigCount++;
+            if (m_models.TryLoad("heninger.glb") != null)
+                LoadedRigCount++;
+            m_software = new Software3DRasterizer(m_catalog, m_models);
+            TryStartGpu();
+            Available = m_software != null;
+            BackendName = m_renderer != null ? m_device.ApiName : "Software 3D";
+            if (m_renderer == null)
+                FallbackReason ??= "OpenGL unavailable";
+            return Available;
         }
-        catch
+        catch (Exception ex)
         {
             DisposeGpu();
-            Available = false;
-            return false;
+            Available = m_software != null;
+            BackendName = Available ? "Software 3D" : "Unavailable";
+            FallbackReason = ex.Message;
+            return Available;
         }
     }
 
@@ -62,22 +83,20 @@ internal sealed class Live3DPresenter : IDisposable
         if (game == null)
         {
             m_hd.Present(classic, ArcadeData.Width, ArcadeData.Height, log, destination);
+            m_drawnActors.Clear();
             return true;
         }
 
         m_hd.Present(classic, ArcadeData.Width, ArcadeData.Height, log, destination, applyPostProcess: false);
         PixelArtUpscaler.Scale4x(classic, ArcadeData.Width, ArcadeData.Height, m_classicHd, m_scratch);
-        var snapshot = SceneExtractor.Extract(game, log);
-        if (!m_renderer.TryRender(snapshot, game))
-        {
-            Available = false;
+        m_snapshot = SceneExtractor.Extract(game, log);
+        if (!RenderActors(m_snapshot, game))
             return false;
-        }
-        m_compositor.OverlayActors(destination, m_renderer.Readback, GlDevice.Width, GlDevice.Height);
+        m_compositor.OverlayActors(destination, m_livePixels, GlDevice.Width, GlDevice.Height);
         m_compositor.RestorePriority(m_classicHd, classic, ArcadeData.Width, ArcadeData.Height, log, m_hd.Catalog,
             destination, GlDevice.Width, GlDevice.Height, HdAssetKeys.Scale);
         if (DebugOverlay)
-            Live3DDebugOverlay.Draw(destination, GlDevice.Width, GlDevice.Height, snapshot, game);
+            Live3DDebugOverlay.Draw(destination, GlDevice.Width, GlDevice.Height, m_snapshot, game);
         HdPostProcess.Apply(destination, GlDevice.Width, GlDevice.Height, m_scratch, m_blur);
         return true;
     }
@@ -90,14 +109,112 @@ internal sealed class Live3DPresenter : IDisposable
         return m_catalog.TryBind(actor.Kind, actor.Palette, hero) != null;
     }
 
+    /// <summary>Hide the 2D/HD sprite only after this actor produced shaded 3D pixels this frame.</summary>
+    public bool ShouldSuppressSprite(Fighter actor, Game game)
+    {
+        if (!ShouldRender3D(actor, game) || m_snapshot == null || m_livePixels == null)
+            return false;
+        return m_drawnActors.Contains(actor.Id);
+    }
+
+    public bool FrameHasActorPixels => m_drawnActors.Count > 0;
+
+    public bool NeedsSpriteRestore(Game game)
+    {
+        if (game == null || m_snapshot == null)
+            return false;
+        foreach (var actor in game.Actors)
+        {
+            if (!ShouldRender3D(actor, game))
+                continue;
+            foreach (var snap in m_snapshot.Actors)
+            {
+                if (snap.Id != actor.Id)
+                    continue;
+                if (Live3DCoverage.ActorOnScreen(snap, m_snapshot) && !m_drawnActors.Contains(actor.Id))
+                    return true;
+            }
+        }
+        return false;
+    }
+
     public void Dispose() => DisposeGpu();
 
-    private void DisposeGpu()
+    private bool RenderActors(SceneSnapshot snapshot, Game game)
+    {
+        m_drawnActors.Clear();
+        m_livePixels = null;
+        var expectVisible = false;
+        foreach (var actor in snapshot.Actors)
+        {
+            var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
+            if (m_catalog.TryBind(actor.Kind, actor.Palette, hero) != null && Live3DCoverage.ActorOnScreen(actor, snapshot))
+                expectVisible = true;
+        }
+
+        if (m_renderer != null && !m_gpuFailed)
+        {
+            if (m_renderer.TryRender(snapshot, game) && (!expectVisible || m_renderer.OpaquePixels > 0))
+            {
+                m_livePixels = m_renderer.Readback;
+                BackendName = m_device.ApiName;
+            }
+            else
+            {
+                m_gpuFailed = true;
+                FallbackReason = m_renderer.OpaquePixels == 0 ? "OpenGL frame was empty" : "OpenGL render failed";
+                DisposeGpuKeepSoftware();
+            }
+        }
+
+        if (m_livePixels == null)
+        {
+            if (m_software == null || !m_software.TryRender(snapshot, game))
+                return false;
+            m_livePixels = m_software.Readback;
+            BackendName = "Software 3D";
+            if (expectVisible && m_software.OpaquePixels == 0)
+                FallbackReason ??= "3D frame had no shaded pixels";
+        }
+
+        foreach (var actor in snapshot.Actors)
+        {
+            if (Live3DCoverage.ActorHasPixels(m_livePixels, GlDevice.Width, GlDevice.Height, actor, snapshot))
+                m_drawnActors.Add(actor.Id);
+        }
+        return true;
+    }
+
+    private void TryStartGpu()
+    {
+        try
+        {
+            m_device = GlDevice.TryCreate();
+            if (m_device == null)
+            {
+                FallbackReason = "OpenGL context failed";
+                return;
+            }
+            m_renderer = new Live3DRenderer(m_device, m_catalog, m_models);
+        }
+        catch (Exception ex)
+        {
+            FallbackReason = ex.Message;
+            DisposeGpuKeepSoftware();
+        }
+    }
+
+    private void DisposeGpuKeepSoftware()
     {
         m_renderer?.Dispose();
         m_renderer = null;
         m_device?.Dispose();
         m_device = null;
+    }
+
+    private void DisposeGpu()
+    {
+        DisposeGpuKeepSoftware();
         Available = false;
     }
 }

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
 using Silk.NET.Windowing;
@@ -13,6 +15,7 @@ internal sealed class GlDevice : IDisposable
     public const int Height = ArcadeData.Height * HdAssetKeys.Scale;
 
     private readonly IWindow m_window;
+    private readonly byte[] m_pixels = new byte[Width * Height * 4];
     public GL Gl { get; }
     public bool IsGles { get; }
     public uint Framebuffer { get; }
@@ -21,6 +24,7 @@ internal sealed class GlDevice : IDisposable
     public uint ShadowFramebuffer { get; }
     public uint ShadowTexture { get; }
     public const int ShadowSize = 1024;
+    public string ApiName => IsGles ? "OpenGL ES 3.0" : "OpenGL 3.3";
 
     private GlDevice(IWindow window, GL gl, bool gles, uint fbo, uint color, uint depth, uint shadowFbo, uint shadowTex)
     {
@@ -36,6 +40,7 @@ internal sealed class GlDevice : IDisposable
 
     public static GlDevice TryCreate()
     {
+        PreloadNativeGlfw();
         try
         {
             Silk.NET.Windowing.Glfw.GlfwWindowing.RegisterPlatform();
@@ -98,16 +103,31 @@ internal sealed class GlDevice : IDisposable
 
         var depth = gl.GenRenderbuffer();
         gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, depth);
-        gl.RenderbufferStorage(RenderbufferTarget.Renderbuffer, InternalFormat.DepthComponent24, Width, Height);
+        var packedDepth = true;
+        gl.RenderbufferStorage(RenderbufferTarget.Renderbuffer, InternalFormat.Depth24Stencil8, Width, Height);
 
         var fbo = gl.GenFramebuffer();
         gl.BindFramebuffer(FramebufferTarget.Framebuffer, fbo);
         gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
             TextureTarget.Texture2D, color, 0);
-        gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment,
+        gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment,
             RenderbufferTarget.Renderbuffer, depth);
         if (gl.CheckFramebufferStatus(FramebufferTarget.Framebuffer) != GLEnum.FramebufferComplete)
-            return null;
+        {
+            packedDepth = false;
+            gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, depth);
+            gl.RenderbufferStorage(RenderbufferTarget.Renderbuffer, InternalFormat.DepthComponent24, Width, Height);
+            gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment,
+                RenderbufferTarget.Renderbuffer, 0);
+            gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment,
+                RenderbufferTarget.Renderbuffer, depth);
+            if (gl.CheckFramebufferStatus(FramebufferTarget.Framebuffer) != GLEnum.FramebufferComplete)
+                return null;
+        }
+
+        gl.ReadBuffer(ReadBufferMode.ColorAttachment0);
+        if (!gles)
+            gl.DrawBuffer(DrawBufferMode.ColorAttachment0);
 
         var shadowTex = gl.GenTexture();
         gl.BindTexture(TextureTarget.Texture2D, shadowTex);
@@ -135,7 +155,11 @@ internal sealed class GlDevice : IDisposable
             shadowFbo = 0;
         }
 
-        gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+        gl.BindFramebuffer(FramebufferTarget.Framebuffer, fbo);
+        gl.ReadBuffer(ReadBufferMode.ColorAttachment0);
+        if (!gles)
+            gl.DrawBuffer(DrawBufferMode.ColorAttachment0);
+        _ = packedDepth;
         return new GlDevice(window, gl, gles, fbo, color, depth, shadowFbo, shadowTex);
     }
 
@@ -145,8 +169,9 @@ internal sealed class GlDevice : IDisposable
     {
         MakeCurrent();
         Gl.BindFramebuffer(FramebufferTarget.Framebuffer, Framebuffer);
-        var pixels = new byte[Width * Height * 4];
-        fixed (byte* ptr = pixels)
+        Gl.ReadBuffer(ReadBufferMode.ColorAttachment0);
+        Gl.Finish();
+        fixed (byte* ptr = m_pixels)
             Gl.ReadPixels(0, 0, Width, Height, PixelFormat.Rgba, PixelType.UnsignedByte, ptr);
         for (var y = 0; y < Height; y++)
         {
@@ -154,10 +179,10 @@ internal sealed class GlDevice : IDisposable
             for (var x = 0; x < Width; x++)
             {
                 var s = (srcY * Width + x) * 4;
-                var r = pixels[s];
-                var g = pixels[s + 1];
-                var b = pixels[s + 2];
-                var a = pixels[s + 3];
+                var r = m_pixels[s];
+                var g = m_pixels[s + 1];
+                var b = m_pixels[s + 2];
+                var a = m_pixels[s + 3];
                 destination[y * Width + x] = b | (g << 8) | (r << 16) | (a << 24);
             }
         }
@@ -220,5 +245,44 @@ internal sealed class GlDevice : IDisposable
         }
         m_window.Dispose();
         Gl.Dispose();
+    }
+
+    private static void PreloadNativeGlfw()
+    {
+        foreach (var path in NativeGlfwCandidates())
+        {
+            try
+            {
+                if (File.Exists(path) && NativeLibrary.TryLoad(path, out _))
+                    return;
+            }
+            catch
+            {
+                // Keep looking; Silk.NET may still resolve GLFW from PATH.
+            }
+        }
+    }
+
+    private static IEnumerable<string> NativeGlfwCandidates()
+    {
+        var root = AppContext.BaseDirectory;
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            yield return Path.Combine(root, "glfw3.dll");
+            yield return Path.Combine(root, "runtimes", "win-x64", "native", "glfw3.dll");
+            yield return Path.Combine(root, "runtimes", "win-arm64", "native", "glfw3.dll");
+        }
+        else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+        {
+            yield return Path.Combine(root, "libglfw.3.dylib");
+            yield return Path.Combine(root, "runtimes", "osx-x64", "native", "libglfw.3.dylib");
+            yield return Path.Combine(root, "runtimes", "osx-arm64", "native", "libglfw.3.dylib");
+        }
+        else
+        {
+            yield return Path.Combine(root, "libglfw.so.3");
+            yield return Path.Combine(root, "runtimes", "linux-x64", "native", "libglfw.so.3");
+            yield return Path.Combine(root, "runtimes", "linux-arm64", "native", "libglfw.so.3");
+        }
     }
 }

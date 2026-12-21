@@ -35,17 +35,32 @@ internal sealed class Live3DRenderer : IDisposable
 
     public int[] Readback => m_readback;
 
+    public int OpaquePixels { get; private set; }
+
     public bool TryRender(SceneSnapshot snapshot, Game game)
     {
         try
         {
             Render(snapshot, game);
+            OpaquePixels = CountOpaque(m_readback);
             return true;
         }
         catch
         {
+            OpaquePixels = 0;
             return false;
         }
+    }
+
+    internal static int CountOpaque(ReadOnlySpan<int> pixels)
+    {
+        var count = 0;
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            if (((pixels[i] >> 24) & 255) >= 250)
+                count++;
+        }
+        return count;
     }
 
     private void Render(SceneSnapshot snapshot, Game game)
@@ -78,17 +93,17 @@ internal sealed class Live3DRenderer : IDisposable
         gl.ClearColor(0, 0, 0, 0);
         gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
         gl.Enable(EnableCap.DepthTest);
+        gl.DepthFunc(DepthFunction.Lequal);
+        gl.DepthMask(true);
         gl.Enable(EnableCap.Blend);
         gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
-        gl.Enable(EnableCap.CullFace);
-        gl.CullFace(TriangleFace.Back);
+        gl.Disable(EnableCap.CullFace);
 
         gl.UseProgram(m_program);
         SetCommonUniforms(gl, snapshot);
         foreach (var draw in draws)
             DrawActor(gl, draw, snapshot, shadowPass: false);
 
-        gl.Disable(EnableCap.CullFace);
         m_device.ReadBgra(m_readback);
     }
 
@@ -98,6 +113,8 @@ internal sealed class Live3DRenderer : IDisposable
         gl.Viewport(0, 0, GlDevice.ShadowSize, GlDevice.ShadowSize);
         gl.Clear(ClearBufferMask.DepthBufferBit);
         gl.Enable(EnableCap.DepthTest);
+        gl.DepthFunc(DepthFunction.Lequal);
+        gl.Disable(EnableCap.CullFace);
         gl.UseProgram(m_shadowProgram);
         foreach (var draw in draws)
             DrawActor(gl, draw, snapshot, shadowPass: true);
@@ -342,7 +359,7 @@ internal sealed class Live3DRenderer : IDisposable
             float sx = wx - 4096.0 + uCamera.x + 8.0 + uShake.x;
             float sy = dz - floor(dz / 4.0) + wy - 4096.0 + uCamera.y + uShake.y;
             float depth = wz + 0.15 * max(0.0, uGround - uActor.z);
-            float ndcZ = clamp((depth - 3800.0) / 400.0, 0.0, 1.0) * 2.0 - 1.0;
+            float ndcZ = clamp((depth - 3840.0) / 1408.0, 0.0, 1.0) * 2.0 - 1.0;
             gl_Position = vec4(sx / 160.0 - 1.0, 1.0 - sy / 112.0, ndcZ, 1.0);
             vec3 n = vec3(aNrm.x * c + aNrm.z * s, aNrm.y, -aNrm.x * s + aNrm.z * c);
             n.x *= uFacing;
@@ -375,7 +392,7 @@ internal sealed class Live3DRenderer : IDisposable
             vec3 albedo = uBaseColor.rgb * uTint;
             vec3 lit = albedo * (uAmbient + uSunColor * ndotl) + vec3(rim);
             if (uFlash > 0.5) lit = mix(lit, vec3(1.0), 0.65);
-            fragColor = vec4(lit, uBaseColor.a);
+            fragColor = vec4(lit, 1.0);
         }
         """;
 
