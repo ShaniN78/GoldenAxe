@@ -104,7 +104,7 @@ internal sealed class HeroSelection
         return m_fadeTicks == FadeTicks;
     }
 
-    internal void Draw(PixelScreenData screen, Rgb[] palette)
+    internal void Draw(PixelScreenData screen, Rgb[] palette, HdDrawLog hdLog = null)
     {
         m_skull.Draw(screen, palette, Brightness);
         Span<(double Depth, int Hero, double X)> figures = stackalloc (double, int, double)[3];
@@ -122,6 +122,11 @@ internal sealed class HeroSelection
             int width = (int)Math.Round(frame.Width * scale), height = (int)Math.Round(frame.Height * scale);
             int left = (int)Math.Round(x - (frame.Ox + frame.Width) * scale);
             int top = (int)Math.Round(175 + 19 * depth + frame.Oy * scale);
+            if (hdLog != null && width > 0 && height > 0)
+            {
+                hdLog.Sprites.Add(new HdSpriteStamp(450 + hero, left, top, width, height,
+                    left + width / 2, top + height / 2, false, false, HdAssetKeys.Select(HeroDefinition.All[hero].MagicKey)));
+            }
             // Fully opaque at the front of the orbit, 45% opaque at the back.
             double distance = (1 - depth) / 2;
             byte opacity = (byte)Math.Round(255 * (1 - 0.55 * distance));

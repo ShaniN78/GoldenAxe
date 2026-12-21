@@ -255,13 +255,21 @@ internal sealed class Campaign : IDisposable
             m_pause.Draw(m_pixels, m_renderer, m_game, elapsed);
     }
 
+    /// <summary>Set by the window while HD mode is on. Null keeps the classic renderer allocation-free.</summary>
+    internal HdDrawLog HdLog { get; set; }
+
     public void CopyFrame(Span<int> destination) => m_pixels.CopyToBgra(destination);
 
     private void Draw(int fade)
     {
         var pixels = m_pixels;
+        if (m_renderer != null)
+            m_renderer.HdLog = HdLog;
+        HdLog?.Clear();
         if (m_map != null)
         {
+            if (HdLog != null)
+                HdLog.Screen = "map";
             pixels.OutputColorCurve = null;
             m_map.Draw(pixels, null, ShowingAlbum ? Math.Min(6, m_mapSeconds) : m_mapSeconds);
             if (ShowingAlbum) m_album.Draw(pixels, m_mapSeconds, AlbumBrightness);
@@ -270,6 +278,8 @@ internal sealed class Campaign : IDisposable
 
         if (m_introTicks > 0)
         {
+            if (HdLog != null)
+                HdLog.Screen = "intro";
             var introFade = Math.Min(IntroDurationTicks - m_introTicks, m_introTicks);
             m_intro.Draw(pixels, m_intro.Palette, Math.Min(1.0, introFade / (double)IntroFadeTicks));
             return;
@@ -277,6 +287,8 @@ internal sealed class Campaign : IDisposable
 
         if (m_titleSeconds is double titleSeconds)
         {
+            if (HdLog != null)
+                HdLog.Screen = "title";
             var tick = (int)(titleSeconds * 60);
             var brightness = m_fadeInTitle ? Math.Min(1, tick / (double)IntroFadeTicks) : 1;
             if (m_animatedTitle != null)
@@ -290,7 +302,9 @@ internal sealed class Campaign : IDisposable
 
         if (m_selection != null)
         {
-            m_selection.Draw(pixels, m_selection.Palette);
+            if (HdLog != null)
+                HdLog.Screen = "select";
+            m_selection.Draw(pixels, m_selection.Palette, HdLog);
             return;
         }
 
