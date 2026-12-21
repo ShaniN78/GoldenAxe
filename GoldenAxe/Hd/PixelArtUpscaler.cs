@@ -5,6 +5,8 @@
 // THE SOFTWARE IS PROVIDED AS IS, WITHOUT WARRANTY OF ANY KIND.
 
 using System;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 
 namespace GoldenAxe;
 
@@ -32,26 +34,48 @@ internal static class PixelArtUpscaler
 
     public static void Scale2x(ReadOnlySpan<int> source, int width, int height, Span<int> destination)
     {
-        var destWidth = width * 2;
-        for (var y = 0; y < height; y++)
+        unsafe
         {
-            var ym = y > 0 ? y - 1 : 0;
-            var yp = y + 1 < height ? y + 1 : y;
-            var row = y * width;
-            for (var x = 0; x < width; x++)
+            fixed (int* src = &MemoryMarshal.GetReference(source))
+            fixed (int* dst = &MemoryMarshal.GetReference(destination))
             {
-                var xm = x > 0 ? x - 1 : 0;
-                var xp = x + 1 < width ? x + 1 : x;
-                var center = source[row + x];
-                var up = source[ym * width + x];
-                var down = source[yp * width + x];
-                var left = source[row + xm];
-                var right = source[row + xp];
-                var offset = (y * 2) * destWidth + x * 2;
-                destination[offset] = Edge(center, left, up, right, down);
-                destination[offset + 1] = Edge(center, right, up, left, down);
-                destination[offset + destWidth] = Edge(center, left, down, right, up);
-                destination[offset + destWidth + 1] = Edge(center, right, down, left, up);
+                var srcPtr = (IntPtr)src;
+                var dstPtr = (IntPtr)dst;
+                var destWidth = width * 2;
+                void ScaleRow(int y)
+                {
+                    var s = (int*)srcPtr;
+                    var d = (int*)dstPtr;
+                    var ym = y > 0 ? y - 1 : 0;
+                    var yp = y + 1 < height ? y + 1 : y;
+                    var row = y * width;
+                    var upRow = ym * width;
+                    var downRow = yp * width;
+                    var destRow = (y * 2) * destWidth;
+                    for (var x = 0; x < width; x++)
+                    {
+                        var xm = x > 0 ? x - 1 : 0;
+                        var xp = x + 1 < width ? x + 1 : x;
+                        var center = s[row + x];
+                        var up = s[upRow + x];
+                        var down = s[downRow + x];
+                        var left = s[row + xm];
+                        var right = s[row + xp];
+                        var offset = destRow + x * 2;
+                        d[offset] = Edge(center, left, up, right, down);
+                        d[offset + 1] = Edge(center, right, up, left, down);
+                        d[offset + destWidth] = Edge(center, left, down, right, up);
+                        d[offset + destWidth + 1] = Edge(center, right, down, left, up);
+                    }
+                }
+
+                if (height >= 32)
+                    Parallel.For(0, height, ScaleRow);
+                else
+                {
+                    for (var y = 0; y < height; y++)
+                        ScaleRow(y);
+                }
             }
         }
     }

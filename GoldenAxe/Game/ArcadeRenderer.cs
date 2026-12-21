@@ -373,8 +373,11 @@ internal sealed class ArcadeRenderer
                 PotionSparkles.DrawBursts(screen, game, m_lightBlue, m_data.White, effectOpacity);
         }
         ProfileStage?.Invoke("lighting and dust");
+        if (HdLog != null)
+            HdLog.EnsurePriorityMask(screen.Width * screen.Height);
+        var skipPriorityPixels = HdLog != null && HdLog.HasLayerOverride("foreground-priority");
         Layer(screen, m_data.Foreground, (int)u, v, palette, true, false, previousPalette: previousPalette, opacity: paletteOpacity,
-            hdName: "foreground-priority");
+            hdName: "foreground-priority", skipPixels: skipPriorityPixels);
         ProfileStage?.Invoke("priority scenery");
         DrawSurf(screen, game, effects ? effectOpacity : (byte)0);
         ProfileStage?.Invoke("surf");
@@ -1622,7 +1625,10 @@ internal sealed class ArcadeRenderer
     {
         const int left = 136;
         const int top = 200;
-        HdLog?.Portraits.Add(new HdPortraitStamp(HdAssetKeys.HeroForPortraitTile(firstTile), left, top, 16, 16));
+        var heroKey = HdAssetKeys.HeroForPortraitTile(firstTile);
+        HdLog?.Portraits.Add(new HdPortraitStamp(heroKey, left, top, 16, 16));
+        if (HdLog != null && HdLog.HasOverride(HdAssetKeys.Portrait(heroKey)))
+            return;
         var palette = m_data.PortraitPalettes[firstTile];
         for (var y = 0; y < 16; y++)
         for (var x = 0; x < 16; x++)
@@ -1708,10 +1714,13 @@ internal sealed class ArcadeRenderer
     }
 
     private void Layer(PixelScreenData screen, TileLayer layer, int u, int v, byte[] palette, bool high, bool opaque,
-        bool wrap = false, bool skipSky = false, byte[] previousPalette = null, byte opacity = 255, string hdName = null)
+        bool wrap = false, bool skipSky = false, byte[] previousPalette = null, byte opacity = 255, string hdName = null,
+        bool skipPixels = false)
     {
         if (hdName != null && HdLog != null && layer != null)
             HdLog.Layers.Add(new HdLayerStamp(hdName, layer.X - u, layer.Y - v, layer.Width * 8, layer.Height * 8, wrap));
+        if (skipPixels)
+            return;
         var layerWidth = layer.Width * 8;
         var layerHeight = layer.Height * 8;
         var xOrigin = u - layer.X;
@@ -1757,9 +1766,14 @@ internal sealed class ArcadeRenderer
                             screen.SetPixelAtOffset(offset, color);
                             screen.EndTranslucentSprite();
                         }
+                        if (high)
+                            HdLog?.MarkPriorityPixel(offset);
                     }
                     else if (high)
+                    {
                         screen.SetPixelAtOffset(offset, color);
+                        HdLog?.MarkPriorityPixel(offset);
+                    }
                     else
                         screen.Pixels[offset] = color;
                 }
@@ -1820,8 +1834,11 @@ internal sealed class ArcadeRenderer
         var drawHeight = frame.Height / yStride;
         if (HdLog != null && drawWidth > 0 && drawHeight > 0)
         {
-            HdLog.Sprites.Add(new HdSpriteStamp(index, left, top, drawWidth, drawHeight,
-                SnapSpriteCoordinate(anchorX), SnapSpriteCoordinate(anchorY), flip, flipY, null));
+            var stamp = new HdSpriteStamp(index, left, top, drawWidth, drawHeight,
+                SnapSpriteCoordinate(anchorX), SnapSpriteCoordinate(anchorY), flip, flipY, null);
+            HdLog.Sprites.Add(stamp);
+            if (HdLog.HasSpriteOverride(stamp))
+                return;
         }
         var spritePalette = paletteOverride ?? m_data.SpritePalette[palette];
         var sourceColors = softenOutline ? m_data.SpriteColors[palette] : null;
