@@ -1,4 +1,4 @@
-# Live 3D (Phase 3A)
+# Live 3D
 
 The game starts in **Live 3D**. The GPU path draws into an offscreen OpenGL / GLES framebuffer. If that context is missing or produces an empty frame, a CPU skinned-mesh rasterizer keeps Live 3D visible. If both 3D backends fail, the window falls back to **HD Modern**. Classic simulation, hitboxes and audio stay unchanged.
 
@@ -18,14 +18,20 @@ A 2D/HD sprite is hidden only after that actor has shaded 3D pixels in the curre
 
 ## What Live 3D draws
 
-Stage 1 can show a rigged Ido / Ax Battler and Heninger clubmen from `Assets/3D/`. Other actors stay on the HD 2D path. Feet use the same `Game.Project` formula as the arcade sprites. `foreground-priority` tiles still cover 3D characters.
+Live 3D draws the full combat cast from `Assets/3D/characters/` and `Assets/3D/weapons/`:
 
-Live 3D and HD Modern share a presentation lighting rig and a 1024-particle overlay. Stage palettes, torch flicker, impact flashes, magic bursts and dragon breath light the 3D models and wash the HD frame. Slash trails, hit sparks, dust, spell particles, ambient embers and pickup sparkles draw into the 1280×896 buffer. Classic 320×224 output stays untouched. F6 turns the lighting and particles off for an A/B comparison.
+- Heroes: Ido, Tyris, Gilius
+- Enemies: Heninger, Longmoan, Amazon, Skeleton, Armoured Skeleton, Knight, Bad Brother, Thief Gnome, Death Adder
+- Mounts: Chicken Leg, Dragon (blue mesh, red tint)
+
+Palette variants reuse the same rig with a tint. Clay / petrified bodies switch to a desaturated stone material. Each `.glb` carries a 512×512 `baseColorTexture` that both the OpenGL/GLES shader and the CPU rasterizer sample with the mesh UVs.
+
+Bipeds play the embedded Mixamo `Walking` and `Running` clips. Idle, slash, jump, hurt, knockdown, magic and riding poses are procedural Mixamo bone offsets. The dragon uses a 75-joint quadruped rig with procedural legs, neck and tail.
+
+Weapons attach to `mixamorig:RightHand`. Skeleton, Armoured Skeleton and Knight also carry `enemy_shield.glb` on the left forearm.
+
+Feet use the same `Game.Project` formula as the arcade sprites. `foreground-priority` tiles still cover 3D characters.
+
+Live 3D and HD Modern share a presentation lighting rig and a 1024-particle overlay. Stage palettes, torch flicker, impact flashes, magic bursts and dragon breath light the 3D models and wash the HD frame. Classic 320×224 output stays untouched. F6 turns the lighting and particles off for an A/B comparison.
 
 Drop replacement `.glb` files into `Assets/3D/` or `%AppData%/GoldenAxe/GoldenAxe/3D/` and keep the names in `manifest.json`. Lookups are cached; the renderer does not hit the disk every frame.
-
-Regenerate the starter rigs with:
-
-```sh
-dotnet run --project tools/GenerateLive3D/GenerateLive3D.csproj -c Release
-```

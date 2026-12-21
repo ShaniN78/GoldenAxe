@@ -18,14 +18,16 @@ internal static class SceneExtractor
         };
         foreach (var actor in game.Actors.Concat(game.StoneBodies))
         {
-            if (actor.Mount != null || actor.State == FighterState.Gone)
+            if (actor.State == FighterState.Gone)
                 continue;
             var steps = actor.Animation.Steps;
             var durations = steps == null ? [] : steps.Select(s => s.Duration).ToArray();
             game.TryGetAttack(actor.Animation.Address, out var attack);
+            var mounted = actor.Mount != null;
+            var lift = mounted ? MountLift(actor.Mount.Kind) : 0f;
             snapshot.Actors.Add(new ActorSnapshot(
                 actor.Id, actor.Kind, actor.Palette, actor.State,
-                actor.X, actor.Z, actor.Y, game.Ground(actor.X, actor.Z),
+                actor.X, actor.Z, actor.Y - lift, game.Ground(actor.X, actor.Z),
                 actor.Facing,
                 actor.Animation.Address, actor.Animation.Index, actor.Animation.StepTicks,
                 actor.Animation.ScriptTicks, durations,
@@ -36,8 +38,13 @@ internal static class SceneExtractor
                 attack != null && attack.Length > 6 ? attack[3] : 0,
                 attack != null && attack.Length > 6 ? attack[4] : 0,
                 attack != null && attack.Length > 6 ? attack[5] : 0,
-                attack != null && attack.Length > 6 ? attack[6] : 0));
+                attack != null && attack.Length > 6 ? attack[6] : 0,
+                mounted,
+                actor.State == FighterState.Petrified,
+                lift));
         }
         return snapshot;
     }
+
+    private static float MountLift(ActorKind mount) => mount is ActorKind.BlueDragon or ActorKind.RedDragon ? 28f : 22f;
 }

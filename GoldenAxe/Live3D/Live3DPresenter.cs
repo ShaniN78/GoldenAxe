@@ -48,16 +48,23 @@ internal sealed class Live3DPresenter : IDisposable
         m_attempted = true;
         try
         {
-            if (m_catalog.Actors.Count == 0 || m_catalog.TryReadModel("ido_ax.glb") == null || m_catalog.TryReadModel("heninger.glb") == null)
+            if (m_catalog.Actors.Count == 0 || m_catalog.TryReadModel("characters/ido.glb") == null || m_catalog.TryReadModel("characters/heninger.glb") == null)
             {
                 FallbackReason = "3D assets missing";
                 return false;
             }
             LoadedRigCount = 0;
-            if (m_models.TryLoad("ido_ax.glb") != null)
-                LoadedRigCount++;
-            if (m_models.TryLoad("heninger.glb") != null)
-                LoadedRigCount++;
+            foreach (var name in new[]
+                     {
+                         "characters/ido.glb", "characters/tyris.glb", "characters/gilius.glb", "characters/death_adder.glb",
+                         "characters/heninger.glb", "characters/longmoan.glb", "characters/amazon.glb", "characters/bad_brother.glb",
+                         "characters/skeleton.glb", "characters/armored_skeleton.glb", "characters/knight.glb", "characters/thief_gnome.glb",
+                         "characters/chicken_leg.glb", "characters/dragon.glb"
+                     })
+            {
+                if (m_models.TryLoad(name) != null)
+                    LoadedRigCount++;
+            }
             m_software = new Software3DRasterizer(m_catalog, m_models);
             TryStartGpu();
             Available = m_software != null;

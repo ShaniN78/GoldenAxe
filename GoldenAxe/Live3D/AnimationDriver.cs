@@ -5,7 +5,7 @@ namespace GoldenAxe;
 
 internal enum Live3DClip
 {
-    Idle, Walk, Run, Slash, Jump, Hurt, Knockdown
+    Idle, Walk, Run, Slash, Jump, Hurt, Knockdown, Magic, Ride
 }
 
 /// <summary>
@@ -37,12 +37,16 @@ internal sealed class AnimationDriver
 
     public static Live3DClip SelectClip(ActorSnapshot actor, Moves moves)
     {
-        if (actor.State is FighterState.Down or FighterState.Dying or FighterState.Collapsing or FighterState.Flying or FighterState.StruckByOwnAxe)
+        if (actor.Mounted && actor.State is FighterState.Idle or FighterState.Walking)
+            return Live3DClip.Ride;
+        if (actor.State is FighterState.Down or FighterState.Dying or FighterState.Collapsing or FighterState.Flying or FighterState.StruckByOwnAxe or FighterState.Petrified)
             return Live3DClip.Knockdown;
         if (actor.State == FighterState.Hurt)
             return Live3DClip.Hurt;
         if (actor.State is FighterState.Jumping or FighterState.Falling)
             return Live3DClip.Jump;
+        if (actor.State == FighterState.Magic)
+            return Live3DClip.Magic;
         if (actor.State is FighterState.Attacking or FighterState.Dashing or FighterState.Grabbing or FighterState.Throwing)
             return Live3DClip.Slash;
         if (moves != null)
@@ -75,6 +79,8 @@ internal sealed class AnimationDriver
         Live3DClip.Jump => "jump",
         Live3DClip.Hurt => "hurt",
         Live3DClip.Knockdown => "knockdown",
+        Live3DClip.Magic => "magic",
+        Live3DClip.Ride => "ride",
         _ => "idle"
     };
 

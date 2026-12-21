@@ -51,4 +51,12 @@ internal static class ObliqueCamera
     }
 
     public static float ArtisticYaw(int facing) => facing < 0 ? 0.42f : -0.42f;
+
+    /// <summary>Mixamo / Meshy meshes face +Z. Rotate them onto the arcade left/right axis.</summary>
+    public static float ArtisticYaw(int facing, bool mixamoOrDragon)
+    {
+        if (!mixamoOrDragon)
+            return ArtisticYaw(facing);
+        return MathF.PI * 0.5f + (facing < 0 ? 0.42f : -0.42f);
+    }
 }

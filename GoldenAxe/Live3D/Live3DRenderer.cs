@@ -1,28 +1,31 @@
 using System;
 using System.Collections.Generic;
-using System.Numerics;
-using SharpGLTF.Transforms;
 using Silk.NET.OpenGL;
 
 namespace GoldenAxe;
 
-/// <summary>GPU-skinned Live 3D pass: sun lighting, rim light, contact blob and a directional shadow map.</summary>
+/// <summary>GPU Live 3D pass: textured PBR baseColor, sun lighting, rim light, contact blob and a directional shadow map.</summary>
 internal sealed class Live3DRenderer : IDisposable
 {
     private readonly GlDevice m_device;
     private readonly GltfModelCache m_models;
     private readonly Assets3DCatalog m_catalog;
     private readonly AnimationDriver m_driver = new();
-    private readonly Dictionary<string, GpuMesh> m_gpu = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Live3DActorDraw m_draw;
+    private readonly Dictionary<GltfTexture, uint> m_textures = new();
     private readonly uint m_program;
     private readonly uint m_shadowProgram;
     private readonly uint m_vao;
+    private readonly uint m_vbo;
+    private readonly uint m_ebo;
+    private readonly uint m_white;
     private readonly int[] m_readback;
     private readonly int[] m_pointPos = new int[LightingRig.MaxPointLights];
     private readonly int[] m_pointColor = new int[LightingRig.MaxPointLights];
     private readonly int[] m_pointRadius = new int[LightingRig.MaxPointLights];
     private readonly int[] m_pointIntensity = new int[LightingRig.MaxPointLights];
     private readonly int m_sunDir, m_sunColor, m_ambient, m_rimColor, m_rimStrength, m_pointCount;
+    private float[] m_vertices = new float[32768];
     private bool m_disposed;
 
     public Live3DRenderer(GlDevice device, Assets3DCatalog catalog, GltfModelCache models)
@@ -30,12 +33,16 @@ internal sealed class Live3DRenderer : IDisposable
         m_device = device;
         m_catalog = catalog;
         m_models = models;
+        m_draw = new Live3DActorDraw(models);
         m_readback = new int[GlDevice.Width * GlDevice.Height];
         device.MakeCurrent();
         var gl = device.Gl;
         m_program = device.Compile(device.Header() + VertexSource, device.Header() + FragmentSource);
         m_shadowProgram = device.Compile(device.Header() + ShadowVertex, device.Header() + ShadowFragment);
         m_vao = gl.GenVertexArray();
+        m_vbo = gl.GenBuffer();
+        m_ebo = gl.GenBuffer();
+        m_white = CreateWhite(gl);
         m_sunDir = gl.GetUniformLocation(m_program, "uSunDir");
         m_sunColor = gl.GetUniformLocation(m_program, "uSunColor");
         m_ambient = gl.GetUniformLocation(m_program, "uAmbient");
@@ -104,10 +111,10 @@ internal sealed class Live3DRenderer : IDisposable
                 continue;
             var moves = MovesFor(actor, game);
             var driven = m_driver.Drive(actor, moves);
-            var clip = AnimationDriver.ClipName(driven.Clip);
             var previous = driven.WeightFromPrevious > 0 ? AnimationDriver.ClipName(m_driver.PreviousClip(actor.Id)) : null;
-            draws.Add(new DrawItem(actor, model, binding, clip, previous, driven.WeightFromPrevious,
-                AnimationDriver.NormalizedTime(actor), m_catalog.TintFor(binding, actor.Palette)));
+            var stone = m_catalog.IsStone(binding, actor.Palette, actor.State);
+            draws.Add(new DrawItem(actor, model, binding, driven.Clip, previous, driven.WeightFromPrevious,
+                AnimationDriver.NormalizedTime(actor), m_catalog.TintFor(binding, actor.Palette, stone), stone));
         }
 
         if (m_device.ShadowFramebuffer != 0)
@@ -147,51 +154,67 @@ internal sealed class Live3DRenderer : IDisposable
 
     private void DrawActor(GL gl, DrawItem draw, SceneSnapshot snapshot, bool shadowPass)
     {
-        var instance = draw.Model.Template.CreateInstance();
-        GltfModelCache.Pose(instance, draw.Model, draw.Clip, draw.Time, draw.Previous, draw.PreviousWeight);
-        IReadOnlyList<Matrix4x4> bones = Array.Empty<Matrix4x4>();
-        for (var d = 0; d < instance.Count; d++)
-        {
-            if (instance[d].Transform is SkinnedTransform skin)
-            {
-                bones = skin.SkinMatrices;
-                break;
-            }
-        }
-
-        var yaw = ObliqueCamera.ArtisticYaw(draw.Actor.Facing);
+        var posed = m_draw.Pose(draw.Model, draw.Binding, draw.Actor, draw.Clip, draw.Time, draw.Previous,
+            draw.PreviousWeight, snapshot.TickCount, draw.Stone);
+        var yaw = ObliqueCamera.ArtisticYaw(draw.Actor.Facing, draw.Model.Mixamo || draw.Model.Dragon);
         var program = shadowPass ? m_shadowProgram : m_program;
         gl.Uniform3(gl.GetUniformLocation(program, "uActor"), (float)draw.Actor.X, (float)draw.Actor.Z, (float)draw.Actor.Y);
         gl.Uniform1(gl.GetUniformLocation(program, "uFacing"), draw.Actor.Facing < 0 ? -1f : 1f);
         gl.Uniform1(gl.GetUniformLocation(program, "uYaw"), yaw);
         gl.Uniform1(gl.GetUniformLocation(program, "uGround"), (float)draw.Actor.Ground);
-        gl.Uniform3(gl.GetUniformLocation(program, "uTint"), draw.Tint[0], draw.Tint[1], draw.Tint[2]);
-        gl.Uniform1(gl.GetUniformLocation(program, "uFlash"), draw.Actor.Flash > 0 ? 1f : 0f);
-
-        var mesh = Gpu(draw.Model);
-        gl.BindVertexArray(m_vao);
-        for (var p = 0; p < draw.Model.Primitives.Count; p++)
+        if (!shadowPass)
         {
-            var primitive = draw.Model.Primitives[p];
-            var posed = mesh.Pose(p, primitive, bones);
-            gl.Uniform4(gl.GetUniformLocation(program, "uBaseColor"),
-                primitive.BaseColor.X, primitive.BaseColor.Y, primitive.BaseColor.Z, primitive.BaseColor.W);
-            gl.BindBuffer(BufferTargetARB.ArrayBuffer, posed.Vbo);
+            gl.Uniform3(gl.GetUniformLocation(program, "uTint"), draw.Tint[0], draw.Tint[1], draw.Tint[2]);
+            gl.Uniform1(gl.GetUniformLocation(program, "uFlash"), draw.Actor.Flash > 0 ? 1f : 0f);
+            gl.Uniform1(gl.GetUniformLocation(program, "uStone"), draw.Stone ? 1f : 0f);
+        }
+
+        gl.BindVertexArray(m_vao);
+        foreach (var primitive in posed)
+        {
+            var count = primitive.Positions.Length / 3;
+            EnsureVertices(count * 8);
+            for (var i = 0; i < count; i++)
+            {
+                m_vertices[i * 8] = primitive.Positions[i * 3];
+                m_vertices[i * 8 + 1] = primitive.Positions[i * 3 + 1];
+                m_vertices[i * 8 + 2] = primitive.Positions[i * 3 + 2];
+                m_vertices[i * 8 + 3] = primitive.Normals[i * 3];
+                m_vertices[i * 8 + 4] = primitive.Normals[i * 3 + 1];
+                m_vertices[i * 8 + 5] = primitive.Normals[i * 3 + 2];
+                m_vertices[i * 8 + 6] = primitive.Uvs != null && primitive.Uvs.Length > i * 2 + 1 ? primitive.Uvs[i * 2] : 0;
+                m_vertices[i * 8 + 7] = primitive.Uvs != null && primitive.Uvs.Length > i * 2 + 1 ? primitive.Uvs[i * 2 + 1] : 0;
+            }
+            if (!shadowPass)
+            {
+                gl.Uniform4(gl.GetUniformLocation(program, "uBaseColor"),
+                    primitive.BaseColor.X, primitive.BaseColor.Y, primitive.BaseColor.Z, primitive.BaseColor.W);
+                gl.Uniform1(gl.GetUniformLocation(program, "uHasTexture"), primitive.Texture != null ? 1f : 0f);
+                gl.ActiveTexture(TextureUnit.Texture0);
+                gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.Texture));
+                gl.Uniform1(gl.GetUniformLocation(program, "uAlbedo"), 0);
+            }
+            gl.BindBuffer(BufferTargetARB.ArrayBuffer, m_vbo);
             unsafe
             {
-                gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(posed.Vertices.Length * sizeof(float)), posed.Vertices, BufferUsageARB.DynamicDraw);
+                fixed (float* ptr = m_vertices)
+                    gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(count * 8 * sizeof(float)), ptr, BufferUsageARB.DynamicDraw);
             }
             gl.EnableVertexAttribArray(0);
             gl.EnableVertexAttribArray(1);
+            gl.EnableVertexAttribArray(2);
             unsafe
             {
-                gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 6 * sizeof(float), (void*)0);
-                gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+                gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)0);
+                gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)(3 * sizeof(float)));
+                gl.VertexAttribPointer(2, 2, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)(6 * sizeof(float)));
             }
-            gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, posed.Ebo);
+            gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, m_ebo);
             unsafe
             {
-                gl.DrawElements(PrimitiveType.Triangles, (uint)primitive.Indices.Length, DrawElementsType.UnsignedInt, null);
+                fixed (uint* ptr = primitive.Source.Indices)
+                    gl.BufferData(BufferTargetARB.ElementArrayBuffer, (nuint)(primitive.Source.Indices.Length * sizeof(uint)), ptr, BufferUsageARB.DynamicDraw);
+                gl.DrawElements(PrimitiveType.Triangles, (uint)primitive.Source.Indices.Length, DrawElementsType.UnsignedInt, null);
             }
         }
 
@@ -210,26 +233,26 @@ internal sealed class Live3DRenderer : IDisposable
         var ry = 3.2;
         float[] verts =
         [
-            (float)(sx - rx), (float)sy, 0, 0, 1, 0,
-            (float)(sx + rx), (float)sy, 0, 0, 1, 0,
-            (float)sx, (float)(sy - ry), 0, 0, 1, 0,
-            (float)(sx - rx), (float)sy, 0, 0, 1, 0,
-            (float)(sx + rx), (float)sy, 0, 0, 1, 0,
-            (float)sx, (float)(sy + ry), 0, 0, 1, 0
+            (float)(sx - rx), (float)sy, 0, 0, 1, 0, 0, 0,
+            (float)(sx + rx), (float)sy, 0, 0, 1, 0, 0, 0,
+            (float)sx, (float)(sy - ry), 0, 0, 1, 0, 0, 0,
+            (float)(sx - rx), (float)sy, 0, 0, 1, 0, 0, 0,
+            (float)(sx + rx), (float)sy, 0, 0, 1, 0, 0, 0,
+            (float)sx, (float)(sy + ry), 0, 0, 1, 0, 0, 0
         ];
         gl.Uniform1(gl.GetUniformLocation(m_program, "uBlob"), 1f);
         gl.Uniform1(gl.GetUniformLocation(m_program, "uBlobAlpha"), alpha);
-        var vbo = gl.GenBuffer();
-        gl.BindBuffer(BufferTargetARB.ArrayBuffer, vbo);
+        gl.Uniform1(gl.GetUniformLocation(m_program, "uHasTexture"), 0f);
+        gl.BindBuffer(BufferTargetARB.ArrayBuffer, m_vbo);
         unsafe
         {
             fixed (float* ptr = verts)
                 gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(verts.Length * sizeof(float)), ptr, BufferUsageARB.StreamDraw);
-            gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 6 * sizeof(float), (void*)0);
-            gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+            gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)0);
+            gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)(3 * sizeof(float)));
+            gl.VertexAttribPointer(2, 2, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)(6 * sizeof(float)));
         }
         gl.DrawArrays(PrimitiveType.Triangles, 0, 6);
-        gl.DeleteBuffer(vbo);
         gl.Uniform1(gl.GetUniformLocation(m_program, "uBlob"), 0f);
     }
 
@@ -258,8 +281,8 @@ internal sealed class Live3DRenderer : IDisposable
         else
         {
             gl.Uniform3(m_sunDir, -0.35f, 0.82f, 0.45f);
-            gl.Uniform3(m_sunColor, 1.05f, 0.96f, 0.82f);
-            gl.Uniform3(m_ambient, 0.38f, 0.40f, 0.46f);
+            gl.Uniform3(m_sunColor, 1.18f, 1.08f, 0.94f);
+            gl.Uniform3(m_ambient, 0.52f, 0.52f, 0.56f);
             gl.Uniform3(m_rimColor, 1f, 1f, 1f);
             gl.Uniform1(m_rimStrength, 0.28f);
             gl.Uniform1(m_pointCount, 0);
@@ -268,16 +291,50 @@ internal sealed class Live3DRenderer : IDisposable
         gl.Uniform1(gl.GetUniformLocation(m_shadowProgram, "uCameraX"), (float)snapshot.CameraX);
     }
 
-    private GpuMesh Gpu(GltfModel model)
+    private uint Texture(GL gl, GltfTexture texture)
     {
-        if (m_gpu.TryGetValue(model.Path, out var mesh))
-            return mesh;
-        mesh = new GpuMesh(m_device.Gl, model);
-        m_gpu[model.Path] = mesh;
-        return mesh;
+        if (texture == null)
+            return m_white;
+        if (m_textures.TryGetValue(texture, out var id))
+            return id;
+        id = gl.GenTexture();
+        gl.BindTexture(TextureTarget.Texture2D, id);
+        unsafe
+        {
+            fixed (byte* ptr = texture.Rgba)
+                gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba8, (uint)texture.Width, (uint)texture.Height, 0,
+                    PixelFormat.Rgba, PixelType.UnsignedByte, ptr);
+        }
+        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
+        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
+        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
+        m_textures[texture] = id;
+        return id;
     }
 
-    private static Moves MovesFor(ActorSnapshot actor, Game game)
+    private static uint CreateWhite(GL gl)
+    {
+        var id = gl.GenTexture();
+        gl.BindTexture(TextureTarget.Texture2D, id);
+        Span<byte> pixel = [255, 255, 255, 255];
+        unsafe
+        {
+            fixed (byte* ptr = pixel)
+                gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba8, 1, 1, 0, PixelFormat.Rgba, PixelType.UnsignedByte, ptr);
+        }
+        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
+        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
+        return id;
+    }
+
+    private void EnsureVertices(int floats)
+    {
+        if (m_vertices.Length < floats)
+            m_vertices = new float[floats];
+    }
+
+    internal static Moves MovesFor(ActorSnapshot actor, Game game)
     {
         if (actor.Kind == ActorKind.Hero)
             return game.Character.Moves;
@@ -286,7 +343,20 @@ internal sealed class Live3DRenderer : IDisposable
             if (live.Id == actor.Id)
                 return live.Moves;
         }
-        return actor.Kind == ActorKind.Heninger ? Moves.Heninger : null;
+        return actor.Kind switch
+        {
+            ActorKind.Heninger => Moves.Heninger,
+            ActorKind.Longmoan => Moves.Longmoan,
+            ActorKind.Amazon => Moves.Amazon,
+            ActorKind.Skeleton => Moves.Skeleton,
+            ActorKind.Knight => Moves.Knight,
+            ActorKind.BadBrother => Moves.Brother,
+            ActorKind.Thief => Moves.Thief,
+            ActorKind.DeathAdder => Moves.DeathAdder,
+            ActorKind.Chicken => Moves.Chicken,
+            ActorKind.BlueDragon or ActorKind.RedDragon => Moves.BlueDragon,
+            _ => null
+        };
     }
 
     public void Dispose()
@@ -297,8 +367,11 @@ internal sealed class Live3DRenderer : IDisposable
         try
         {
             m_device.MakeCurrent();
-            foreach (var mesh in m_gpu.Values)
-                mesh.Dispose();
+            foreach (var id in m_textures.Values)
+                m_device.Gl.DeleteTexture(id);
+            m_device.Gl.DeleteTexture(m_white);
+            m_device.Gl.DeleteBuffer(m_vbo);
+            m_device.Gl.DeleteBuffer(m_ebo);
             m_device.Gl.DeleteProgram(m_program);
             m_device.Gl.DeleteProgram(m_shadowProgram);
             m_device.Gl.DeleteVertexArray(m_vao);
@@ -311,74 +384,12 @@ internal sealed class Live3DRenderer : IDisposable
 
     private readonly record struct DrawItem(
         ActorSnapshot Actor, GltfModel Model, Actor3DBinding Binding,
-        string Clip, string Previous, float PreviousWeight, float Time, float[] Tint);
-
-    private sealed class GpuMesh : IDisposable
-    {
-        private readonly GL m_gl;
-        private readonly Posed[] m_posed;
-
-        public GpuMesh(GL gl, GltfModel model)
-        {
-            m_gl = gl;
-            m_posed = new Posed[model.Primitives.Count];
-            for (var i = 0; i < model.Primitives.Count; i++)
-            {
-                var primitive = model.Primitives[i];
-                var ebo = gl.GenBuffer();
-                gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, ebo);
-                unsafe
-                {
-                    fixed (uint* ptr = primitive.Indices)
-                        gl.BufferData(BufferTargetARB.ElementArrayBuffer, (nuint)(primitive.Indices.Length * sizeof(uint)), ptr, BufferUsageARB.StaticDraw);
-                }
-                m_posed[i] = new Posed
-                {
-                    Vbo = gl.GenBuffer(),
-                    Ebo = ebo,
-                    Positions = new float[primitive.Positions.Length],
-                    Normals = new float[primitive.Normals.Length],
-                    Vertices = new float[primitive.Positions.Length / 3 * 6]
-                };
-            }
-        }
-
-        public Posed Pose(int index, GltfPrimitive primitive, IReadOnlyList<Matrix4x4> bones)
-        {
-            var posed = m_posed[index];
-            GltfModelCache.Skin(primitive, bones, posed.Positions, posed.Normals);
-            var count = primitive.Positions.Length / 3;
-            for (var i = 0; i < count; i++)
-            {
-                posed.Vertices[i * 6] = posed.Positions[i * 3];
-                posed.Vertices[i * 6 + 1] = posed.Positions[i * 3 + 1];
-                posed.Vertices[i * 6 + 2] = posed.Positions[i * 3 + 2];
-                posed.Vertices[i * 6 + 3] = posed.Normals[i * 3];
-                posed.Vertices[i * 6 + 4] = posed.Normals[i * 3 + 1];
-                posed.Vertices[i * 6 + 5] = posed.Normals[i * 3 + 2];
-            }
-            return posed;
-        }
-
-        public void Dispose()
-        {
-            foreach (var posed in m_posed)
-            {
-                m_gl.DeleteBuffer(posed.Vbo);
-                m_gl.DeleteBuffer(posed.Ebo);
-            }
-        }
-
-        internal sealed class Posed
-        {
-            public uint Vbo, Ebo;
-            public float[] Positions, Normals, Vertices;
-        }
-    }
+        Live3DClip Clip, string Previous, float PreviousWeight, float Time, float[] Tint, bool Stone);
 
     private const string VertexSource = """
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 aNrm;
+        layout(location = 2) in vec2 aUv;
         uniform vec3 uActor;
         uniform float uFacing;
         uniform float uYaw;
@@ -388,7 +399,9 @@ internal sealed class Live3DRenderer : IDisposable
         uniform float uBlob;
         out vec3 vNrm;
         out vec3 vWorld;
+        out vec2 vUv;
         void main() {
+            vUv = aUv;
             if (uBlob > 0.5) {
                 float sx = aPos.x + uShake.x;
                 float sy = aPos.y + uShake.y;
@@ -420,6 +433,7 @@ internal sealed class Live3DRenderer : IDisposable
     private const string FragmentSource = """
         in vec3 vNrm;
         in vec3 vWorld;
+        in vec2 vUv;
         uniform vec4 uBaseColor;
         uniform vec3 uTint;
         uniform vec3 uActor;
@@ -436,6 +450,9 @@ internal sealed class Live3DRenderer : IDisposable
         uniform float uFlash;
         uniform float uBlob;
         uniform float uBlobAlpha;
+        uniform float uHasTexture;
+        uniform float uStone;
+        uniform sampler2D uAlbedo;
         out vec4 fragColor;
         void main() {
             if (uBlob > 0.5) {
@@ -446,7 +463,13 @@ internal sealed class Live3DRenderer : IDisposable
             vec3 l = normalize(uSunDir);
             float ndotl = max(dot(n, l), 0.0);
             float rim = pow(1.0 - max(n.z, 0.0), 2.2) * uRimStrength;
-            vec3 albedo = uBaseColor.rgb * uTint;
+            vec3 sampled = uHasTexture > 0.5 ? texture(uAlbedo, vUv).rgb : uBaseColor.rgb;
+            sampled = pow(sampled, vec3(0.85));
+            vec3 albedo = sampled * uTint;
+            if (uStone > 0.5) {
+                float g = dot(albedo, vec3(0.30, 0.50, 0.20));
+                albedo = mix(vec3(g), vec3(0.55, 0.53, 0.48), 0.45);
+            }
             vec3 lit = albedo * (uAmbient + uSunColor * ndotl) + uRimColor * rim;
             vec3 fragArcade = vec3(vWorld.x, uActor.z - vWorld.y, vWorld.z);
             for (int i = 0; i < 8; i++) {
@@ -469,6 +492,7 @@ internal sealed class Live3DRenderer : IDisposable
     private const string ShadowVertex = """
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 aNrm;
+        layout(location = 2) in vec2 aUv;
         uniform vec3 uActor;
         uniform float uFacing;
         uniform float uYaw;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -34,24 +35,44 @@ public class Live3DTests
     {
         var root = Path.Combine(AppContext.BaseDirectory, "Assets", "3D");
         var catalog = new Assets3DCatalog([root]);
-        Assert.That(catalog.Actors, Has.Count.EqualTo(2));
-        Assert.That(catalog.TryBind(ActorKind.Hero, 0x13, "ax")?.Model, Is.EqualTo("ido_ax.glb"));
-        Assert.That(catalog.TryBind(ActorKind.Heninger, 0x1a)?.Model, Is.EqualTo("heninger.glb"));
+        Assert.That(catalog.Actors.Count, Is.GreaterThanOrEqualTo(15));
+        Assert.That(catalog.TryBind(ActorKind.Hero, 0x13, "ax")?.Model, Is.EqualTo("characters/ido.glb"));
+        Assert.That(catalog.TryBind(ActorKind.Hero, 0x14, "tyris")?.Model, Is.EqualTo("characters/tyris.glb"));
+        Assert.That(catalog.TryBind(ActorKind.Hero, 0x15, "gilius")?.Model, Is.EqualTo("characters/gilius.glb"));
+        Assert.That(catalog.TryBind(ActorKind.Heninger, 0x1a)?.Model, Is.EqualTo("characters/heninger.glb"));
+        Assert.That(catalog.TryBind(ActorKind.Skeleton, 0x71)?.Model, Is.EqualTo("characters/skeleton.glb"));
+        Assert.That(catalog.TryBind(ActorKind.Skeleton, 0x6f)?.Model, Is.EqualTo("characters/armored_skeleton.glb"));
+        Assert.That(catalog.TryBind(ActorKind.RedDragon, 0x44)?.Model, Is.EqualTo("characters/dragon.glb"));
         Assert.That(catalog.TintFor(catalog.TryBind(ActorKind.Heninger, 0x1a), 0x1a)[0], Is.GreaterThan(0.9f));
+        Assert.That(catalog.TintFor(catalog.TryBind(ActorKind.Heninger, 0x1f), 0x1f, stone: true)[0], Is.LessThan(0.7f));
 
-        foreach (var name in new[] { "ido_ax.glb", "heninger.glb" })
+        foreach (var name in CharacterFiles)
         {
             var bytes = catalog.TryReadModel(name);
-            Assert.That(bytes, Is.Not.Null.And.Not.Empty);
+            Assert.That(bytes, Is.Not.Null.And.Not.Empty, name);
+            using var stream = new MemoryStream(bytes);
+            var gltf = ModelRoot.ReadGLB(stream);
+            var model = GltfModelCache.Decode(name, gltf);
+            Assert.That(model.Primitives, Is.Not.Empty, name);
+            Assert.That(model.Texture, Is.Not.Null, name + " missing baseColorTexture");
+            Assert.That(model.Texture.Width, Is.EqualTo(512));
+            Assert.That(model.JointCount, Is.GreaterThanOrEqualTo(name.Contains("dragon") ? 75 : 28), name);
+            if (!name.Contains("dragon"))
+            {
+                Assert.That(model.ClipIndex.ContainsKey("Walking"), Is.True, name + " missing Walking");
+                Assert.That(model.ClipIndex.ContainsKey("Running"), Is.True, name + " missing Running");
+                Assert.That(gltf.LogicalNodes.Any(n => n.Name == "mixamorig:RightHand"), Is.True, name);
+            }
+        }
+
+        foreach (var name in WeaponFiles)
+        {
+            var bytes = catalog.TryReadModel(name);
+            Assert.That(bytes, Is.Not.Null.And.Not.Empty, name);
             using var stream = new MemoryStream(bytes);
             var model = GltfModelCache.Decode(name, ModelRoot.ReadGLB(stream));
-            Assert.That(model.Primitives, Is.Not.Empty);
-            Assert.That(model.JointCount, Is.GreaterThanOrEqualTo(16));
-            foreach (var clip in new[] { "idle", "walk", "run", "slash", "jump", "hurt", "knockdown" })
-            {
-                Assert.That(model.ClipIndex.ContainsKey(clip), Is.True, name + " missing " + clip);
-                Assert.That(model.ClipDuration[clip], Is.GreaterThan(0));
-            }
+            Assert.That(model.Primitives, Is.Not.Empty, name);
+            Assert.That(model.Texture, Is.Not.Null, name + " missing baseColorTexture");
         }
     }
 
@@ -124,6 +145,20 @@ public class Live3DTests
         Assert.That(ObliqueCamera.ToNdcZ(4300f), Is.GreaterThan(-1f).And.LessThan(1f));
     }
 
+    private static readonly string[] CharacterFiles =
+    [
+        "characters/ido.glb", "characters/tyris.glb", "characters/gilius.glb", "characters/death_adder.glb",
+        "characters/heninger.glb", "characters/longmoan.glb", "characters/amazon.glb", "characters/bad_brother.glb",
+        "characters/skeleton.glb", "characters/armored_skeleton.glb", "characters/knight.glb", "characters/thief_gnome.glb",
+        "characters/chicken_leg.glb", "characters/dragon.glb"
+    ];
+
+    private static readonly string[] WeaponFiles =
+    [
+        "weapons/ido_sword.glb", "weapons/tyris_sword.glb", "weapons/gilius_axe.glb", "weapons/death_adder_axe.glb",
+        "weapons/heninger_club.glb", "weapons/enemy_sword.glb", "weapons/enemy_shield.glb", "weapons/bad_brother_hammer.glb"
+    ];
+
     [Test]
     public void Live3DPipelineDrawsShadedPixelsInsideIdoAndHeningerHitboxes()
     {
@@ -169,6 +204,62 @@ public class Live3DTests
         {
             device.Dispose();
         }
+    }
+
+    [Test]
+    public void Live3DPipelineDrawsTexturedLooksForHeroesBossAndDragon()
+    {
+        var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
+        AssertLook(data, 0, ActorKind.Hero, Moves.Ax, 0x13, "Ido");
+        AssertLook(data, 1, ActorKind.Hero, Moves.Ax, 0x14, "Tyris");
+        AssertLook(data, 2, ActorKind.Hero, Moves.Ax, 0x15, "Gilius");
+        AssertLook(data, 0, ActorKind.Heninger, Moves.Heninger, 0x1a, "Heninger");
+        AssertLook(data, 0, ActorKind.DeathAdder, Moves.DeathAdder, 0x50, "DeathAdder");
+        AssertLook(data, 0, ActorKind.BlueDragon, Moves.BlueDragon, 0x43, "Dragon");
+    }
+
+    private static void AssertLook(ArcadeData data, int character, ActorKind kind, Moves moves, int palette, string label)
+    {
+        var game = new Game(data, character);
+        if (kind != ActorKind.Hero)
+        {
+            var actor = game.Add(kind, moves, palette, 16, game.Hero.X + 56, game.Hero.Z);
+            actor.Y = game.Ground(actor.X, actor.Z);
+        }
+        game.Tick(default);
+        var catalog = new Assets3DCatalog([Path.Combine(AppContext.BaseDirectory, "Assets", "3D")]);
+        var models = new GltfModelCache(catalog);
+        var snapshot = SceneExtractor.Extract(game, null);
+        var target = kind == ActorKind.Hero
+            ? snapshot.Actors.First(a => a.Kind == ActorKind.Hero)
+            : snapshot.Actors.First(a => a.Kind == kind);
+        var software = new Software3DRasterizer(catalog, models);
+        Assert.That(software.TryRender(snapshot, game), Is.True, label);
+        Assert.That(Live3DCoverage.ActorHasPixels(software.Readback, Software3DRasterizer.Width, Software3DRasterizer.Height,
+            target, snapshot), Is.True, label + " software pixels must land in the projected hitbox");
+        AssertShaded(software.Readback, target, snapshot, label + " software");
+        AssertTextured(software.Readback, target, snapshot, label);
+    }
+
+    private static void AssertTextured(int[] pixels, ActorSnapshot actor, SceneSnapshot snapshot, string label)
+    {
+        var scale = HdAssetKeys.Scale;
+        var (sx, sy) = ObliqueCamera.Project(actor.X, actor.Z, actor.Y, snapshot.CameraX, snapshot.CameraY);
+        var cx = (int)Math.Round(sx * scale);
+        var cy = (int)Math.Round((sy - 20) * scale);
+        var unique = new HashSet<int>();
+        var width = GlDevice.Width;
+        for (var y = cy - 28; y <= cy + 28; y++)
+        for (var x = cx - 28; x <= cx + 28; x++)
+        {
+            if ((uint)x >= (uint)width || (uint)y >= (uint)GlDevice.Height)
+                continue;
+            var pixel = pixels[y * width + x];
+            if (((pixel >> 24) & 255) < 250)
+                continue;
+            unique.Add(pixel & 0x00ffffff);
+        }
+        Assert.That(unique.Count, Is.GreaterThan(8), label + " must show textured shaded colour variation");
     }
 
     [Test]

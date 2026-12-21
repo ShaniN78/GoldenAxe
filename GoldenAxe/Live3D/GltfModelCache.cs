@@ -12,6 +12,7 @@ internal sealed class GltfPrimitive
 {
     public float[] Positions;
     public float[] Normals;
+    public float[] Uvs;
     public int[] Joints;
     public float[] Weights;
     public uint[] Indices;
@@ -26,6 +27,12 @@ internal sealed class GltfModel
     public Dictionary<string, int> ClipIndex = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, float> ClipDuration = new(StringComparer.OrdinalIgnoreCase);
     public int JointCount;
+    public GltfTexture Texture;
+    public float Height = 1f;
+    public float Scale = 24f;
+    public bool Mixamo;
+    public bool Dragon;
+    public bool Skinned;
 }
 
 /// <summary>Loads rigged GLB files once and keeps CPU mesh + runtime templates in memory.</summary>
@@ -48,6 +55,9 @@ internal sealed class GltfModelCache
         using var stream = new MemoryStream(bytes, writable: false);
         var root = ModelRoot.ReadGLB(stream);
         var model = Decode(relative, root);
+        var height = m_catalog.HeightFor(relative);
+        if (height > 0 && model.Height > 0.01f)
+            model.Scale = height / model.Height;
         m_models[relative] = model;
         return model;
     }
@@ -62,6 +72,19 @@ internal sealed class GltfModelCache
             model.ClipIndex[animation.Name] = animation.LogicalIndex;
             model.ClipDuration[animation.Name] = animation.Duration;
         }
+
+        foreach (var node in root.LogicalNodes)
+        {
+            if (node.Name != null && node.Name.StartsWith("mixamorig:", StringComparison.OrdinalIgnoreCase))
+                model.Mixamo = true;
+            if (node.Name != null && node.Name.StartsWith("joint_", StringComparison.OrdinalIgnoreCase))
+                model.Dragon = true;
+        }
+        foreach (var skin in root.LogicalSkins)
+            model.JointCount = Math.Max(model.JointCount, skin.JointsCount);
+
+        var minY = float.PositiveInfinity;
+        var maxY = float.NegativeInfinity;
         foreach (var mesh in root.LogicalMeshes)
         {
             foreach (var primitive in mesh.Primitives)
@@ -70,25 +93,36 @@ internal sealed class GltfModelCache
                 if (positions == null)
                     continue;
                 var normals = primitive.GetVertexAccessor("NORMAL")?.AsVector3Array();
+                var uvs = primitive.GetVertexAccessor("TEXCOORD_0")?.AsVector2Array();
                 var joints = primitive.GetVertexAccessor("JOINTS_0")?.AsVector4Array();
                 var weights = primitive.GetVertexAccessor("WEIGHTS_0")?.AsVector4Array();
                 var decoded = new GltfPrimitive
                 {
                     Positions = new float[positions.Count * 3],
                     Normals = new float[positions.Count * 3],
+                    Uvs = new float[positions.Count * 2],
                     Joints = new int[positions.Count * 4],
                     Weights = new float[positions.Count * 4],
                     BaseColor = ReadColor(primitive.Material)
                 };
+                if (model.Texture == null)
+                    model.Texture = ReadTexture(primitive.Material);
                 for (var i = 0; i < positions.Count; i++)
                 {
                     decoded.Positions[i * 3] = positions[i].X;
                     decoded.Positions[i * 3 + 1] = positions[i].Y;
                     decoded.Positions[i * 3 + 2] = positions[i].Z;
+                    minY = Math.Min(minY, positions[i].Y);
+                    maxY = Math.Max(maxY, positions[i].Y);
                     var n = normals != null && i < normals.Count ? normals[i] : Vector3.UnitY;
                     decoded.Normals[i * 3] = n.X;
                     decoded.Normals[i * 3 + 1] = n.Y;
                     decoded.Normals[i * 3 + 2] = n.Z;
+                    if (uvs != null && i < uvs.Count)
+                    {
+                        decoded.Uvs[i * 2] = uvs[i].X;
+                        decoded.Uvs[i * 2 + 1] = uvs[i].Y;
+                    }
                     if (joints != null && weights != null)
                     {
                         decoded.Joints[i * 4] = (int)joints[i].X;
@@ -99,6 +133,7 @@ internal sealed class GltfModelCache
                         decoded.Weights[i * 4 + 1] = weights[i].Y;
                         decoded.Weights[i * 4 + 2] = weights[i].Z;
                         decoded.Weights[i * 4 + 3] = weights[i].W;
+                        model.Skinned = true;
                     }
                     else
                     {
@@ -117,6 +152,8 @@ internal sealed class GltfModelCache
                 model.Primitives.Add(decoded);
             }
         }
+        if (maxY > minY)
+            model.Height = maxY - Math.Min(0, minY);
         return model;
     }
 
@@ -137,10 +174,10 @@ internal sealed class GltfModelCache
             ]);
         }
         else
-            armature.SetAnimationFrame(track, time, looped: clip is "idle" or "walk" or "run");
+            armature.SetAnimationFrame(track, time, looped: clip is "idle" or "walk" or "run" or "Walking" or "Running");
     }
 
-    public static void Skin(GltfPrimitive primitive, IReadOnlyList<Matrix4x4> bones, Span<float> outPositions, Span<float> outNormals)
+    public static void Skin(GltfPrimitive primitive, IReadOnlyList<Matrix4x4> bones, Span<float> outPositions, Span<float> outNormals, float scale = 1f)
     {
         var count = primitive.Positions.Length / 3;
         for (var i = 0; i < count; i++)
@@ -150,25 +187,28 @@ internal sealed class GltfModelCache
             var skinned = Vector3.Zero;
             var sn = Vector3.Zero;
             var wsum = 0f;
-            for (var k = 0; k < 4; k++)
+            if (bones != null && bones.Count > 0)
             {
-                var w = primitive.Weights[i * 4 + k];
-                if (w <= 0)
-                    continue;
-                var joint = primitive.Joints[i * 4 + k];
-                var m = joint >= 0 && joint < bones.Count ? bones[joint] : Matrix4x4.Identity;
-                skinned += Vector3.Transform(src, m) * w;
-                sn += Vector3.TransformNormal(nrm, m) * w;
-                wsum += w;
+                for (var k = 0; k < 4; k++)
+                {
+                    var w = primitive.Weights[i * 4 + k];
+                    if (w <= 0)
+                        continue;
+                    var joint = primitive.Joints[i * 4 + k];
+                    var m = joint >= 0 && joint < bones.Count ? bones[joint] : Matrix4x4.Identity;
+                    skinned += Vector3.Transform(src, m) * w;
+                    sn += Vector3.TransformNormal(nrm, m) * w;
+                    wsum += w;
+                }
             }
             if (wsum <= 0)
             {
                 skinned = src;
                 sn = nrm;
             }
-            outPositions[i * 3] = skinned.X;
-            outPositions[i * 3 + 1] = skinned.Y;
-            outPositions[i * 3 + 2] = skinned.Z;
+            outPositions[i * 3] = skinned.X * scale;
+            outPositions[i * 3 + 1] = skinned.Y * scale;
+            outPositions[i * 3 + 2] = skinned.Z * scale;
             if (sn.LengthSquared() > 1e-8f)
                 sn = Vector3.Normalize(sn);
             outNormals[i * 3] = sn.X;
@@ -189,5 +229,14 @@ internal sealed class GltfModelCache
         if (parameters == null || parameters.Count == 0)
             return Vector4.One;
         return parameters[0].Value is Vector4 color ? color : Vector4.One;
+    }
+
+    private static GltfTexture ReadTexture(SharpGLTF.Schema2.Material material)
+    {
+        var channel = material?.FindChannel("BaseColor");
+        var image = channel?.Texture?.PrimaryImage;
+        if (image == null)
+            return null;
+        return GltfTexture.TryDecode(image.Content.Content.Span);
     }
 }
