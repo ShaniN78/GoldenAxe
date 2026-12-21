@@ -288,6 +288,40 @@ public class HdPipelineTests
     }
 
     [Test]
+    public void ShippedIdoAssetsLoadSelectPortraitAndAxFrames()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "Assets", "HD");
+        Assert.That(File.Exists(Path.Combine(root, "select", "ax.png")), Is.True, root);
+        Assert.That(File.Exists(Path.Combine(root, "hud", "portrait-ax.png")), Is.True, root);
+        Assert.That(File.Exists(Path.Combine(root, "heroes", "ido", "sheet.json")), Is.True, root);
+        Assert.That(File.Exists(Path.Combine(root, "heroes", "ido", "ido.png")), Is.True, root);
+
+        var catalog = new HdAssetCatalog(new[] { root });
+        var select = catalog.TryLoad("select/ax");
+        var portrait = catalog.TryLoad("hud/portrait-ax");
+        AssertVisible(select, 512, 512);
+        AssertVisible(portrait, 128, 128);
+
+        foreach (var frame in new[] { 14, 2, 45, 283, 1083, 450 })
+        {
+            var image = catalog.TrySprite(new HdSpriteStamp(frame, 0, 0, 1, 1, 0, 0, false, false, null));
+            AssertVisible(image, 288, 320);
+            Assert.That(image.NativePlacement, Is.True, $"frame {frame}");
+            Assert.That(image.AnchorX, Is.EqualTo(144), $"frame {frame}");
+            Assert.That(image.AnchorY, Is.EqualTo(296), $"frame {frame}");
+        }
+    }
+
+    private static void AssertVisible(HdImage image, int width, int height)
+    {
+        Assert.That(image, Is.Not.Null);
+        Assert.That(image.Width, Is.EqualTo(width));
+        Assert.That(image.Height, Is.EqualTo(height));
+        Assert.That(image.Pixels.Length, Is.EqualTo(width * height));
+        Assert.That(image.Pixels.Any(pixel => ((pixel >> 24) & 255) != 0 && (pixel & 0xffffff) != 0), Is.True);
+    }
+
+    [Test]
     public void RecordingSpritesDoesNotChangeClassicPixels()
     {
         var data = new ArcadeData(ArcadeData.AssetDirectory, 0);

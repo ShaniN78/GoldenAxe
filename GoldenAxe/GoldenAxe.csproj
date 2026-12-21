@@ -21,4 +21,8 @@
     <None Update="Assets/HD/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <AvaloniaResource Include="Assets/GoldenAxe.ico" />
   </ItemGroup>
+  <Target Name="CheckDtcCoreSubmodule" BeforeTargets="Restore;PrepareForBuild">
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)/../DTC.Core/DTC.Core/DTC.Core.csproj')"
+           Text="DTC.Core is missing. From the repository root run: git submodule update --init --recursive" />
+  </Target>
 </Project>
