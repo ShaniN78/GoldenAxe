@@ -58,6 +58,8 @@ internal sealed class CrtDisplay : Control, IDisposable
         {
             if (filtered)
                 m_mask.Draw(frame, surface.Address, surface.RowBytes);
+            else if (surface.RowBytes == sourceWidth * 4)
+                Marshal.Copy(frame, 0, surface.Address, sourceWidth * sourceHeight);
             else
                 for (var y = 0; y < sourceHeight; y++)
                     Marshal.Copy(frame, y * sourceWidth, surface.Address + y * surface.RowBytes, sourceWidth);

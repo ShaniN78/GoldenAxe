@@ -124,8 +124,11 @@ internal sealed class HeroSelection
             int top = (int)Math.Round(175 + 19 * depth + frame.Oy * scale);
             if (hdLog != null && width > 0 && height > 0)
             {
-                hdLog.Sprites.Add(new HdSpriteStamp(450 + hero, left, top, width, height,
-                    left + width / 2, top + height / 2, false, false, HdAssetKeys.Select(HeroDefinition.All[hero].MagicKey)));
+                var stamp = new HdSpriteStamp(450 + hero, left, top, width, height,
+                    left + width / 2, top + height / 2, false, false, HdAssetKeys.Select(HeroDefinition.All[hero].MagicKey));
+                hdLog.Sprites.Add(stamp);
+                if (hdLog.HasSpriteOverride(stamp))
+                    continue;
             }
             // Fully opaque at the front of the orbit, 45% opaque at the back.
             double distance = (1 - depth) / 2;

@@ -17,7 +17,10 @@ internal sealed class HdCompositor
     private int[] m_scratch = [];
     private int[] m_blur = [];
     private int[] m_plate = [];
+    private int[] m_shift = [];
     private byte[] m_mask = [];
+    private byte[] m_maskCopy = [];
+    private HdImage[] m_layerImages = [];
 
     public void Compose(ReadOnlySpan<int> classic, int width, int height, HdDrawLog log, HdAssetCatalog catalog,
         Span<int> destination, int scale = HdAssetKeys.Scale, bool applyPostProcess = true)
@@ -66,7 +69,8 @@ internal sealed class HdCompositor
                 else if (restoreFigures)
                     CopyArcadeRect(stamp.Left, stamp.Top, stamp.Width, stamp.Height, scale, destination, destWidth, destHeight);
             }
-            // Priority scenery is submitted after actors in the arcade, so its override stays above HD sprites.
+            // Priority scenery is submitted after actors in the arcade, so restore classic occlusion then apply any HD override.
+            RestoreClassicPriority(classic, width, height, log, destination, scale, destWidth, destHeight);
             BlitNamedLayers(log, catalog, scale, "foreground-priority", destination, destWidth, destHeight);
             foreach (var portrait in log.Portraits)
             {
@@ -96,21 +100,26 @@ internal sealed class HdCompositor
             log.BackgroundBgra.Length != width * height || log.Layers.Count == 0)
             return false;
 
-        HdImage[] images = null;
+        if (m_layerImages.Length < log.Layers.Count)
+            m_layerImages = new HdImage[log.Layers.Count];
+        Array.Clear(m_layerImages, 0, log.Layers.Count);
+        var any = false;
         for (var i = 0; i < log.Layers.Count; i++)
         {
             var image = LayerImage(catalog, log, log.Layers[i].Name);
             if (image == null)
                 continue;
-            images ??= new HdImage[log.Layers.Count];
-            images[i] = image;
+            m_layerImages[i] = image;
+            any = true;
         }
-        if (images == null)
+        if (!any)
             return false;
+        var images = m_layerImages;
 
         Ensure(ref m_plate, width * height);
+        Ensure(ref m_shift, width * height);
         Array.Copy(log.BackgroundBgra, m_plate, m_plate.Length);
-        Shift(m_plate, width, height, log.SceneShake.X, log.SceneShake.Y);
+        Shift(m_plate, m_shift, width, height, log.SceneShake.X, log.SceneShake.Y);
         ApplyCurve(m_plate, log.OutputCurve);
 
         Ensure(ref m_scratch, Math.Max(destWidth * destHeight, width * height * 4));
@@ -127,13 +136,14 @@ internal sealed class HdCompositor
         }
 
         Ensure(ref m_mask, width * height);
+        Ensure(ref m_maskCopy, width * height);
         Array.Clear(m_mask);
         for (var i = 0; i < m_mask.Length; i++)
         {
             if (((classic[i] ^ m_plate[i]) & 0xffffff) != 0)
                 m_mask[i] = 1;
         }
-        Dilate(m_mask, width, height);
+        Dilate(m_mask, m_maskCopy, width, height);
         for (var y = 0; y < height; y++)
         for (var x = 0; x < width; x++)
         {
@@ -176,6 +186,25 @@ internal sealed class HdCompositor
                 return camp;
         }
         return catalog.TryLoad(HdAssetKeys.StageLayer(log.AreaIndex, false, name));
+    }
+
+    private void RestoreClassicPriority(ReadOnlySpan<int> classic, int width, int height, HdDrawLog log,
+        Span<int> destination, int scale, int destWidth, int destHeight)
+    {
+        if (log == null || !log.HasPriorityMask || log.PriorityMask == null || log.PriorityMask.Length != width * height)
+            return;
+        var mask = log.PriorityMask;
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+        {
+            if (mask[y * width + x] == 0)
+                continue;
+            var left = x * scale;
+            var top = y * scale;
+            for (var row = 0; row < scale; row++)
+                m_classicHd.AsSpan((top + row) * destWidth + left, scale)
+                    .CopyTo(destination.Slice((top + row) * destWidth + left, scale));
+        }
     }
 
     private void CopyArcadeRect(int left, int top, int width, int height, int scale, Span<int> destination, int destWidth, int destHeight)
@@ -259,19 +288,33 @@ internal sealed class HdCompositor
         var y0 = Math.Max(0, destY);
         var x1 = Math.Min(destWidth, destX + destW);
         var y1 = Math.Min(destHeight, destY + destH);
-        for (var y = y0; y < y1; y++)
+        var oneToOne = destW == image.Width && destH == image.Height;
+        unsafe
         {
-            var localY = y - destY;
-            if (flipY)
-                localY = destH - 1 - localY;
-            var sourceY = localY * image.Height / destH;
-            for (var x = x0; x < x1; x++)
+            fixed (int* dst = &System.Runtime.InteropServices.MemoryMarshal.GetReference(destination))
+            fixed (int* src = image.Pixels)
             {
-                var localX = x - destX;
-                if (flipX)
-                    localX = destW - 1 - localX;
-                var sourceX = localX * image.Width / destW;
-                destination[y * destWidth + x] = Blend(destination[y * destWidth + x], image.Pixels[sourceY * image.Width + sourceX]);
+                for (var y = y0; y < y1; y++)
+                {
+                    var localY = y - destY;
+                    if (flipY)
+                        localY = destH - 1 - localY;
+                    var sourceY = oneToOne ? localY : localY * image.Height / destH;
+                    var srcRow = src + sourceY * image.Width;
+                    var dstRow = dst + y * destWidth;
+                    for (var x = x0; x < x1; x++)
+                    {
+                        var localX = x - destX;
+                        if (flipX)
+                            localX = destW - 1 - localX;
+                        var sourceX = oneToOne ? localX : localX * image.Width / destW;
+                        var source = srcRow[sourceX];
+                        var alpha = (source >> 24) & 255;
+                        if (alpha <= 0)
+                            continue;
+                        dstRow[x] = alpha >= 255 ? source | unchecked((int)0xff000000) : Blend(dstRow[x], source);
+                    }
+                }
             }
         }
     }
@@ -302,11 +345,10 @@ internal sealed class HdCompositor
         }
     }
 
-    private static void Shift(int[] pixels, int width, int height, int dx, int dy)
+    private static void Shift(int[] pixels, int[] shifted, int width, int height, int dx, int dy)
     {
         if (dx == 0 && dy == 0)
             return;
-        var shifted = new int[pixels.Length];
         var shiftX = Math.Clamp(dx, -width, width);
         var left = Math.Max(0, shiftX);
         var right = Math.Max(0, -shiftX);
@@ -326,9 +368,9 @@ internal sealed class HdCompositor
         Array.Copy(shifted, pixels, pixels.Length);
     }
 
-    private static void Dilate(byte[] mask, int width, int height)
+    private static void Dilate(byte[] mask, byte[] copy, int width, int height)
     {
-        var copy = (byte[])mask.Clone();
+        Array.Copy(mask, copy, mask.Length);
         for (var y = 0; y < height; y++)
         for (var x = 0; x < width; x++)
         {

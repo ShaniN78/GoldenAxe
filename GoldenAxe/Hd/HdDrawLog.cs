@@ -4,6 +4,7 @@
 // If you modify the code, please retain this copyright header.
 // THE SOFTWARE IS PROVIDED AS IS, WITHOUT WARRANTY OF ANY KIND.
 
+using System;
 using System.Collections.Generic;
 
 namespace GoldenAxe;
@@ -48,7 +49,7 @@ internal readonly record struct HdPortraitStamp(string HeroKey, int Left, int To
 
 /// <summary>
 /// Optional side channel filled while the classic renderer draws.
-/// Classic pixels are unchanged; HD mode replays this list at 4×.
+/// HD mode replays this list at 4×. When a catalog override exists, classic pixels for that stamp are skipped.
 /// The owner clears it once per frame before drawing.
 /// </summary>
 internal sealed class HdDrawLog
@@ -64,6 +65,25 @@ internal sealed class HdDrawLog
     public List<HdLayerStamp> Layers { get; } = new();
     public List<HdPortraitStamp> Portraits { get; } = new();
 
+    /// <summary>Optional catalog used to skip classic pixels when an HD override exists.</summary>
+    public HdAssetCatalog Catalog { get; set; }
+
+    public bool HasPriorityMask { get; private set; }
+    public byte[] PriorityMask { get; private set; }
+
+    public bool HasSpriteOverride(HdSpriteStamp stamp) => Catalog != null && Catalog.TrySprite(stamp) != null;
+
+    public bool HasOverride(string key) => Catalog != null && Catalog.TryLoad(key) != null;
+
+    public bool HasLayerOverride(string name)
+    {
+        if (Catalog == null || string.IsNullOrEmpty(name))
+            return false;
+        if (IsCamp && Catalog.TryLoad(HdAssetKeys.StageLayer(AreaIndex, true, name)) != null)
+            return true;
+        return Catalog.TryLoad(HdAssetKeys.StageLayer(AreaIndex, false, name)) != null;
+    }
+
     public void Clear()
     {
         Screen = "game";
@@ -72,6 +92,9 @@ internal sealed class HdDrawLog
         SceneShake = default;
         OutputCurve = null;
         HasBackground = false;
+        HasPriorityMask = false;
+        if (PriorityMask != null)
+            Array.Clear(PriorityMask);
         Sprites.Clear();
         Layers.Clear();
         Portraits.Clear();
@@ -84,5 +107,18 @@ internal sealed class HdDrawLog
             BackgroundBgra = new int[length];
         screen.CopyToBgra(BackgroundBgra, applyOutputCurve: false);
         HasBackground = true;
+    }
+
+    public void EnsurePriorityMask(int length)
+    {
+        if (PriorityMask == null || PriorityMask.Length != length)
+            PriorityMask = new byte[length];
+        HasPriorityMask = true;
+    }
+
+    public void MarkPriorityPixel(int offset)
+    {
+        if (PriorityMask != null && (uint)offset < (uint)PriorityMask.Length)
+            PriorityMask[offset] = 1;
     }
 }

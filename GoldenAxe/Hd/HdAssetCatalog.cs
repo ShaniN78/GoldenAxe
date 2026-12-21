@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using SkiaSharp;
@@ -35,13 +36,22 @@ internal sealed class HdImage
 
 /// <summary>
 /// Resolves HD PNG overrides. Earlier roots win, so a local folder replaces shipped art file by file.
+/// Hits and misses stay in memory; disk timestamps are rechecked on a throttle so local overrides can still hot-reload.
 /// </summary>
 internal sealed class HdAssetCatalog
 {
+    private static readonly long ReloadIntervalTicks = Stopwatch.Frequency * 7 / 4; // 1.75 s
     private readonly string[] m_roots;
-    private readonly Dictionary<string, CacheEntry> m_cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, CacheEntry> m_files = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, HdImage> m_keys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> m_keyMisses = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<int, HdImage> m_frames = new();
+    private readonly HashSet<int> m_frameMisses = new();
     private Dictionary<int, SheetCell> m_sheets = new();
     private long m_sheetStamp = long.MinValue;
+    private long m_diskStamp = long.MinValue;
+    private long m_nextDiskCheck;
+    private bool m_diskStampReady;
 
     public HdAssetCatalog(IReadOnlyList<string> roots)
     {
@@ -55,6 +65,7 @@ internal sealed class HdAssetCatalog
             }
         }
         m_roots = list.ToArray();
+        m_nextDiskCheck = Stopwatch.GetTimestamp();
     }
 
     public HdImage TryLoad(string key) => TryLoadFirst(key);
@@ -72,8 +83,11 @@ internal sealed class HdAssetCatalog
         return null;
     }
 
+    public bool HasSpriteOverride(HdSpriteStamp stamp) => TrySprite(stamp) != null;
+
     public HdImage TrySprite(HdSpriteStamp stamp)
     {
+        MaybeRefreshFromDisk();
         if (!string.IsNullOrEmpty(stamp.KeyOverride))
         {
             var keyed = LoadKey(stamp.KeyOverride);
@@ -82,34 +96,58 @@ internal sealed class HdAssetCatalog
         }
         if (stamp.FrameIndex >= 0)
         {
+            if (m_frames.TryGetValue(stamp.FrameIndex, out var cached))
+                return cached;
+            if (m_frameMisses.Contains(stamp.FrameIndex))
+                return null;
+
             var frame = LoadKey(HdAssetKeys.Frame(stamp.FrameIndex));
             if (frame != null)
+            {
+                m_frames[stamp.FrameIndex] = frame;
                 return frame;
+            }
             EnsureSheets();
             if (m_sheets.TryGetValue(stamp.FrameIndex, out var cell))
+            {
+                m_frames[stamp.FrameIndex] = cell.Image;
                 return cell.Image;
+            }
+            m_frameMisses.Add(stamp.FrameIndex);
         }
         return null;
     }
 
     private HdImage LoadKey(string key)
     {
+        MaybeRefreshFromDisk();
         if (!IsSafeKey(key))
             return null;
+        if (m_keys.TryGetValue(key, out var cached))
+            return cached;
+        if (m_keyMisses.Contains(key))
+            return null;
+
         foreach (var root in m_roots)
         {
             var path = ResolvePath(root, key + ".png");
             if (path == null || !File.Exists(path))
                 continue;
-            return LoadPng(path);
+            var image = LoadPng(path);
+            if (image != null)
+            {
+                m_keys[key] = image;
+                return image;
+            }
         }
+        m_keyMisses.Add(key);
         return null;
     }
 
     private HdImage LoadPng(string path)
     {
         var write = File.GetLastWriteTimeUtc(path).Ticks;
-        if (m_cache.TryGetValue(path, out var cached) && cached.Ticks == write)
+        if (m_files.TryGetValue(path, out var cached) && cached.Ticks == write)
             return cached.Image;
 
         HdImage image = null;
@@ -144,7 +182,7 @@ internal sealed class HdAssetCatalog
             return null;
         }
 
-        m_cache[path] = new CacheEntry(write, image);
+        m_files[path] = new CacheEntry(write, image);
         return image;
     }
 
@@ -161,8 +199,81 @@ internal sealed class HdAssetCatalog
         anchorY = y.GetInt32();
     }
 
+    private void MaybeRefreshFromDisk()
+    {
+        var now = Stopwatch.GetTimestamp();
+        if (m_diskStampReady && now < m_nextDiskCheck)
+            return;
+        m_nextDiskCheck = now + ReloadIntervalTicks;
+        var stamp = ComputeDiskStamp();
+        if (m_diskStampReady && stamp != m_diskStamp)
+            InvalidateLookups();
+        m_diskStamp = stamp;
+        m_diskStampReady = true;
+    }
+
+    private void InvalidateLookups()
+    {
+        m_keys.Clear();
+        m_keyMisses.Clear();
+        m_frames.Clear();
+        m_frameMisses.Clear();
+        m_sheets = new Dictionary<int, SheetCell>();
+        m_sheetStamp = long.MinValue;
+    }
+
+    private long ComputeDiskStamp()
+    {
+        long stamp = 17;
+        foreach (var root in m_roots)
+        {
+            stamp = unchecked(stamp * 31 + StampPath(root));
+            foreach (var directory in SheetDirectories(root))
+            {
+                stamp = unchecked(stamp * 31 + StampPath(directory));
+                if (!Directory.Exists(directory))
+                    continue;
+                foreach (var json in Directory.EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly))
+                    stamp = unchecked(stamp * 31 + File.GetLastWriteTimeUtc(json).Ticks);
+            }
+        }
+        foreach (var path in m_files.Keys)
+            stamp = unchecked(stamp * 31 + StampPath(path));
+        foreach (var key in m_keyMisses)
+        {
+            foreach (var root in m_roots)
+            {
+                var path = ResolvePath(root, key + ".png");
+                if (path != null)
+                    stamp = unchecked(stamp * 31 + StampPath(path));
+            }
+        }
+        return stamp;
+    }
+
+    private static long StampPath(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                return File.GetLastWriteTimeUtc(path).Ticks;
+            if (Directory.Exists(path))
+                return Directory.GetLastWriteTimeUtc(path).Ticks;
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+        return 0;
+    }
+
     private void EnsureSheets()
     {
+        if (m_sheetStamp != long.MinValue)
+            return;
+
         long stamp = 17;
         foreach (var root in m_roots)
         {
@@ -174,8 +285,6 @@ internal sealed class HdAssetCatalog
                     stamp = unchecked(stamp * 31 + File.GetLastWriteTimeUtc(json).Ticks);
             }
         }
-        if (stamp == m_sheetStamp)
-            return;
 
         var map = new Dictionary<int, SheetCell>();
         foreach (var root in m_roots)

@@ -7,6 +7,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using NUnit.Framework;
 using SkiaSharp;
 
@@ -349,6 +350,104 @@ public class HdPipelineTests
         Assert.That(log.Layers.Select(layer => layer.Name), Does.Contain("background"));
         Assert.That(log.Layers.Select(layer => layer.Name), Does.Contain("foreground"));
         Assert.That(log.OutputCurve, Is.Not.Null);
+    }
+
+    [Test]
+    public void HdOverrideSuppressesClassicSpritePixelsWhileClassicAndFallbackStayIntact()
+    {
+        var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
+        var palette = HeroDefinition.All[0].Palette;
+        var catalog = new HdAssetCatalog(new[] { Path.Combine(AppContext.BaseDirectory, "Assets", "HD") });
+        var overridden = 14;
+        Assert.That(catalog.TrySprite(Stamp(overridden)), Is.Not.Null);
+        var fallback = -1;
+        for (var index = 0; index < data.Frames.Length; index++)
+        {
+            var frame = data.Frames[index];
+            if (index != overridden && frame.Width > 8 && frame.Height > 8 && catalog.TrySprite(Stamp(index)) == null)
+            {
+                fallback = index;
+                break;
+            }
+        }
+        Assert.That(data.Frames[overridden].Width, Is.GreaterThan(8));
+        Assert.That(fallback, Is.GreaterThanOrEqualTo(0));
+
+        var classic = new PixelScreenData(ArcadeData.Width, ArcadeData.Height, data.Palette);
+        var hidden = new PixelScreenData(ArcadeData.Width, ArcadeData.Height, data.Palette);
+        var loggedFallback = new PixelScreenData(ArcadeData.Width, ArcadeData.Height, data.Palette);
+        var renderer = new ArcadeRenderer(data);
+
+        renderer.HdLog = null;
+        renderer.Sprite(classic, overridden, palette, 120, 90, false);
+        Assert.That(classic.Pixels.Any(pixel => pixel != 0), Is.True);
+
+        var log = new HdDrawLog { Catalog = catalog };
+        renderer.HdLog = log;
+        renderer.Sprite(hidden, overridden, palette, 120, 90, false);
+        Assert.That(log.Sprites, Has.Count.EqualTo(1));
+        Assert.That(log.Sprites[0].FrameIndex, Is.EqualTo(overridden));
+        Assert.That(hidden.Pixels, Is.All.EqualTo(0), "classic Ax pixels must not land in the 320×224 buffer when Ido overrides the frame");
+
+        log.Clear();
+        renderer.Sprite(loggedFallback, fallback, palette, 120, 90, false);
+        var fallbackClassic = new PixelScreenData(ArcadeData.Width, ArcadeData.Height, data.Palette);
+        renderer.HdLog = null;
+        renderer.Sprite(fallbackClassic, fallback, palette, 120, 90, false);
+        Assert.That(loggedFallback.Pixels, Is.EqualTo(fallbackClassic.Pixels));
+        Assert.That(loggedFallback.Pixels.Any(pixel => pixel != 0), Is.True);
+    }
+
+    [Test]
+    public void HdPortraitOverrideSuppressesClassicPortraitPixels()
+    {
+        var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
+        var game = new Game(data);
+        var catalog = new HdAssetCatalog(new[] { Path.Combine(AppContext.BaseDirectory, "Assets", "HD") });
+        Assert.That(catalog.TryLoad("hud/portrait-ax"), Is.Not.Null);
+
+        var classic = new PixelScreenData(ArcadeData.Width, ArcadeData.Height, data.Palette);
+        var hd = new PixelScreenData(ArcadeData.Width, ArcadeData.Height, data.Palette);
+        var renderer = new ArcadeRenderer(data);
+        renderer.Draw(classic, game, effects: false);
+
+        var log = new HdDrawLog { Catalog = catalog };
+        renderer.HdLog = log;
+        renderer.Draw(hd, game, effects: false);
+        Assert.That(log.Portraits, Has.Count.EqualTo(1));
+
+        var portraitChanged = false;
+        for (var y = 200; y < 216; y++)
+        for (var x = 136; x < 152; x++)
+        {
+            if (classic.Pixels[y * ArcadeData.Width + x] != hd.Pixels[y * ArcadeData.Width + x])
+                portraitChanged = true;
+        }
+        Assert.That(portraitChanged, Is.True, "HD portrait override should keep classic Ax portrait pixels out of the arcade buffer");
+    }
+
+    [Test]
+    public void CatalogServesRepeatedLookupsFromMemoryAndHonorsThrottledReload()
+    {
+        using var root = Temp();
+        var path = Path.Combine(root.Path, "intro.png");
+        WritePng(path, 2, 2, Pack(1, 2, 3));
+        var catalog = new HdAssetCatalog(new[] { root.Path });
+        Assert.That(Red(catalog.TryLoad("intro").Pixels[0]), Is.EqualTo(1));
+
+        File.Delete(path);
+        Assert.That(catalog.TryLoad("intro"), Is.Not.Null, "hit must stay cached without touching disk every lookup");
+        Assert.That(catalog.TryLoad("missing"), Is.Null);
+        WritePng(Path.Combine(root.Path, "missing.png"), 2, 2, Pack(9, 8, 7));
+        Assert.That(catalog.TryLoad("missing"), Is.Null, "miss must stay cached until the throttled reload");
+
+        Thread.Sleep(1900);
+        Assert.That(catalog.TryLoad("intro"), Is.Null, "throttled reload should notice the deleted override");
+        Assert.That(Red(catalog.TryLoad("missing").Pixels[0]), Is.EqualTo(9));
+
+        WritePng(path, 2, 2, Pack(4, 5, 6));
+        var fresh = new HdAssetCatalog(new[] { root.Path });
+        Assert.That(Red(fresh.TryLoad("intro").Pixels[0]), Is.EqualTo(4));
     }
 
     private static int Pack(int red, int green, int blue, int alpha = 255) =>

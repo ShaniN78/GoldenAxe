@@ -149,6 +149,7 @@ internal sealed class GameWindow : Window
             m_padNotice.Opacity = Math.Clamp(m_noticeTime * 2, 0, 1);
             m_padNotice.IsVisible = m_noticeTime > 0;
         }
+        m_hdLog.Catalog = m_display.UseHd ? m_hd.Catalog : null;
         m_campaign.HdLog = m_display.UseHd ? m_hdLog : null;
         m_campaign.Update(elapsed);
         m_campaign.CopyFrame(m_frame);
