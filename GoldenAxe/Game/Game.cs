@@ -306,6 +306,8 @@ internal sealed class Game
 
     public (double X, double Y) ProjectView(double x, double z, double y) => Project(x, z, y, ViewCamera.X, ViewCamera.Y);
 
+    internal bool TryGetAttack(int address, out int[] attack) => m_data.Attacks.TryGetValue(address, out attack);
+
     private static (double X, double Y) Project(double x, double z, double y, double cameraX, double cameraY) =>
         (x - 4096 + cameraX + 8, z - 4096 - Math.Floor((z - 4096) / 4) + y - 4096 + cameraY);
 

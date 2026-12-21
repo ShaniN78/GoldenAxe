@@ -19,9 +19,13 @@ internal sealed class GameWindow : Window
     private readonly CrtDisplay m_image = new();
     private readonly DisplayModeController m_display = new();
     private readonly HdPresenter m_hd = HdPresenter.CreateDefault();
+    private readonly Live3DPresenter m_live3D;
+    private readonly Live3DView m_live3DView = new() { Width = 1, Height = 1, Opacity = 0, IsHitTestVisible = false };
     private readonly HdDrawLog m_hdLog = new();
     private bool m_displayKeyHeld;
     private bool m_hdKeyHeld;
+    private bool m_live3DKeyHeld;
+    private bool m_overlayKeyHeld;
     private readonly GameBackdrop m_backdrop = new();
     private readonly Cursor m_hiddenCursor = new(StandardCursorType.None);
     private WindowState m_windowedState;
@@ -47,13 +51,16 @@ internal sealed class GameWindow : Window
         MinHeight = ArcadeData.Height;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brushes.Black;
-        Content = new Grid { ClipToBounds = true, Children = { m_backdrop, m_image, m_padNotice } };
+        Content = new Grid { ClipToBounds = true, Children = { m_backdrop, m_image, m_live3DView, m_padNotice } };
         PropertyChanged += (_, change) =>
         {
             if (change.Property == WindowStateProperty)
                 Cursor = WindowState == WindowState.FullScreen ? m_hiddenCursor : null;
         };
         m_campaign = new Campaign(sound);
+        m_live3D = new Live3DPresenter(m_hd);
+        if (!m_live3D.TryInitialize())
+            m_display.FallBackToHd();
         m_timer.Tick += (_, _) => UpdateFrame();
         Opened += (_, _) =>
         {
@@ -73,6 +80,8 @@ internal sealed class GameWindow : Window
             m_fullscreenKeyHeld = false;
             m_displayKeyHeld = false;
             m_hdKeyHeld = false;
+            m_live3DKeyHeld = false;
+            m_overlayKeyHeld = false;
             m_campaign.ClearInput();
         };
         Closed += (_, _) =>
@@ -80,6 +89,7 @@ internal sealed class GameWindow : Window
             m_timer.Stop();
             m_gamepad?.Dispose();
             m_campaign.Dispose();
+            m_live3D.Dispose();
             m_image.Dispose();
             m_backdrop.Dispose();
             m_hiddenCursor.Dispose();
@@ -100,6 +110,23 @@ internal sealed class GameWindow : Window
             if (!m_hdKeyHeld)
                 m_display.ToggleHd();
             m_hdKeyHeld = true;
+        }
+        else if (e.Key == Key.F4)
+        {
+            if (!m_live3DKeyHeld)
+            {
+                if (!m_live3D.Available)
+                    m_live3D.TryInitialize();
+                m_display.SetLive3DAvailable(m_live3D.Available);
+                m_display.ToggleLive3D();
+            }
+            m_live3DKeyHeld = true;
+        }
+        else if (e.Key == Key.F5 && m_display.UseLive3D)
+        {
+            if (!m_overlayKeyHeld)
+                m_live3D.DebugOverlay = !m_live3D.DebugOverlay;
+            m_overlayKeyHeld = true;
         }
         else if (e.Key == Key.Enter && (m_fullscreenKeyHeld || e.KeyModifiers == modifier))
         {
@@ -126,10 +153,17 @@ internal sealed class GameWindow : Window
             m_displayKeyHeld = false;
         else if (e.Key == Key.F3)
             m_hdKeyHeld = false;
+        else if (e.Key == Key.F4)
+            m_live3DKeyHeld = false;
+        else if (e.Key == Key.F5)
+            m_overlayKeyHeld = false;
         else if (e.Key == Key.Enter && m_fullscreenKeyHeld)
             m_fullscreenKeyHeld = false;
-        else if (!IsDisplayModifier(e.Key))
-            m_campaign.SetKey(e.Key, false);
+        if (e.Key != Key.F5 || !m_display.UseLive3D)
+        {
+            if (!IsDisplayModifier(e.Key) && e.Key is not (Key.F2 or Key.F3 or Key.F4))
+                m_campaign.SetKey(e.Key, false);
+        }
         e.Handled = true;
     }
 
@@ -149,11 +183,23 @@ internal sealed class GameWindow : Window
             m_padNotice.Opacity = Math.Clamp(m_noticeTime * 2, 0, 1);
             m_padNotice.IsVisible = m_noticeTime > 0;
         }
+
+        var live = m_display.UseLive3D && m_live3D.Available;
         m_hdLog.Catalog = m_display.UseHd ? m_hd.Catalog : null;
         m_campaign.HdLog = m_display.UseHd ? m_hdLog : null;
+        m_campaign.HideLive3DActor = live ? actor => m_live3D.ShouldRender3D(actor, m_campaign.ActiveGame) : null;
         m_campaign.Update(elapsed);
         m_campaign.CopyFrame(m_frame);
-        if (m_display.UseHd)
+        if (live)
+        {
+            if (!m_live3D.Present(m_frame, m_hdLog, m_campaign.ActiveGame, m_hdFrame))
+            {
+                m_display.FallBackToHd();
+                m_hd.Present(m_frame, ArcadeData.Width, ArcadeData.Height, m_hdLog, m_hdFrame);
+            }
+            m_image.Update(m_hdFrame, m_display.SourceWidth, m_display.SourceHeight, ClientSize, RenderScaling, crt: false, smooth: true);
+        }
+        else if (m_display.UseHd)
         {
             m_hd.Present(m_frame, ArcadeData.Width, ArcadeData.Height, m_hdLog, m_hdFrame);
             m_image.Update(m_hdFrame, m_display.SourceWidth, m_display.SourceHeight, ClientSize, RenderScaling, crt: false, smooth: true);

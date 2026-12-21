@@ -32,8 +32,8 @@ internal sealed class HdPresenter
         return new HdPresenter(new HdAssetCatalog(roots));
     }
 
-    public void Present(ReadOnlySpan<int> classic, int width, int height, HdDrawLog log, Span<int> destination) =>
-        m_compositor.Compose(classic, width, height, log, Catalog, destination);
+    public void Present(ReadOnlySpan<int> classic, int width, int height, HdDrawLog log, Span<int> destination, bool applyPostProcess = true) =>
+        m_compositor.Compose(classic, width, height, log, Catalog, destination, applyPostProcess: applyPostProcess);
 
     private static string TryLocalHdDirectory()
     {

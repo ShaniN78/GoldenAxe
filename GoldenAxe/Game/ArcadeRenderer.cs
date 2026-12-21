@@ -54,6 +54,9 @@ internal sealed class ArcadeRenderer
     /// <summary>When set, sprite and layer placements are recorded for HD overrides. Classic pixels stay the same.</summary>
     internal HdDrawLog HdLog { get; set; }
 
+    /// <summary>Live 3D hides the matching 2D sprite so the 3D body is the only picture of that actor.</summary>
+    internal Func<Fighter, bool> HideLive3DActor { get; set; }
+
     private enum EllipseEffect { Fire, Smoke, Magic, Dust, Shadow }
     private readonly record struct MagicVisual(int[] Effect, byte Opacity, byte GapOpacity)
     {
@@ -298,19 +301,21 @@ internal sealed class ArcadeRenderer
                 ? (byte)(255 * Math.Clamp(1 - (game.TickCount - actor.PickupTick) / (double)Game.PickupFadeTicks, 0, 1))
                 : (byte)(255 - 18 * Math.Min(pulse, 12 - pulse));
             opacity = (byte)(opacity * actorFade);
-            if (actor.Kind == ActorKind.Hero)
+            var hide3D = HideLive3DActor?.Invoke(actor) == true;
+            if (actor.Kind == ActorKind.Hero && !hide3D)
                 DrawWeaponSwipe(screen, actor, point, opacity);
             var translucent = opacity < 255;
             if (translucent)
                 screen.BeginTranslucentSprite(opacity);
             var magicTint = flashMagicTargets && game.MagicTargets.Contains(actor);
-            Sprite(screen, step.Frame, actor.Palette,
-                point.X + step.Dx * actor.Facing, point.Y + step.Dy, flip,
-                flash: actor.Flash > 0 && !magicTint, softFlash: effects, softenOutline: effects && IsCharacter(actor),
-                campfireWood: effects && actor.Kind == ActorKind.Campfire);
+            if (!hide3D)
+                Sprite(screen, step.Frame, actor.Palette,
+                    point.X + step.Dx * actor.Facing, point.Y + step.Dy, flip,
+                    flash: actor.Flash > 0 && !magicTint, softFlash: effects, softenOutline: effects && IsCharacter(actor),
+                    campfireWood: effects && actor.Kind == ActorKind.Campfire);
             if (actor.Kind == ActorKind.BodyPile)
                 Sprite(screen, 1129 + actor.StateTicks / 6 % 4, DeathAdderEntrance.SnakePalette, point.X, point.Y, flip);
-            if (magicTint)
+            if (magicTint && !hide3D)
                 DrawMagicTint(screen, game, step.Frame, actor.Palette, point.X + step.Dx * actor.Facing, point.Y + step.Dy, flip);
             if (actor.State == FighterState.StruckByOwnAxe)
                 DeathAdderDefeat.Draw(screen, m_data, this, actor, point, flip, m_bloodColors);
@@ -319,7 +324,7 @@ internal sealed class ArcadeRenderer
                 // The gameplay clock stops at stage clear, but the bodies are still in view.
                 var stoneAge = game.TickCount - actor.PetrifiedTick + game.EndStateTicks;
                 var stoneOpacity = (byte)(opacity * Math.Clamp(stoneAge / 120.0, 0, 1));
-                if (stoneOpacity > 0)
+                if (stoneOpacity > 0 && !hide3D)
                 {
                     screen.BeginTranslucentSprite(stoneOpacity);
                     Sprite(screen, step.Frame, actor.Palette, point.X + step.Dx * actor.Facing, point.Y + step.Dy,
@@ -342,7 +347,7 @@ internal sealed class ArcadeRenderer
             if (translucent)
                 screen.EndTranslucentSprite();
             // The arcade submits the enemy's weapon sprite after its body.
-            if (actor.IsEnemy)
+            if (actor.IsEnemy && HideLive3DActor?.Invoke(actor) != true)
                 DrawWeaponSwipe(screen, actor, point, opacity);
             if (effects && game.MagicTick < 0 && actor.PickupTick < 0 && actor.Kind is ActorKind.Potion or ActorKind.CampPotion)
             {
@@ -1125,7 +1130,7 @@ internal sealed class ArcadeRenderer
             var potion = actor.Kind is ActorKind.Potion or ActorKind.CampPotion or ActorKind.Food;
             if (actor.Mount != null || actor.State == FighterState.Gone && actor.PickupTick < 0 || ActorFade(game, actor) == 0 ||
                 actor.State == FighterState.Entering && actor.StateTicks < Game.StageFiveDoorOpeningTicks ||
-                (!potion && !IsCharacter(actor)))
+                (!potion && !IsCharacter(actor)) || HideLive3DActor?.Invoke(actor) == true)
                 continue;
 
             var ground = game.Ground(actor.X, actor.Z);

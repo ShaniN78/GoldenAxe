@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "clips": ["idle", "walk", "run", "slash", "jump", "hurt", "knockdown"],
+  "actors": [
+    {
+      "kind": "Hero",
+      "hero": "ax",
+      "palette": 19,
+      "model": "ido_ax.glb",
+      "tint": [1.0, 1.0, 1.0],
+      "paletteTint": false
+    },
+    {
+      "kind": "Heninger",
+      "model": "heninger.glb",
+      "tint": [1.0, 1.0, 1.0],
+      "paletteTint": true,
+      "palettes": {
+        "26": [1.00, 0.42, 0.38],
+        "27": [0.72, 0.74, 0.78],
+        "29": [0.86, 0.74, 0.38],
+        "24": [0.55, 0.64, 0.78],
+        "31": [0.70, 0.70, 0.68]
+      }
+    }
+  ]
+}
