@@ -14,6 +14,7 @@ A 2D/HD sprite is hidden only after that actor has shaded 3D pixels in the curre
 | **F4** | Toggle Live 3D and the previous picture mode |
 | **F5** | In Live 3D, toggle the hitbox / foot-anchor overlay. In Classic and HD, F5 still saves. |
 | **F6** | Toggle Lighting & VFX on Live 3D and HD Modern |
+| **F7** | Toggle the Live 3D Camera Tuner. While it is on: I/K pitch ±1°, J/L yaw ±2°, U/O scale ±0.05, Y/H foot Y ±2px, R reset. |
 | **F9** | Load the saved area |
 
 ## What Live 3D draws
@@ -28,7 +29,7 @@ Palette variants reuse the same rig with a tint. Clay / petrified bodies switch 
 
 Bipeds play the embedded Mixamo `Walking` and `Running` clips. Idle, slash, jump, hurt, knockdown, magic and riding poses are procedural Mixamo bone offsets. Slash is a contact-timed wind-up, forward swing and follow-through on the weapon arm. The dragon uses a 75-joint quadruped rig with procedural legs, neck and tail.
 
-All 14 Meshy/Mixamo rigs, including Chicken Leg and the dragon, face +Z. Live 3D yaws that front onto the arcade left/right axis and another ~30° toward the camera so both facings keep a 3/4 chest-and-face view.
+All 14 Meshy/Mixamo rigs, including Chicken Leg and the dragon, face +Z. Live 3D yaws that front about 58° toward arcade +Z, which is closer to the foreground camera and lower on screen. A default 18° downward pitch looks onto the tops of boots, shoulders and heads.
 
 Weapons attach to `mixamorig:RightHand`. Each Meshy weapon is centred on its mesh origin with the handle at -Y, so the binder slides the handle into the palm before rotating the blade or head outward. Skeleton, Armoured Skeleton and Knight also carry `enemy_shield.glb` on the left forearm.
 

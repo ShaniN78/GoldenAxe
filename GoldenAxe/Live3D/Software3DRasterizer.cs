@@ -55,7 +55,7 @@ internal sealed class Software3DRasterizer
     private void Render(SceneSnapshot snapshot, Game game)
     {
         Array.Clear(m_readback);
-        Array.Fill(m_depth, float.PositiveInfinity);
+        Array.Fill(m_depth, float.NegativeInfinity);
         var visible = 0;
         foreach (var actor in snapshot.Actors)
         {
@@ -88,8 +88,6 @@ internal sealed class Software3DRasterizer
         var posed = m_draw.Pose(model, binding, actor, clip, time, previous, previousWeight, snapshot.TickCount, stone);
         var yaw = ObliqueCamera.ArtisticYaw(actor.Facing, model.Mixamo || model.Dragon);
         var facing = actor.Facing < 0 ? -1f : 1f;
-        var cos = MathF.Cos(yaw);
-        var sin = MathF.Sin(yaw);
         foreach (var primitive in posed)
         {
             for (var i = 0; i < primitive.Source.Indices.Length; i += 3 * stride)
@@ -97,9 +95,9 @@ internal sealed class Software3DRasterizer
                 var i0 = (int)primitive.Source.Indices[i];
                 var i1 = (int)primitive.Source.Indices[i + 1];
                 var i2 = (int)primitive.Source.Indices[i + 2];
-                var v0 = Project(actor, snapshot, primitive, i0, cos, sin, facing);
-                var v1 = Project(actor, snapshot, primitive, i1, cos, sin, facing);
-                var v2 = Project(actor, snapshot, primitive, i2, cos, sin, facing);
+                var v0 = Project(actor, snapshot, primitive, i0, yaw, facing);
+                var v1 = Project(actor, snapshot, primitive, i1, yaw, facing);
+                var v2 = Project(actor, snapshot, primitive, i2, yaw, facing);
                 Rasterize(v0, v1, v2, primitive, tint, stone, actor.Flash > 0);
             }
         }
@@ -108,7 +106,7 @@ internal sealed class Software3DRasterizer
     }
 
     private static Vertex Project(ActorSnapshot actor, SceneSnapshot snapshot, PosedPrimitive primitive, int index,
-        float cos, float sin, float facing)
+        float yaw, float facing)
     {
         var px = primitive.Positions[index * 3];
         var py = primitive.Positions[index * 3 + 1];
@@ -118,26 +116,17 @@ internal sealed class Software3DRasterizer
         var nz = primitive.Normals[index * 3 + 2];
         var u = primitive.Uvs != null && primitive.Uvs.Length > index * 2 + 1 ? primitive.Uvs[index * 2] : 0;
         var v = primitive.Uvs != null && primitive.Uvs.Length > index * 2 + 1 ? primitive.Uvs[index * 2 + 1] : 0;
-        var rx = px * cos + pz * sin;
-        var rz = -px * sin + pz * cos;
+        ObliqueCamera.TransformModel(px, py, pz, yaw, Live3DCameraTuner.PitchRadians, Live3DCameraTuner.Scale,
+            out var rx, out var ryUp, out var rz);
         var wx = (float)actor.X + rx * facing;
         var wz = (float)actor.Z + rz;
-        var wy = (float)actor.Y - py;
+        var wy = (float)actor.Y - ryUp + Live3DCameraTuner.FootY;
         var dz = wz - 4096f;
         var sx = wx - 4096f + (float)snapshot.CameraX + 8f + snapshot.SceneShake.X;
         var sy = dz - MathF.Floor(dz / 4f) + wy - 4096f + (float)snapshot.CameraY + snapshot.SceneShake.Y;
         var depth = wz + 0.15f * Math.Max(0f, (float)actor.Ground - (float)actor.Y);
-        var nnx = nx * cos + nz * sin;
-        var nny = ny;
-        var nnz = -nx * sin + nz * cos;
-        nnx *= facing;
-        var len = MathF.Sqrt(nnx * nnx + nny * nny + nnz * nnz);
-        if (len > 1e-6f)
-        {
-            nnx /= len;
-            nny /= len;
-            nnz /= len;
-        }
+        ObliqueCamera.TransformNormal(nx, ny, nz, yaw, Live3DCameraTuner.PitchRadians, facing,
+            out var nnx, out var nny, out var nnz);
         return new Vertex(sx * HdAssetKeys.Scale, sy * HdAssetKeys.Scale, depth, nnx, nny, nnz, wx, wy, wz, u, v);
     }
 
@@ -166,7 +155,7 @@ internal sealed class Software3DRasterizer
                     continue;
                 var depth = a.Z * w0 + b.Z * w1 + c.Z * w2;
                 var i = y * Width + x;
-                if (depth >= m_depth[i])
+                if (depth <= m_depth[i])
                     continue;
                 var nx = a.Nx * w0 + b.Nx * w1 + c.Nx * w2;
                 var ny = a.Ny * w0 + b.Ny * w1 + c.Ny * w2;
@@ -215,8 +204,8 @@ internal sealed class Software3DRasterizer
         var (sx, sy) = ObliqueCamera.Project(actor.X, actor.Z, actor.Ground, snapshot.CameraX, snapshot.CameraY);
         sx = (sx + snapshot.SceneShake.X) * HdAssetKeys.Scale;
         sy = (sy + snapshot.SceneShake.Y) * HdAssetKeys.Scale;
-        var rx = 13.5 * HdAssetKeys.Scale;
-        var ry = 4.4 * HdAssetKeys.Scale;
+        var rx = 14.5 * HdAssetKeys.Scale;
+        var ry = 5.0 * HdAssetKeys.Scale;
         var left = Math.Max(0, (int)Math.Floor(sx - rx));
         var right = Math.Min(Width - 1, (int)Math.Ceiling(sx + rx));
         var top = Math.Max(0, (int)Math.Floor(sy - ry));
@@ -227,12 +216,16 @@ internal sealed class Software3DRasterizer
             for (var x = left; x <= right; x++)
             {
                 var nx = (x + 0.5 - sx) / rx;
-                if (nx * nx + ny * ny > 1)
+                var r2 = nx * nx + ny * ny;
+                if (r2 > 1)
                     continue;
                 var i = y * Width + x;
                 if (((m_readback[i] >> 24) & 255) >= 250)
                     continue;
-                m_readback[i] = Pack(4, 3, 2, alpha);
+                var fade = (int)Math.Clamp(alpha * (1.0 - r2) * (1.0 - r2), 0, 255);
+                if (fade <= 0)
+                    continue;
+                m_readback[i] = Pack(4, 3, 2, fade);
             }
         }
     }

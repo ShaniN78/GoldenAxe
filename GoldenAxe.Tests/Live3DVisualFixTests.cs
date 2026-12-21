@@ -8,6 +8,47 @@ namespace GoldenAxe.Tests;
 public class Live3DVisualFixTests
 {
     [Test]
+    public void GroundPlaneCloserPointsProjectLowerOnScreen()
+    {
+        var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
+        var game = new Game(data);
+        var ground = game.Ground(game.Hero.X, game.Hero.Z);
+        var farther = ObliqueCamera.ProjectGround(game.Hero.X, game.Hero.Z - 24, ground, game.ViewCamera.X, game.ViewCamera.Y);
+        var closer = ObliqueCamera.ProjectGround(game.Hero.X, game.Hero.Z + 24, ground, game.ViewCamera.X, game.ViewCamera.Y);
+        Assert.That(closer.Y, Is.GreaterThan(farther.Y),
+            "a ground point closer to the camera (+Z) must project lower on screen");
+
+        var yaw = ObliqueCamera.ArtisticYaw(1, true);
+        var pitch = Live3DCameraTuner.PitchRadians;
+        ObliqueCamera.TransformModel(0, 0, 8, yaw, pitch, 1f, out _, out _, out var cpuNearZ);
+        ObliqueCamera.TransformModel(0, 0, -8, yaw, pitch, 1f, out _, out _, out var cpuFarZ);
+        var cpuNear = ObliqueCamera.Project(game.Hero.X, game.Hero.Z + cpuNearZ, ground, game.ViewCamera.X, game.ViewCamera.Y);
+        var cpuFar = ObliqueCamera.Project(game.Hero.X, game.Hero.Z + cpuFarZ, ground, game.ViewCamera.X, game.ViewCamera.Y);
+        Assert.That(cpuNear.Y, Is.GreaterThan(cpuFar.Y),
+            "CPU projection: the camera-facing ground point must land lower on screen");
+
+        GpuGroundZ(0, 0, 8, yaw, pitch, out var gpuNearZ);
+        GpuGroundZ(0, 0, -8, yaw, pitch, out var gpuFarZ);
+        var gpuNear = ObliqueCamera.Project(game.Hero.X, game.Hero.Z + gpuNearZ, ground, game.ViewCamera.X, game.ViewCamera.Y);
+        var gpuFar = ObliqueCamera.Project(game.Hero.X, game.Hero.Z + gpuFarZ, ground, game.ViewCamera.X, game.ViewCamera.Y);
+        Assert.That(gpuNear.Y, Is.GreaterThan(gpuFar.Y),
+            "GPU projection: the camera-facing ground point must land lower on screen");
+        Assert.That(gpuNearZ, Is.EqualTo(cpuNearZ).Within(1e-4f));
+        Assert.That(gpuFarZ, Is.EqualTo(cpuFarZ).Within(1e-4f));
+    }
+
+    /// <summary>Same yaw/pitch/project steps as the OpenGL vertex shader.</summary>
+    private static void GpuGroundZ(float mx, float myUp, float mz, float yaw, float pitch, out float rz)
+    {
+        var c = MathF.Cos(yaw);
+        var s = MathF.Sin(yaw);
+        var z1 = -mx * s + mz * c;
+        var cp = MathF.Cos(pitch);
+        var sp = MathF.Sin(pitch);
+        rz = myUp * sp + z1 * cp;
+    }
+
+    [Test]
     public void FacingYawPutsTheChestTowardTheCameraForBothDirections()
     {
         foreach (var facing in new[] { 1, -1 })

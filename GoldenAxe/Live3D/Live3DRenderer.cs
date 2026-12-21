@@ -240,22 +240,25 @@ internal sealed class Live3DRenderer : IDisposable
         var (sx, sy) = ObliqueCamera.Project(actor.X, actor.Z, actor.Ground, snapshot.CameraX, snapshot.CameraY);
         sx += snapshot.SceneShake.X;
         sy += snapshot.SceneShake.Y;
-        var rx = 13.5;
-        var ry = 4.4;
-        float[] verts =
-        [
-            (float)(sx - rx), (float)sy, 0, 0, 1, 0, 0, 0,
-            (float)(sx + rx), (float)sy, 0, 0, 1, 0, 0, 0,
-            (float)sx, (float)(sy - ry), 0, 0, 1, 0, 0, 0,
-            (float)(sx - rx), (float)sy, 0, 0, 1, 0, 0, 0,
-            (float)(sx + rx), (float)sy, 0, 0, 1, 0, 0, 0,
-            (float)sx, (float)(sy + ry), 0, 0, 1, 0, 0, 0
-        ];
+        var rx = 14.5;
+        var ry = 5.0;
+        const int segments = 20;
+        var verts = new float[(segments + 2) * 8];
+        verts[0] = (float)sx;
+        verts[1] = (float)sy;
+        verts[4] = 1;
+        for (var i = 0; i <= segments; i++)
+        {
+            var a = i * MathF.PI * 2f / segments;
+            var o = (i + 1) * 8;
+            verts[o] = (float)(sx + Math.Cos(a) * rx);
+            verts[o + 1] = (float)(sy + Math.Sin(a) * ry);
+            verts[o + 4] = 1;
+        }
         gl.Enable(EnableCap.Blend);
         gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
         gl.DepthMask(false);
         gl.Uniform1(gl.GetUniformLocation(m_program, "uBlob"), 1f);
-        gl.Uniform1(gl.GetUniformLocation(m_program, "uBlobAlpha"), alpha);
         gl.Uniform1(gl.GetUniformLocation(m_program, "uHasTexture"), 0f);
         gl.Uniform1(gl.GetUniformLocation(m_program, "uMetal"), 0f);
         gl.BindBuffer(BufferTargetARB.ArrayBuffer, m_vbo);
@@ -267,7 +270,22 @@ internal sealed class Live3DRenderer : IDisposable
             gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)(3 * sizeof(float)));
             gl.VertexAttribPointer(2, 2, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)(6 * sizeof(float)));
         }
-        gl.DrawArrays(PrimitiveType.Triangles, 0, 6);
+        gl.Uniform1(gl.GetUniformLocation(m_program, "uBlobAlpha"), alpha * 0.35f);
+        gl.DrawArrays(PrimitiveType.TriangleFan, 0, (uint)(segments + 2));
+        for (var i = 0; i <= segments; i++)
+        {
+            var a = i * MathF.PI * 2f / segments;
+            var o = (i + 1) * 8;
+            verts[o] = (float)(sx + Math.Cos(a) * rx * 0.62);
+            verts[o + 1] = (float)(sy + Math.Sin(a) * ry * 0.62);
+        }
+        unsafe
+        {
+            fixed (float* ptr = verts)
+                gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(verts.Length * sizeof(float)), ptr, BufferUsageARB.StreamDraw);
+        }
+        gl.Uniform1(gl.GetUniformLocation(m_program, "uBlobAlpha"), alpha);
+        gl.DrawArrays(PrimitiveType.TriangleFan, 0, (uint)(segments + 2));
         gl.Uniform1(gl.GetUniformLocation(m_program, "uBlob"), 0f);
         gl.DepthMask(true);
         gl.Disable(EnableCap.Blend);
@@ -277,10 +295,13 @@ internal sealed class Live3DRenderer : IDisposable
     {
         gl.Uniform2(gl.GetUniformLocation(m_program, "uCamera"), (float)snapshot.CameraX, (float)snapshot.CameraY);
         gl.Uniform2(gl.GetUniformLocation(m_program, "uShake"), snapshot.SceneShake.X, snapshot.SceneShake.Y);
+        gl.Uniform1(gl.GetUniformLocation(m_program, "uPitch"), Live3DCameraTuner.PitchRadians);
+        gl.Uniform1(gl.GetUniformLocation(m_program, "uScale"), Live3DCameraTuner.Scale);
+        gl.Uniform1(gl.GetUniformLocation(m_program, "uFootY"), Live3DCameraTuner.FootY);
         if (m_lighting != null)
         {
             var stage = m_lighting.Stage;
-            gl.Uniform3(m_sunDir, stage.SunX, stage.SunY, stage.SunZ);
+            gl.Uniform3(m_sunDir, stage.SunX, stage.SunY, -stage.SunZ);
             gl.Uniform3(m_sunColor, stage.SunR, stage.SunG, stage.SunB);
             gl.Uniform3(m_ambient, stage.AmbientR, stage.AmbientG, stage.AmbientB);
             gl.Uniform3(m_rimColor, stage.RimR, stage.RimG, stage.RimB);
@@ -297,7 +318,7 @@ internal sealed class Live3DRenderer : IDisposable
         }
         else
         {
-            gl.Uniform3(m_sunDir, Live3DShading.Fallback.SunX, Live3DShading.Fallback.SunY, Live3DShading.Fallback.SunZ);
+            gl.Uniform3(m_sunDir, Live3DShading.Fallback.SunX, Live3DShading.Fallback.SunY, -Live3DShading.Fallback.SunZ);
             gl.Uniform3(m_sunColor, Live3DShading.Fallback.SunR, Live3DShading.Fallback.SunG, Live3DShading.Fallback.SunB);
             gl.Uniform3(m_ambient, Live3DShading.Fallback.AmbientR, Live3DShading.Fallback.AmbientG, Live3DShading.Fallback.AmbientB);
             gl.Uniform3(m_rimColor, Live3DShading.Fallback.RimR, Live3DShading.Fallback.RimG, Live3DShading.Fallback.RimB);
@@ -414,6 +435,9 @@ internal sealed class Live3DRenderer : IDisposable
         uniform vec2 uCamera;
         uniform vec2 uShake;
         uniform float uBlob;
+        uniform float uPitch;
+        uniform float uScale;
+        uniform float uFootY;
         out vec3 vNrm;
         out vec3 vWorld;
         out vec2 vUv;
@@ -429,21 +453,27 @@ internal sealed class Live3DRenderer : IDisposable
             }
             float c = cos(uYaw);
             float s = sin(uYaw);
-            float rx = aPos.x * c + aPos.z * s;
-            float rz = -aPos.x * s + aPos.z * c;
-            float wx = uActor.x + rx * uFacing;
+            vec3 p = aPos * uScale;
+            float x1 = p.x * c + p.z * s;
+            float z1 = -p.x * s + p.z * c;
+            float cp = cos(uPitch);
+            float sp = sin(uPitch);
+            float ry = p.y * cp - z1 * sp;
+            float rz = p.y * sp + z1 * cp;
+            float wx = uActor.x + x1 * uFacing;
             float wz = uActor.y + rz;
-            float wy = uActor.z - aPos.y;
+            float wy = uActor.z - ry + uFootY;
             float dz = wz - 4096.0;
             float sx = wx - 4096.0 + uCamera.x + 8.0 + uShake.x;
             float sy = dz - floor(dz / 4.0) + wy - 4096.0 + uCamera.y + uShake.y;
             float depth = wz + 0.15 * max(0.0, uGround - uActor.z);
-            float ndcZ = clamp((depth - 3840.0) / 1408.0, 0.0, 1.0) * 2.0 - 1.0;
+            float ndcZ = 1.0 - clamp((depth - 3840.0) / 1408.0, 0.0, 1.0) * 2.0;
             gl_Position = vec4(sx / 160.0 - 1.0, 1.0 - sy / 112.0, ndcZ, 1.0);
-            vec3 n = vec3(aNrm.x * c + aNrm.z * s, aNrm.y, -aNrm.x * s + aNrm.z * c);
+            vec3 n1 = vec3(aNrm.x * c + aNrm.z * s, aNrm.y, -aNrm.x * s + aNrm.z * c);
+            vec3 n = vec3(n1.x, n1.y * cp - n1.z * sp, n1.y * sp + n1.z * cp);
             n.x *= uFacing;
             vNrm = n;
-            vWorld = vec3(wx, aPos.y, wz);
+            vWorld = vec3(wx, ry, wz);
         }
         """;
 
@@ -489,7 +519,7 @@ internal sealed class Live3DRenderer : IDisposable
             vec3 l = normalize(uSunDir);
             float ndotl = max(dot(n, l), 0.0);
             float wrap = max(ndotl, 0.08 * (1.0 - ndotl));
-            vec3 view = normalize(vec3(0.0, 0.28, -1.0));
+            vec3 view = normalize(vec3(0.0, 0.28, 1.0));
             float ndotv = max(dot(n, view), 0.0);
             float rim = pow(1.0 - ndotv, 2.4) * uRimStrength;
             vec3 h = normalize(l + view);

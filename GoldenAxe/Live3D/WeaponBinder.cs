@@ -47,7 +47,7 @@ internal static class WeaponBinder
         return Matrix4x4.CreateTranslation(0f, -handleY, 0f) *
                Matrix4x4.CreateScale(0.70f) *
                Matrix4x4.CreateRotationX(MathF.PI * 0.5f) *
-               Matrix4x4.CreateRotationZ(-0.55f) *
+               Matrix4x4.CreateRotationZ(-1.05f) *
                Matrix4x4.CreateRotationY(0.18f) *
                Matrix4x4.CreateTranslation(0.01f, 0.06f, 0.03f);
     }

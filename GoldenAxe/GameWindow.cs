@@ -27,7 +27,19 @@ internal sealed class GameWindow : Window
     };
     private readonly HdDrawLog m_hdLog = new();
     private readonly HelpOverlay m_help = new();
+    private readonly TextBlock m_cameraTuner = new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Left,
+        VerticalAlignment = VerticalAlignment.Top,
+        Background = new SolidColorBrush(Color.FromArgb(210, 16, 16, 20)),
+        Foreground = Brushes.White,
+        Margin = new Thickness(12),
+        Padding = new Thickness(10, 6),
+        IsHitTestVisible = false,
+        IsVisible = false
+    };
     private readonly PresentationEffects m_effects = new();
+    private bool m_tunerKeyHeld;
     private bool m_displayKeyHeld;
     private bool m_hdKeyHeld;
     private bool m_live3DKeyHeld;
@@ -59,7 +71,7 @@ internal sealed class GameWindow : Window
         MinHeight = ArcadeData.Height;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brushes.Black;
-        Content = new Grid { ClipToBounds = true, Children = { m_backdrop, m_image, m_live3DView, m_padNotice, m_help.Toast, m_help.Card } };
+        Content = new Grid { ClipToBounds = true, Children = { m_backdrop, m_image, m_live3DView, m_padNotice, m_cameraTuner, m_help.Toast, m_help.Card } };
         PropertyChanged += (_, change) =>
         {
             if (change.Property == WindowStateProperty)
@@ -94,6 +106,7 @@ internal sealed class GameWindow : Window
             m_overlayKeyHeld = false;
             m_helpKeyHeld = false;
             m_vfxKeyHeld = false;
+            m_tunerKeyHeld = false;
             m_campaign.ClearInput();
         };
         Closed += (_, _) =>
@@ -162,6 +175,21 @@ internal sealed class GameWindow : Window
             }
             m_vfxKeyHeld = true;
         }
+        else if (e.Key == Key.F7 && m_display.UseLive3D)
+        {
+            if (!m_tunerKeyHeld)
+            {
+                Live3DCameraTuner.Visible = !Live3DCameraTuner.Visible;
+                m_cameraTuner.IsVisible = Live3DCameraTuner.Visible;
+                m_cameraTuner.Text = Live3DCameraTuner.HudText();
+                m_help.ShowToast(Live3DCameraTuner.Visible ? "Camera Tuner on" : "Camera Tuner off");
+            }
+            m_tunerKeyHeld = true;
+        }
+        else if (Live3DCameraTuner.Visible && m_display.UseLive3D && Live3DCameraTuner.TryHandle(e.Key))
+        {
+            m_cameraTuner.Text = Live3DCameraTuner.HudText();
+        }
         else if (e.Key == Key.Enter && (m_fullscreenKeyHeld || e.KeyModifiers == modifier))
         {
             if (!m_fullscreenKeyHeld)
@@ -176,7 +204,8 @@ internal sealed class GameWindow : Window
                 }
             }
         }
-        else if (!IsDisplayModifier(e.Key))
+        else if (!IsDisplayModifier(e.Key) &&
+                 !(Live3DCameraTuner.Visible && e.Key is Key.I or Key.K or Key.J or Key.L or Key.U or Key.O or Key.Y or Key.H or Key.R))
             m_campaign.SetKey(e.Key, true);
         e.Handled = true;
     }
@@ -195,11 +224,14 @@ internal sealed class GameWindow : Window
             m_overlayKeyHeld = false;
         else if (e.Key == Key.F6)
             m_vfxKeyHeld = false;
+        else if (e.Key == Key.F7)
+            m_tunerKeyHeld = false;
         else if (e.Key == Key.Enter && m_fullscreenKeyHeld)
             m_fullscreenKeyHeld = false;
         if (e.Key != Key.F5 || !m_display.UseLive3D)
         {
-            if (!IsDisplayModifier(e.Key) && e.Key is not (Key.F1 or Key.F2 or Key.F3 or Key.F4 or Key.F6))
+            if (!IsDisplayModifier(e.Key) && e.Key is not (Key.F1 or Key.F2 or Key.F3 or Key.F4 or Key.F6 or Key.F7) &&
+                !(Live3DCameraTuner.Visible && e.Key is Key.I or Key.K or Key.J or Key.L or Key.U or Key.O or Key.Y or Key.H or Key.R))
                 m_campaign.SetKey(e.Key, false);
         }
         e.Handled = true;

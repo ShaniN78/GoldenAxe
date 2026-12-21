@@ -34,13 +34,15 @@ internal static class Live3DShading
         var sl = MathF.Sqrt(stage.SunX * stage.SunX + stage.SunY * stage.SunY + stage.SunZ * stage.SunZ);
         var lx = stage.SunX / Math.Max(sl, 1e-5f);
         var ly = stage.SunY / Math.Max(sl, 1e-5f);
-        var lz = stage.SunZ / Math.Max(sl, 1e-5f);
+        // Stage sun Z is authored for the 2D/HD frame. Live 3D looks from foreground +Z,
+        // so flip Z and keep the key on the camera-facing chest.
+        var lz = -stage.SunZ / Math.Max(sl, 1e-5f);
         var ndotl = Math.Max(nx * lx + ny * ly + nz * lz, 0f);
         var wrap = Math.Max(ndotl, 0.08f * (1f - ndotl));
 
         var viewX = 0f;
         var viewY = 0.28f;
-        var viewZ = -1f;
+        var viewZ = 1f;
         var vl = MathF.Sqrt(viewX * viewX + viewY * viewY + viewZ * viewZ);
         viewX /= vl; viewY /= vl; viewZ /= vl;
         var ndotv = Math.Max(nx * viewX + ny * viewY + nz * viewZ, 0f);

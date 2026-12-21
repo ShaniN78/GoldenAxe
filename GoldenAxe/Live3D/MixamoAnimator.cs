@@ -91,21 +91,22 @@ internal static class MixamoAnimator
         {
             case Live3DClip.Slash:
                 SlashPose(ContactAlignedTime(actor, t), out var wind, out var slash, out var follow);
-                AddRotation(armature, "mixamorig:Spine", 0.08f * slash, -0.42f * wind + 0.62f * slash + 0.22f * follow, 0);
-                AddRotation(armature, "mixamorig:Spine1", 0, -0.22f * wind + 0.38f * slash, 0);
-                AddRotation(armature, "mixamorig:Spine2", 0.06f * slash, -0.18f * wind + 0.30f * slash + 0.12f * follow, 0);
+                AddRotation(armature, "mixamorig:Spine", 0.06f * slash, -0.28f * wind + 0.22f * slash + 0.10f * follow, 0);
+                AddRotation(armature, "mixamorig:Spine1", 0, -0.12f * wind + 0.10f * slash, 0);
+                AddRotation(armature, "mixamorig:Spine2", 0.04f * slash, -0.08f * wind + 0.08f * slash + 0.04f * follow, 0);
                 AddRotation(armature, "mixamorig:RightShoulder", -0.15f * wind, -0.20f * wind + 0.18f * slash, -0.12f * slash);
                 AddRotation(armature, "mixamorig:RightArm",
-                    -1.20f * wind + 0.18f * slash + 0.70f * follow,
-                    -0.85f * wind + 1.15f * slash + 0.25f * follow,
-                    -0.40f * wind - 0.05f * slash + 0.30f * follow);
+                    -0.45f * wind + 0.05f * slash + 0.15f * follow,
+                    -0.35f * wind - 0.85f * slash + 0.10f * follow,
+                    -0.20f * wind - 0.55f * slash);
                 AddRotation(armature, "mixamorig:RightForeArm",
-                    -0.70f * wind - 0.10f * slash + 0.35f * follow,
-                    0.40f * slash,
-                    0.15f * slash);
-                AddRotation(armature, "mixamorig:RightHand", -0.20f * wind + 0.25f * slash, 0.45f * slash, 0.15f * follow);
-                AddRotation(armature, "mixamorig:LeftArm", 0.25f + 0.15f * slash, 0.20f * wind - 0.30f * slash, 0.35f);
-                AddRotation(armature, "mixamorig:LeftForeArm", 0.20f + 0.25f * slash, 0, 0);
+                    -0.20f * wind + 0.15f * slash,
+                    -0.35f * slash,
+                    0);
+                AddRotation(armature, "mixamorig:RightHand", -0.20f * slash, -0.40f * slash, 0.10f * slash);
+                AddRotation(armature, "mixamorig:LeftArm", -0.35f, -0.20f, -0.15f);
+                AddRotation(armature, "mixamorig:LeftForeArm", 1.35f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftHand", 0.10f, 0.12f, 0);
                 break;
             case Live3DClip.Jump:
                 AddRotation(armature, "mixamorig:LeftUpLeg", -0.55f, 0, 0);
