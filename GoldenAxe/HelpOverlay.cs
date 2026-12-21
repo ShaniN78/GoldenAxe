@@ -25,6 +25,7 @@ internal sealed class HelpOverlay
         body.Children.Add(Line("F3  -  Toggle HD Modern / Classic"));
         body.Children.Add(Line("F4  -  Toggle Live 3D mode"));
         body.Children.Add(Line("F5  -  Hitbox & foot-anchor debug overlay (Live 3D) / Quick Save (Classic & HD)"));
+        body.Children.Add(Line("F6  -  Toggle Lighting & VFX (Live 3D and HD Modern)"));
         body.Children.Add(Line(OperatingSystem.IsMacOS()
             ? "Cmd+Enter  -  Toggle Fullscreen"
             : "Alt+Enter  -  Toggle Fullscreen"));

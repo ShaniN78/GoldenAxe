@@ -61,6 +61,7 @@ Press a key or any face button on a connected gamepad to start. At the skull, mo
 | Toggle HD Modern and the last classic mode | F3 | — |
 | Toggle Live 3D and the previous picture mode | F4 | — |
 | Toggle Live 3D hitbox overlay (save in Classic/HD) | F5 | — |
+| Toggle Lighting & VFX on Live 3D and HD Modern | F6 | — |
 | Toggle fullscreen | Alt + Enter (Windows/Linux), Command + Return (Mac) | — |
 | Pause or resume | P | Start / Options |
 | Save the start of the current area | F5 | — |
@@ -71,7 +72,7 @@ Plug in a controller at any time. Its name appears briefly in the corner. If you
 
 For USB controllers without an SDL mapping, try buttons 1, 2 and 3 for attack, magic and jump. Button 5 acts as the left shoulder. Back and Start use buttons 7 and 8, or 9 and 10 on controllers with ten or more buttons. Physical labels vary by model.
 
-The window starts in Live 3D. If the GPU path is missing or draws an empty frame, a software 3D rasterizer keeps the models visible. If 3D cannot draw, the window falls back to HD Modern and the 2D sprites stay on screen. Press F1 for Help & Shortcuts. Classic CRT softens horizontal pixel transitions while adding scanlines and subtle RGB phosphor stripes. Original shows the unfiltered pixels. The effect fades out at small window sizes to avoid banding. HD Modern keeps that same 320×224 simulation and presents it at 1280×896 in true color: an edge-aware upscale, soft bloom on fire and magic, and any PNG you drop in `Assets/HD/` or the local HD folder. See [docs/HD_ASSET_PIPELINE.md](docs/HD_ASSET_PIPELINE.md) and [docs/LIVE_3D.md](docs/LIVE_3D.md). Gameplay, hitboxes and audio stay on the classic frame.
+The window starts in Live 3D. If the GPU path is missing or draws an empty frame, a software 3D rasterizer keeps the models visible. If 3D cannot draw, the window falls back to HD Modern and the 2D sprites stay on screen. Live 3D and HD Modern add stage lighting, impact and magic point lights, and pooled particle effects. Press F6 to compare with those effects off. Press F1 for Help & Shortcuts. Classic CRT softens horizontal pixel transitions while adding scanlines and subtle RGB phosphor stripes. Original shows the unfiltered pixels. The effect fades out at small window sizes to avoid banding. HD Modern keeps that same 320×224 simulation and presents it at 1280×896 in true color: an edge-aware upscale, soft bloom on fire and magic, and any PNG you drop in `Assets/HD/` or the local HD folder. See [docs/HD_ASSET_PIPELINE.md](docs/HD_ASSET_PIPELINE.md) and [docs/LIVE_3D.md](docs/LIVE_3D.md). Gameplay, hitboxes and audio stay on the classic frame.
 
 Leave the title screen idle for 15 seconds to watch a hero play. Press Attack during autoplay to return to the title. Launch with `--mute` for quiet play.
 

@@ -21,6 +21,7 @@ internal sealed class Software3DRasterizer
     private readonly float[] m_depth = new float[Width * Height];
     private float[] m_positions = new float[4096];
     private float[] m_normals = new float[4096];
+    private LightingRig m_lighting;
 
     public Software3DRasterizer(Assets3DCatalog catalog, GltfModelCache models)
     {
@@ -32,8 +33,9 @@ internal sealed class Software3DRasterizer
 
     public int OpaquePixels { get; private set; }
 
-    public bool TryRender(SceneSnapshot snapshot, Game game)
+    public bool TryRender(SceneSnapshot snapshot, Game game, LightingRig lighting = null)
     {
+        m_lighting = lighting;
         try
         {
             Render(snapshot, game);
@@ -45,6 +47,10 @@ internal sealed class Software3DRasterizer
             OpaquePixels = 0;
             Array.Clear(m_readback);
             return false;
+        }
+        finally
+        {
+            m_lighting = null;
         }
     }
 
@@ -140,7 +146,7 @@ internal sealed class Software3DRasterizer
             nny /= len;
             nnz /= len;
         }
-        return new Vertex(sx * HdAssetKeys.Scale, sy * HdAssetKeys.Scale, depth, nnx, nny, nnz);
+        return new Vertex(sx * HdAssetKeys.Scale, sy * HdAssetKeys.Scale, depth, nnx, nny, nnz, wx, wy, wz);
     }
 
     private void Rasterize(Vertex a, Vertex b, Vertex c, float albedoR, float albedoG, float albedoB, bool flash)
@@ -173,7 +179,10 @@ internal sealed class Software3DRasterizer
                 var nx = a.Nx * w0 + b.Nx * w1 + c.Nx * w2;
                 var ny = a.Ny * w0 + b.Ny * w1 + c.Ny * w2;
                 var nz = a.Nz * w0 + b.Nz * w1 + c.Nz * w2;
-                Shade(nx, ny, nz, albedoR, albedoG, albedoB, flash, out var r, out var g, out var bcol);
+                var wx = a.Wx * w0 + b.Wx * w1 + c.Wx * w2;
+                var wy = a.Wy * w0 + b.Wy * w1 + c.Wy * w2;
+                var wz = a.Wz * w0 + b.Wz * w1 + c.Wz * w2;
+                Shade(nx, ny, nz, wx, wy, wz, albedoR, albedoG, albedoB, flash, out var r, out var g, out var bcol);
                 m_depth[i] = depth;
                 m_readback[i] = Pack(r, g, bcol, 255);
             }
@@ -211,28 +220,37 @@ internal sealed class Software3DRasterizer
         }
     }
 
-    private static void Shade(float nx, float ny, float nz, float albedoR, float albedoG, float albedoB, bool flash,
+    private void Shade(float nx, float ny, float nz, float wx, float wy, float wz,
+        float albedoR, float albedoG, float albedoB, bool flash,
         out int r, out int g, out int b)
     {
-        var len = MathF.Sqrt(nx * nx + ny * ny + nz * nz);
-        if (len > 1e-6f)
+        float litR, litG, litB;
+        if (m_lighting != null)
         {
-            nx /= len;
-            ny /= len;
-            nz /= len;
+            m_lighting.Shade(nx, ny, nz, wx, wy, wz, albedoR, albedoG, albedoB, flash, out litR, out litG, out litB);
         }
-        const float sx = -0.35f, sy = 0.82f, sz = 0.45f;
-        var sl = MathF.Sqrt(sx * sx + sy * sy + sz * sz);
-        var ndotl = Math.Max((nx * sx + ny * sy + nz * sz) / sl, 0f);
-        var rim = MathF.Pow(1f - Math.Max(nz, 0f), 2.2f) * 0.28f;
-        var litR = albedoR * (0.38f + 1.05f * ndotl) + rim;
-        var litG = albedoG * (0.40f + 0.96f * ndotl) + rim;
-        var litB = albedoB * (0.46f + 0.82f * ndotl) + rim;
-        if (flash)
+        else
         {
-            litR = litR * 0.35f + 0.65f;
-            litG = litG * 0.35f + 0.65f;
-            litB = litB * 0.35f + 0.65f;
+            var len = MathF.Sqrt(nx * nx + ny * ny + nz * nz);
+            if (len > 1e-6f)
+            {
+                nx /= len;
+                ny /= len;
+                nz /= len;
+            }
+            const float sx = -0.35f, sy = 0.82f, sz = 0.45f;
+            var sl = MathF.Sqrt(sx * sx + sy * sy + sz * sz);
+            var ndotl = Math.Max((nx * sx + ny * sy + nz * sz) / sl, 0f);
+            var rim = MathF.Pow(1f - Math.Max(nz, 0f), 2.2f) * 0.28f;
+            litR = albedoR * (0.38f + 1.05f * ndotl) + rim;
+            litG = albedoG * (0.40f + 0.96f * ndotl) + rim;
+            litB = albedoB * (0.46f + 0.82f * ndotl) + rim;
+            if (flash)
+            {
+                litR = litR * 0.35f + 0.65f;
+                litG = litG * 0.35f + 0.65f;
+                litB = litB * 0.35f + 0.65f;
+            }
         }
         r = ToByte(litR);
         g = ToByte(litG);
@@ -265,5 +283,5 @@ internal sealed class Software3DRasterizer
         return actor.Kind == ActorKind.Heninger ? Moves.Heninger : null;
     }
 
-    private readonly record struct Vertex(float X, float Y, float Z, float Nx, float Ny, float Nz);
+    private readonly record struct Vertex(float X, float Y, float Z, float Nx, float Ny, float Nz, float Wx, float Wy, float Wz);
 }

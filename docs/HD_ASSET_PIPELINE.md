@@ -2,7 +2,7 @@
 
 Phase 1 renders the original 320×224 arcade frame exactly as before, then optionally presents a 1280×896 true-color image. Gameplay, hitboxes, audio and Classic mode do not read these files. Art is a skin over the same anchors.
 
-The window starts in Live 3D when that path initializes, otherwise HD Modern. Press **F2** to cycle Classic CRT → Classic Original → HD Modern → Live 3D. Press **F3** to jump between HD and the classic mode you last used. Press **F4** to toggle Live 3D.
+The window starts in Live 3D when that path initializes, otherwise HD Modern. Press **F2** to cycle Classic CRT → Classic Original → HD Modern → Live 3D. Press **F3** to jump between HD and the classic mode you last used. Press **F4** to toggle Live 3D. Press **F6** to toggle Lighting & VFX on HD Modern and Live 3D.
 
 Anything without a PNG is scaled by an edge-aware 4× filter (the same corner tests as EPX/xBR, with a 3:1 blend along the detected edge) and given a light grade: deeper shadows and a soft bloom on fire, magic and potion cores.
 

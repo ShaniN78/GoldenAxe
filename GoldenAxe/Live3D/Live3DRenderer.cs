@@ -18,6 +18,11 @@ internal sealed class Live3DRenderer : IDisposable
     private readonly uint m_shadowProgram;
     private readonly uint m_vao;
     private readonly int[] m_readback;
+    private readonly int[] m_pointPos = new int[LightingRig.MaxPointLights];
+    private readonly int[] m_pointColor = new int[LightingRig.MaxPointLights];
+    private readonly int[] m_pointRadius = new int[LightingRig.MaxPointLights];
+    private readonly int[] m_pointIntensity = new int[LightingRig.MaxPointLights];
+    private readonly int m_sunDir, m_sunColor, m_ambient, m_rimColor, m_rimStrength, m_pointCount;
     private bool m_disposed;
 
     public Live3DRenderer(GlDevice device, Assets3DCatalog catalog, GltfModelCache models)
@@ -31,14 +36,30 @@ internal sealed class Live3DRenderer : IDisposable
         m_program = device.Compile(device.Header() + VertexSource, device.Header() + FragmentSource);
         m_shadowProgram = device.Compile(device.Header() + ShadowVertex, device.Header() + ShadowFragment);
         m_vao = gl.GenVertexArray();
+        m_sunDir = gl.GetUniformLocation(m_program, "uSunDir");
+        m_sunColor = gl.GetUniformLocation(m_program, "uSunColor");
+        m_ambient = gl.GetUniformLocation(m_program, "uAmbient");
+        m_rimColor = gl.GetUniformLocation(m_program, "uRimColor");
+        m_rimStrength = gl.GetUniformLocation(m_program, "uRimStrength");
+        m_pointCount = gl.GetUniformLocation(m_program, "uPointCount");
+        for (var i = 0; i < LightingRig.MaxPointLights; i++)
+        {
+            m_pointPos[i] = gl.GetUniformLocation(m_program, "uPointPos[" + i + "]");
+            m_pointColor[i] = gl.GetUniformLocation(m_program, "uPointColor[" + i + "]");
+            m_pointRadius[i] = gl.GetUniformLocation(m_program, "uPointRadius[" + i + "]");
+            m_pointIntensity[i] = gl.GetUniformLocation(m_program, "uPointIntensity[" + i + "]");
+        }
     }
 
     public int[] Readback => m_readback;
 
     public int OpaquePixels { get; private set; }
 
-    public bool TryRender(SceneSnapshot snapshot, Game game)
+    private LightingRig m_lighting;
+
+    public bool TryRender(SceneSnapshot snapshot, Game game, LightingRig lighting = null)
     {
+        m_lighting = lighting;
         try
         {
             Render(snapshot, game);
@@ -49,6 +70,10 @@ internal sealed class Live3DRenderer : IDisposable
         {
             OpaquePixels = 0;
             return false;
+        }
+        finally
+        {
+            m_lighting = null;
         }
     }
 
@@ -212,9 +237,33 @@ internal sealed class Live3DRenderer : IDisposable
     {
         gl.Uniform2(gl.GetUniformLocation(m_program, "uCamera"), (float)snapshot.CameraX, (float)snapshot.CameraY);
         gl.Uniform2(gl.GetUniformLocation(m_program, "uShake"), snapshot.SceneShake.X, snapshot.SceneShake.Y);
-        gl.Uniform3(gl.GetUniformLocation(m_program, "uSunDir"), -0.35f, 0.82f, 0.45f);
-        gl.Uniform3(gl.GetUniformLocation(m_program, "uSunColor"), 1.05f, 0.96f, 0.82f);
-        gl.Uniform3(gl.GetUniformLocation(m_program, "uAmbient"), 0.38f, 0.40f, 0.46f);
+        if (m_lighting != null)
+        {
+            var stage = m_lighting.Stage;
+            gl.Uniform3(m_sunDir, stage.SunX, stage.SunY, stage.SunZ);
+            gl.Uniform3(m_sunColor, stage.SunR, stage.SunG, stage.SunB);
+            gl.Uniform3(m_ambient, stage.AmbientR, stage.AmbientG, stage.AmbientB);
+            gl.Uniform3(m_rimColor, stage.RimR, stage.RimG, stage.RimB);
+            gl.Uniform1(m_rimStrength, stage.RimStrength);
+            gl.Uniform1(m_pointCount, m_lighting.PointCount);
+            for (var i = 0; i < LightingRig.MaxPointLights; i++)
+            {
+                var light = i < m_lighting.PointCount ? m_lighting[i] : default;
+                gl.Uniform3(m_pointPos[i], light.X, light.Y, light.Z);
+                gl.Uniform3(m_pointColor[i], light.R, light.G, light.B);
+                gl.Uniform1(m_pointRadius[i], light.Radius);
+                gl.Uniform1(m_pointIntensity[i], light.Intensity);
+            }
+        }
+        else
+        {
+            gl.Uniform3(m_sunDir, -0.35f, 0.82f, 0.45f);
+            gl.Uniform3(m_sunColor, 1.05f, 0.96f, 0.82f);
+            gl.Uniform3(m_ambient, 0.38f, 0.40f, 0.46f);
+            gl.Uniform3(m_rimColor, 1f, 1f, 1f);
+            gl.Uniform1(m_rimStrength, 0.28f);
+            gl.Uniform1(m_pointCount, 0);
+        }
         gl.Uniform1(gl.GetUniformLocation(m_program, "uBlob"), 0f);
         gl.Uniform1(gl.GetUniformLocation(m_shadowProgram, "uCameraX"), (float)snapshot.CameraX);
     }
@@ -373,9 +422,17 @@ internal sealed class Live3DRenderer : IDisposable
         in vec3 vWorld;
         uniform vec4 uBaseColor;
         uniform vec3 uTint;
+        uniform vec3 uActor;
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
         uniform vec3 uAmbient;
+        uniform vec3 uRimColor;
+        uniform float uRimStrength;
+        uniform int uPointCount;
+        uniform vec3 uPointPos[8];
+        uniform vec3 uPointColor[8];
+        uniform float uPointRadius[8];
+        uniform float uPointIntensity[8];
         uniform float uFlash;
         uniform float uBlob;
         uniform float uBlobAlpha;
@@ -388,9 +445,22 @@ internal sealed class Live3DRenderer : IDisposable
             vec3 n = normalize(vNrm);
             vec3 l = normalize(uSunDir);
             float ndotl = max(dot(n, l), 0.0);
-            float rim = pow(1.0 - max(n.z, 0.0), 2.2) * 0.28;
+            float rim = pow(1.0 - max(n.z, 0.0), 2.2) * uRimStrength;
             vec3 albedo = uBaseColor.rgb * uTint;
-            vec3 lit = albedo * (uAmbient + uSunColor * ndotl) + vec3(rim);
+            vec3 lit = albedo * (uAmbient + uSunColor * ndotl) + uRimColor * rim;
+            vec3 fragArcade = vec3(vWorld.x, uActor.z - vWorld.y, vWorld.z);
+            for (int i = 0; i < 8; i++) {
+                if (i >= uPointCount) break;
+                vec3 delta = fragArcade - uPointPos[i];
+                float dist = length(delta);
+                float radius = max(uPointRadius[i], 1.0);
+                if (dist >= radius) continue;
+                float atten = 1.0 - dist / radius;
+                atten *= atten * uPointIntensity[i];
+                vec3 L = dist > 0.0001 ? -delta / dist : vec3(0.0, -1.0, 0.0);
+                float ndot = max(dot(n, vec3(L.x, -L.y, L.z)), 0.18);
+                lit += albedo * uPointColor[i] * (atten * ndot);
+            }
             if (uFlash > 0.5) lit = mix(lit, vec3(1.0), 0.65);
             fragColor = vec4(lit, 1.0);
         }
