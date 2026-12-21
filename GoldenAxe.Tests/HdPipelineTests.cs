@@ -19,6 +19,14 @@ public class HdPipelineTests
     public void DisplayModeCyclesClassicFiltersThenHdAndRemembersTheClassicChoice()
     {
         var display = new DisplayModeController();
+        Assert.That(display.Mode, Is.EqualTo(PictureMode.Hd3D));
+        Assert.That(display.UseLive3D, Is.True);
+        Assert.That(display.UseHd, Is.True);
+        Assert.That(display.UseCrt, Is.False);
+        Assert.That(display.SourceWidth, Is.EqualTo(ArcadeData.Width * HdAssetKeys.Scale));
+        Assert.That(display.SourceHeight, Is.EqualTo(ArcadeData.Height * HdAssetKeys.Scale));
+
+        display.Cycle();
         Assert.That(display.Mode, Is.EqualTo(PictureMode.ClassicCrt));
         Assert.That(display.UseCrt, Is.True);
         Assert.That(display.SourceWidth, Is.EqualTo(ArcadeData.Width));
@@ -32,13 +40,16 @@ public class HdPipelineTests
         display.Cycle();
         Assert.That(display.Mode, Is.EqualTo(PictureMode.HdModern));
         Assert.That(display.UseHd, Is.True);
+        Assert.That(display.UseLive3D, Is.False);
         Assert.That(display.UseCrt, Is.False);
         Assert.That(display.SourceWidth, Is.EqualTo(ArcadeData.Width * HdAssetKeys.Scale));
         Assert.That(display.SourceHeight, Is.EqualTo(ArcadeData.Height * HdAssetKeys.Scale));
 
         display.Cycle();
-        Assert.That(display.Mode, Is.EqualTo(PictureMode.ClassicCrt));
+        Assert.That(display.Mode, Is.EqualTo(PictureMode.Hd3D));
 
+        display.Cycle();
+        Assert.That(display.Mode, Is.EqualTo(PictureMode.ClassicCrt));
         display.Cycle();
         display.ToggleHd();
         Assert.That(display.Mode, Is.EqualTo(PictureMode.HdModern));
@@ -50,6 +61,10 @@ public class HdPipelineTests
         Assert.That(display.Mode, Is.EqualTo(PictureMode.ClassicOriginal));
         display.ToggleHd();
         display.ToggleHd();
+        Assert.That(display.Mode, Is.EqualTo(PictureMode.ClassicOriginal));
+        display.ToggleLive3D();
+        Assert.That(display.Mode, Is.EqualTo(PictureMode.Hd3D));
+        display.ToggleLive3D();
         Assert.That(display.Mode, Is.EqualTo(PictureMode.ClassicOriginal));
     }
 

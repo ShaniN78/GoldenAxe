@@ -258,13 +258,22 @@ internal sealed class Campaign : IDisposable
     /// <summary>Set by the window while HD mode is on. Null keeps the classic renderer allocation-free.</summary>
     internal HdDrawLog HdLog { get; set; }
 
+    /// <summary>Live 3D reads the current area without touching simulation.</summary>
+    internal Game ActiveGame => m_map == null && m_introTicks == 0 && !m_titleSeconds.HasValue && m_selection == null ? m_game : null;
+
+    /// <summary>When set, matching actors skip classic/HD sprite pixels so Live 3D can draw them.</summary>
+    internal Func<Fighter, bool> HideLive3DActor { get; set; }
+
     public void CopyFrame(Span<int> destination) => m_pixels.CopyToBgra(destination);
 
     private void Draw(int fade)
     {
         var pixels = m_pixels;
         if (m_renderer != null)
+        {
             m_renderer.HdLog = HdLog;
+            m_renderer.HideLive3DActor = HideLive3DActor;
+        }
         HdLog?.Clear();
         if (m_map != null)
         {

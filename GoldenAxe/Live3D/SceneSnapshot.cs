@@ -1,0 +1,32 @@
+using System.Collections.Generic;
+
+namespace GoldenAxe;
+
+internal readonly record struct ActorSnapshot(
+    int Id,
+    ActorKind Kind,
+    int Palette,
+    FighterState State,
+    double X, double Z, double Y, double Ground,
+    int Facing,
+    int AnimationAddress,
+    int AnimationIndex,
+    int StepTicks,
+    int ScriptTicks,
+    int[] StepDurations,
+    int[] Body,
+    int Flash,
+    bool Alive,
+    int AttackContactStep,
+    int AttackLeft, int AttackRight, int AttackTop, int AttackBottom);
+
+internal sealed class SceneSnapshot
+{
+    public int TickCount { get; init; }
+    public double CameraX { get; init; }
+    public double CameraY { get; init; }
+    public int AreaIndex { get; init; }
+    public bool IsCamp { get; init; }
+    public (int X, int Y) SceneShake { get; init; }
+    public List<ActorSnapshot> Actors { get; } = [];
+}

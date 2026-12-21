@@ -11,19 +11,33 @@ internal enum PictureMode
 {
     ClassicCrt,
     ClassicOriginal,
-    HdModern
+    HdModern,
+    Hd3D
 }
 
 /// <summary>
-/// Cycles Classic CRT, Classic Original and HD Modern, and can jump between the last classic mode and HD.
+/// Starts in Live 3D when the GPU path is available, otherwise HD Modern.
+/// F2 cycles Classic CRT, Classic Original, HD Modern and Live 3D.
+/// F3 jumps between HD Modern and the last classic mode. F4 toggles Live 3D.
 /// </summary>
 internal sealed class DisplayModeController
 {
     private PictureMode m_classic = PictureMode.ClassicCrt;
+    private PictureMode m_before3D = PictureMode.HdModern;
 
-    public PictureMode Mode { get; private set; } = PictureMode.ClassicCrt;
+    public DisplayModeController(bool live3DAvailable = true)
+    {
+        Live3DAvailable = live3DAvailable;
+        Mode = live3DAvailable ? PictureMode.Hd3D : PictureMode.HdModern;
+    }
 
-    public bool UseHd => Mode == PictureMode.HdModern;
+    public PictureMode Mode { get; private set; }
+
+    public bool Live3DAvailable { get; private set; }
+
+    public bool UseLive3D => Mode == PictureMode.Hd3D && Live3DAvailable;
+
+    public bool UseHd => Mode is PictureMode.HdModern or PictureMode.Hd3D;
 
     public bool UseCrt => Mode == PictureMode.ClassicCrt;
 
@@ -31,25 +45,68 @@ internal sealed class DisplayModeController
 
     public int SourceHeight => UseHd ? ArcadeData.Height * HdAssetKeys.Scale : ArcadeData.Height;
 
+    public void SetLive3DAvailable(bool available)
+    {
+        Live3DAvailable = available;
+        if (!available && Mode == PictureMode.Hd3D)
+            Mode = PictureMode.HdModern;
+    }
+
     public void Cycle()
     {
         Mode = Mode switch
         {
             PictureMode.ClassicCrt => PictureMode.ClassicOriginal,
             PictureMode.ClassicOriginal => PictureMode.HdModern,
+            PictureMode.HdModern => Live3DAvailable ? PictureMode.Hd3D : PictureMode.ClassicCrt,
             _ => PictureMode.ClassicCrt
         };
-        if (Mode != PictureMode.HdModern)
-            m_classic = Mode;
+        Remember(Mode);
     }
 
     public void ToggleCrt()
     {
         var next = m_classic == PictureMode.ClassicCrt ? PictureMode.ClassicOriginal : PictureMode.ClassicCrt;
         m_classic = next;
-        if (Mode != PictureMode.HdModern)
+        if (Mode is PictureMode.ClassicCrt or PictureMode.ClassicOriginal)
             Mode = next;
     }
 
-    public void ToggleHd() => Mode = Mode == PictureMode.HdModern ? m_classic : PictureMode.HdModern;
+    public void ToggleHd()
+    {
+        Mode = Mode == PictureMode.HdModern ? m_classic : PictureMode.HdModern;
+        Remember(Mode);
+    }
+
+    public void ToggleLive3D()
+    {
+        if (!Live3DAvailable)
+        {
+            Mode = PictureMode.HdModern;
+            return;
+        }
+        if (Mode == PictureMode.Hd3D)
+            Mode = m_before3D == PictureMode.Hd3D ? PictureMode.HdModern : m_before3D;
+        else
+        {
+            m_before3D = Mode;
+            Mode = PictureMode.Hd3D;
+        }
+        Remember(Mode);
+    }
+
+    public void FallBackToHd()
+    {
+        Live3DAvailable = false;
+        if (Mode == PictureMode.Hd3D)
+            Mode = PictureMode.HdModern;
+    }
+
+    private void Remember(PictureMode mode)
+    {
+        if (mode is PictureMode.ClassicCrt or PictureMode.ClassicOriginal)
+            m_classic = mode;
+        if (mode != PictureMode.Hd3D)
+            m_before3D = mode;
+    }
 }

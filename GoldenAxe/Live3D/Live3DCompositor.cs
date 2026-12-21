@@ -1,0 +1,105 @@
+using System;
+
+namespace GoldenAxe;
+
+/// <summary>Composites the HD background, 3D actors, then foreground-priority tiles and HUD.</summary>
+internal sealed class Live3DCompositor
+{
+    public void OverlayActors(Span<int> destination, ReadOnlySpan<int> live3D, int width, int height)
+    {
+        var length = Math.Min(destination.Length, Math.Min(live3D.Length, width * height));
+        for (var i = 0; i < length; i++)
+        {
+            var source = live3D[i];
+            var alpha = (source >> 24) & 255;
+            if (alpha <= 0)
+                continue;
+            destination[i] = alpha >= 255 ? source | unchecked((int)0xff000000) : Blend(destination[i], source);
+        }
+    }
+
+    public void RestorePriority(ReadOnlySpan<int> classicHd, ReadOnlySpan<int> classic, int classicWidth, int classicHeight,
+        HdDrawLog log, HdAssetCatalog catalog, Span<int> destination, int destWidth, int destHeight, int scale)
+    {
+        if (log == null)
+            return;
+        if (log.HasPriorityMask && log.PriorityMask != null && log.PriorityMask.Length == classicWidth * classicHeight)
+        {
+            var mask = log.PriorityMask;
+            for (var y = 0; y < classicHeight; y++)
+            for (var x = 0; x < classicWidth; x++)
+            {
+                if (mask[y * classicWidth + x] == 0)
+                    continue;
+                var left = x * scale;
+                var top = y * scale;
+                for (var row = 0; row < scale; row++)
+                    classicHd.Slice((top + row) * destWidth + left, scale)
+                        .CopyTo(destination.Slice((top + row) * destWidth + left, scale));
+            }
+        }
+
+        if (catalog == null)
+            return;
+        foreach (var layer in log.Layers)
+        {
+            if (layer.Name != "foreground-priority")
+                continue;
+            var image = catalog.TryLoad(HdAssetKeys.StageLayer(log.AreaIndex, log.IsCamp, layer.Name))
+                ?? catalog.TryLoad(HdAssetKeys.StageLayer(log.AreaIndex, false, layer.Name));
+            if (image == null)
+                continue;
+            BlitLayer(image, layer, scale, log.SceneShake.X, log.SceneShake.Y, destination, destWidth, destHeight);
+        }
+    }
+
+    private static void BlitLayer(HdImage image, HdLayerStamp layer, int scale, int shakeX, int shakeY,
+        Span<int> destination, int destWidth, int destHeight)
+    {
+        if (layer.PixelWidth <= 0 || layer.PixelHeight <= 0 || image.Width <= 0 || image.Height <= 0)
+            return;
+        var originX = (layer.ScreenX + shakeX) * scale;
+        var originY = (layer.ScreenY + shakeY) * scale;
+        var layerWidth = layer.PixelWidth * scale;
+        var layerHeight = layer.PixelHeight * scale;
+        for (var y = 0; y < destHeight; y++)
+        {
+            var layerY = y - originY;
+            if (layer.Wrap)
+                layerY = Mod(layerY, layerHeight);
+            else if ((uint)layerY >= (uint)layerHeight)
+                continue;
+            var sourceY = layerY * image.Height / layerHeight;
+            for (var x = 0; x < destWidth; x++)
+            {
+                var layerX = x - originX;
+                if (layer.Wrap)
+                    layerX = Mod(layerX, layerWidth);
+                else if ((uint)layerX >= (uint)layerWidth)
+                    continue;
+                var sourceX = layerX * image.Width / layerWidth;
+                destination[y * destWidth + x] = Blend(destination[y * destWidth + x], image.Pixels[sourceY * image.Width + sourceX]);
+            }
+        }
+    }
+
+    private static int Blend(int destination, int source)
+    {
+        var alpha = (source >> 24) & 255;
+        if (alpha <= 0)
+            return destination;
+        if (alpha >= 255)
+            return source | unchecked((int)0xff000000);
+        var inverse = 255 - alpha;
+        var b = ((source & 255) * alpha + (destination & 255) * inverse) / 255;
+        var g = (((source >> 8) & 255) * alpha + ((destination >> 8) & 255) * inverse) / 255;
+        var r = (((source >> 16) & 255) * alpha + ((destination >> 16) & 255) * inverse) / 255;
+        return b | (g << 8) | (r << 16) | unchecked((int)0xff000000);
+    }
+
+    private static int Mod(int value, int length)
+    {
+        var remainder = value % length;
+        return remainder < 0 ? remainder + length : remainder;
+    }
+}
