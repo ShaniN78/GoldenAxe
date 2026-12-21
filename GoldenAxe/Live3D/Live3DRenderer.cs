@@ -127,8 +127,7 @@ internal sealed class Live3DRenderer : IDisposable
         gl.Enable(EnableCap.DepthTest);
         gl.DepthFunc(DepthFunction.Lequal);
         gl.DepthMask(true);
-        gl.Enable(EnableCap.Blend);
-        gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+        gl.Disable(EnableCap.Blend);
         gl.Disable(EnableCap.CullFace);
 
         gl.UseProgram(m_program);
@@ -137,6 +136,17 @@ internal sealed class Live3DRenderer : IDisposable
             DrawActor(gl, draw, snapshot, shadowPass: false);
 
         m_device.ReadBgra(m_readback);
+        SnapOpaqueAlpha(m_readback);
+    }
+
+    internal static void SnapOpaqueAlpha(Span<int> pixels)
+    {
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            var alpha = (pixels[i] >> 24) & 255;
+            if (alpha >= 250)
+                pixels[i] |= unchecked((int)0xff000000);
+        }
     }
 
     private void DrawShadowMap(GL gl, List<DrawItem> draws, SceneSnapshot snapshot)
@@ -190,6 +200,7 @@ internal sealed class Live3DRenderer : IDisposable
                 gl.Uniform4(gl.GetUniformLocation(program, "uBaseColor"),
                     primitive.BaseColor.X, primitive.BaseColor.Y, primitive.BaseColor.Z, primitive.BaseColor.W);
                 gl.Uniform1(gl.GetUniformLocation(program, "uHasTexture"), primitive.Texture != null ? 1f : 0f);
+                gl.Uniform1(gl.GetUniformLocation(program, "uMetal"), primitive.Metal ? 1f : 0f);
                 gl.ActiveTexture(TextureUnit.Texture0);
                 gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.Texture));
                 gl.Uniform1(gl.GetUniformLocation(program, "uAlbedo"), 0);
@@ -225,12 +236,12 @@ internal sealed class Live3DRenderer : IDisposable
     private void DrawContactBlob(GL gl, ActorSnapshot actor, SceneSnapshot snapshot)
     {
         var height = Math.Max(0, actor.Ground - actor.Y);
-        var alpha = (float)(0.38 / (1 + height / 36.0));
+        var alpha = (float)(0.70 / (1 + height / 36.0));
         var (sx, sy) = ObliqueCamera.Project(actor.X, actor.Z, actor.Ground, snapshot.CameraX, snapshot.CameraY);
         sx += snapshot.SceneShake.X;
         sy += snapshot.SceneShake.Y;
-        var rx = 10.0;
-        var ry = 3.2;
+        var rx = 13.5;
+        var ry = 4.4;
         float[] verts =
         [
             (float)(sx - rx), (float)sy, 0, 0, 1, 0, 0, 0,
@@ -240,9 +251,13 @@ internal sealed class Live3DRenderer : IDisposable
             (float)(sx + rx), (float)sy, 0, 0, 1, 0, 0, 0,
             (float)sx, (float)(sy + ry), 0, 0, 1, 0, 0, 0
         ];
+        gl.Enable(EnableCap.Blend);
+        gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+        gl.DepthMask(false);
         gl.Uniform1(gl.GetUniformLocation(m_program, "uBlob"), 1f);
         gl.Uniform1(gl.GetUniformLocation(m_program, "uBlobAlpha"), alpha);
         gl.Uniform1(gl.GetUniformLocation(m_program, "uHasTexture"), 0f);
+        gl.Uniform1(gl.GetUniformLocation(m_program, "uMetal"), 0f);
         gl.BindBuffer(BufferTargetARB.ArrayBuffer, m_vbo);
         unsafe
         {
@@ -254,6 +269,8 @@ internal sealed class Live3DRenderer : IDisposable
         }
         gl.DrawArrays(PrimitiveType.Triangles, 0, 6);
         gl.Uniform1(gl.GetUniformLocation(m_program, "uBlob"), 0f);
+        gl.DepthMask(true);
+        gl.Disable(EnableCap.Blend);
     }
 
     private void SetCommonUniforms(GL gl, SceneSnapshot snapshot)
@@ -280,11 +297,11 @@ internal sealed class Live3DRenderer : IDisposable
         }
         else
         {
-            gl.Uniform3(m_sunDir, -0.35f, 0.82f, 0.45f);
-            gl.Uniform3(m_sunColor, 1.18f, 1.08f, 0.94f);
-            gl.Uniform3(m_ambient, 0.52f, 0.52f, 0.56f);
-            gl.Uniform3(m_rimColor, 1f, 1f, 1f);
-            gl.Uniform1(m_rimStrength, 0.28f);
+            gl.Uniform3(m_sunDir, Live3DShading.Fallback.SunX, Live3DShading.Fallback.SunY, Live3DShading.Fallback.SunZ);
+            gl.Uniform3(m_sunColor, Live3DShading.Fallback.SunR, Live3DShading.Fallback.SunG, Live3DShading.Fallback.SunB);
+            gl.Uniform3(m_ambient, Live3DShading.Fallback.AmbientR, Live3DShading.Fallback.AmbientG, Live3DShading.Fallback.AmbientB);
+            gl.Uniform3(m_rimColor, Live3DShading.Fallback.RimR, Live3DShading.Fallback.RimG, Live3DShading.Fallback.RimB);
+            gl.Uniform1(m_rimStrength, Live3DShading.Fallback.RimStrength);
             gl.Uniform1(m_pointCount, 0);
         }
         gl.Uniform1(gl.GetUniformLocation(m_program, "uBlob"), 0f);
@@ -452,25 +469,33 @@ internal sealed class Live3DRenderer : IDisposable
         uniform float uBlobAlpha;
         uniform float uHasTexture;
         uniform float uStone;
+        uniform float uMetal;
         uniform sampler2D uAlbedo;
         out vec4 fragColor;
         void main() {
             if (uBlob > 0.5) {
-                fragColor = vec4(0.02, 0.02, 0.03, uBlobAlpha);
+                fragColor = vec4(0.01, 0.008, 0.006, uBlobAlpha);
                 return;
             }
             vec3 n = normalize(vNrm);
-            vec3 l = normalize(uSunDir);
-            float ndotl = max(dot(n, l), 0.0);
-            float rim = pow(1.0 - max(n.z, 0.0), 2.2) * uRimStrength;
             vec3 sampled = uHasTexture > 0.5 ? texture(uAlbedo, vUv).rgb : uBaseColor.rgb;
-            sampled = pow(sampled, vec3(0.85));
-            vec3 albedo = sampled * uTint;
+            vec3 albedo = pow(max(sampled * uTint, vec3(0.0)), vec3(2.2));
             if (uStone > 0.5) {
                 float g = dot(albedo, vec3(0.30, 0.50, 0.20));
-                albedo = mix(vec3(g), vec3(0.55, 0.53, 0.48), 0.45);
+                albedo = mix(vec3(g), vec3(0.26, 0.24, 0.20), 0.45);
             }
-            vec3 lit = albedo * (uAmbient + uSunColor * ndotl) + uRimColor * rim;
+            float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+            vec3 ambient = mix(uAmbient * vec3(0.42, 0.38, 0.48), uAmbient * vec3(1.18, 1.12, 1.05) + vec3(0.10, 0.08, 0.10), hemi);
+            vec3 l = normalize(uSunDir);
+            float ndotl = max(dot(n, l), 0.0);
+            float wrap = max(ndotl, 0.08 * (1.0 - ndotl));
+            vec3 view = normalize(vec3(0.0, 0.28, -1.0));
+            float ndotv = max(dot(n, view), 0.0);
+            float rim = pow(1.0 - ndotv, 2.4) * uRimStrength;
+            vec3 h = normalize(l + view);
+            float specPower = uMetal > 0.5 ? 48.0 : 18.0;
+            float spec = pow(max(dot(n, h), 0.0), specPower) * (uMetal > 0.5 ? 0.85 : 0.22) * ndotl;
+            vec3 lit = albedo * (ambient + uSunColor * wrap) + uRimColor * rim + vec3(spec, spec, spec * 0.92);
             vec3 fragArcade = vec3(vWorld.x, uActor.z - vWorld.y, vWorld.z);
             for (int i = 0; i < 8; i++) {
                 if (i >= uPointCount) break;
@@ -481,10 +506,14 @@ internal sealed class Live3DRenderer : IDisposable
                 float atten = 1.0 - dist / radius;
                 atten *= atten * uPointIntensity[i];
                 vec3 L = dist > 0.0001 ? -delta / dist : vec3(0.0, -1.0, 0.0);
-                float ndot = max(dot(n, vec3(L.x, -L.y, L.z)), 0.18);
+                float ndot = max(dot(n, vec3(L.x, -L.y, L.z)), 0.12);
                 lit += albedo * uPointColor[i] * (atten * ndot);
             }
+            lit = clamp((lit - 0.18) * 1.12 + 0.18, 0.0, 1.4);
+            float luma = dot(lit, vec3(0.30, 0.50, 0.20));
+            lit = mix(vec3(luma), lit, 1.16);
             if (uFlash > 0.5) lit = mix(lit, vec3(1.0), 0.65);
+            lit = pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2));
             fragColor = vec4(lit, 1.0);
         }
         """;

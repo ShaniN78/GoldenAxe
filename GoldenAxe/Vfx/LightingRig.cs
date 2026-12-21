@@ -104,54 +104,10 @@ internal sealed class LightingRig
 
     public void Shade(float nx, float ny, float nz, float wx, float wy, float wz,
         float albedoR, float albedoG, float albedoB, bool flash,
-        out float litR, out float litG, out float litB)
+        out float litR, out float litG, out float litB, bool metal = false)
     {
-        var len = MathF.Sqrt(nx * nx + ny * ny + nz * nz);
-        if (len > 1e-6f)
-        {
-            nx /= len;
-            ny /= len;
-            nz /= len;
-        }
-
-        var stage = Stage;
-        var sl = MathF.Sqrt(stage.SunX * stage.SunX + stage.SunY * stage.SunY + stage.SunZ * stage.SunZ);
-        var ndotl = Math.Max((nx * stage.SunX + ny * stage.SunY + nz * stage.SunZ) / Math.Max(sl, 1e-5f), 0f);
-        var rim = MathF.Pow(1f - Math.Max(nz, 0f), 2.2f) * stage.RimStrength;
-        litR = albedoR * (stage.AmbientR + stage.SunR * ndotl) + stage.RimR * rim;
-        litG = albedoG * (stage.AmbientG + stage.SunG * ndotl) + stage.RimG * rim;
-        litB = albedoB * (stage.AmbientB + stage.SunB * ndotl) + stage.RimB * rim;
-
-        for (var i = 0; i < m_count; i++)
-        {
-            ref readonly var light = ref m_lights[i];
-            var dx = wx - light.X;
-            var dy = wy - light.Y;
-            var dz = wz - light.Z;
-            var distSq = dx * dx + dy * dy + dz * dz;
-            var radiusSq = light.Radius * light.Radius;
-            if (distSq >= radiusSq)
-                continue;
-            var dist = MathF.Sqrt(distSq);
-            var atten = 1f - dist / light.Radius;
-            atten *= atten * light.Intensity;
-            var lx = dist > 1e-4f ? -dx / dist : 0f;
-            var ly = dist > 1e-4f ? -dy / dist : 1f;
-            var lz = dist > 1e-4f ? -dz / dist : 0f;
-            // Shader normals are Y-up; arcade Y is down, so flip the light's Y.
-            var ndot = Math.Max(nx * lx + ny * -ly + nz * lz, 0.18f);
-            var contrib = atten * ndot;
-            litR += albedoR * light.R * contrib;
-            litG += albedoG * light.G * contrib;
-            litB += albedoB * light.B * contrib;
-        }
-
-        if (flash)
-        {
-            litR = litR * 0.35f + 0.65f;
-            litG = litG * 0.35f + 0.65f;
-            litB = litB * 0.35f + 0.65f;
-        }
+        Live3DShading.Shade(Stage, m_lights, m_count, nx, ny, nz, wx, wy, wz,
+            albedoR, albedoG, albedoB, flash, metal, out litR, out litG, out litB);
     }
 
     public float PointContribution(float wx, float wy, float wz)

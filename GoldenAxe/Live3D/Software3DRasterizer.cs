@@ -177,7 +177,7 @@ internal sealed class Software3DRasterizer
                 var u = a.U * w0 + b.U * w1 + c.U * w2;
                 var v = a.V * w0 + b.V * w1 + c.V * w2;
                 SampleAlbedo(primitive, u, v, tint, stone, out var albedoR, out var albedoG, out var albedoB);
-                Shade(nx, ny, nz, wx, wy, wz, albedoR, albedoG, albedoB, flash, out var r, out var g, out var bcol);
+                Shade(nx, ny, nz, wx, wy, wz, albedoR, albedoG, albedoB, flash, primitive.Metal, out var r, out var g, out var bcol);
                 m_depth[i] = depth;
                 m_readback[i] = Pack(r, g, bcol, 255);
             }
@@ -195,9 +195,9 @@ internal sealed class Software3DRasterizer
             g = primitive.BaseColor.Y;
             b = primitive.BaseColor.Z;
         }
-        r = MathF.Pow(r, 0.85f) * tint[0];
-        g = MathF.Pow(g, 0.85f) * tint[1];
-        b = MathF.Pow(b, 0.85f) * tint[2];
+        r *= tint[0];
+        g *= tint[1];
+        b *= tint[2];
         if (!stone)
             return;
         var gray = r * 0.30f + g * 0.50f + b * 0.20f;
@@ -209,14 +209,14 @@ internal sealed class Software3DRasterizer
     private void DrawContactBlob(ActorSnapshot actor, SceneSnapshot snapshot)
     {
         var height = Math.Max(0, actor.Ground - actor.Y);
-        var alpha = (int)Math.Clamp(255.0 * (0.38 / (1 + height / 36.0)), 0, 255);
+        var alpha = (int)Math.Clamp(255.0 * (0.70 / (1 + height / 36.0)), 0, 255);
         if (alpha <= 0)
             return;
         var (sx, sy) = ObliqueCamera.Project(actor.X, actor.Z, actor.Ground, snapshot.CameraX, snapshot.CameraY);
         sx = (sx + snapshot.SceneShake.X) * HdAssetKeys.Scale;
         sy = (sy + snapshot.SceneShake.Y) * HdAssetKeys.Scale;
-        var rx = 10.0 * HdAssetKeys.Scale;
-        var ry = 3.2 * HdAssetKeys.Scale;
+        var rx = 13.5 * HdAssetKeys.Scale;
+        var ry = 4.4 * HdAssetKeys.Scale;
         var left = Math.Max(0, (int)Math.Floor(sx - rx));
         var right = Math.Min(Width - 1, (int)Math.Ceiling(sx + rx));
         var top = Math.Max(0, (int)Math.Floor(sy - ry));
@@ -232,43 +232,21 @@ internal sealed class Software3DRasterizer
                 var i = y * Width + x;
                 if (((m_readback[i] >> 24) & 255) >= 250)
                     continue;
-                m_readback[i] = Pack(5, 5, 8, alpha);
+                m_readback[i] = Pack(4, 3, 2, alpha);
             }
         }
     }
 
     private void Shade(float nx, float ny, float nz, float wx, float wy, float wz,
-        float albedoR, float albedoG, float albedoB, bool flash,
+        float albedoR, float albedoG, float albedoB, bool flash, bool metal,
         out int r, out int g, out int b)
     {
         float litR, litG, litB;
         if (m_lighting != null)
-        {
-            m_lighting.Shade(nx, ny, nz, wx, wy, wz, albedoR, albedoG, albedoB, flash, out litR, out litG, out litB);
-        }
+            m_lighting.Shade(nx, ny, nz, wx, wy, wz, albedoR, albedoG, albedoB, flash, out litR, out litG, out litB, metal);
         else
-        {
-            var len = MathF.Sqrt(nx * nx + ny * ny + nz * nz);
-            if (len > 1e-6f)
-            {
-                nx /= len;
-                ny /= len;
-                nz /= len;
-            }
-            const float sx = -0.35f, sy = 0.82f, sz = 0.45f;
-            var sl = MathF.Sqrt(sx * sx + sy * sy + sz * sz);
-            var ndotl = Math.Max((nx * sx + ny * sy + nz * sz) / sl, 0f);
-            var rim = MathF.Pow(1f - Math.Max(nz, 0f), 2.2f) * 0.28f;
-            litR = albedoR * (0.52f + 1.18f * ndotl) + rim;
-            litG = albedoG * (0.52f + 1.08f * ndotl) + rim;
-            litB = albedoB * (0.56f + 0.94f * ndotl) + rim;
-            if (flash)
-            {
-                litR = litR * 0.35f + 0.65f;
-                litG = litG * 0.35f + 0.65f;
-                litB = litB * 0.35f + 0.65f;
-            }
-        }
+            Live3DShading.Shade(Live3DShading.Fallback, null, 0, nx, ny, nz, wx, wy, wz,
+                albedoR, albedoG, albedoB, flash, metal, out litR, out litG, out litB);
         r = ToByte(litR);
         g = ToByte(litG);
         b = ToByte(litB);

@@ -44,28 +44,28 @@ internal readonly struct StageLighting
     public bool DustMotes { get; }
 
     public static StageLighting Village { get; } = new(
-        0.40f, 0.38f, 0.32f, 1.12f, 1.00f, 0.78f, -0.32f, 0.84f, 0.42f,
-        1.00f, 0.92f, 0.70f, 0.30f, 1.04f, 1.00f, 0.92f, 0.18f, false, true);
+        0.34f, 0.30f, 0.26f, 1.28f, 1.12f, 0.86f, -0.38f, 0.78f, -0.50f,
+        1.00f, 0.94f, 0.78f, 0.42f, 1.06f, 1.02f, 0.94f, 0.18f, false, true);
 
     public static StageLighting Wilderness { get; } = new(
-        0.42f, 0.32f, 0.24f, 1.18f, 0.86f, 0.52f, -0.48f, 0.62f, 0.38f,
-        1.00f, 0.72f, 0.38f, 0.34f, 1.08f, 0.94f, 0.78f, 0.22f, false, true);
+        0.36f, 0.26f, 0.18f, 1.32f, 0.94f, 0.56f, -0.50f, 0.64f, -0.46f,
+        1.00f, 0.74f, 0.40f, 0.46f, 1.10f, 0.96f, 0.80f, 0.22f, false, true);
 
     public static StageLighting Town { get; } = new(
-        0.36f, 0.36f, 0.40f, 1.02f, 0.94f, 0.80f, -0.28f, 0.80f, 0.48f,
-        0.92f, 0.88f, 0.78f, 0.26f, 1.00f, 0.98f, 0.94f, 0.16f, false, true);
+        0.30f, 0.30f, 0.34f, 1.16f, 1.04f, 0.88f, -0.32f, 0.76f, -0.52f,
+        0.94f, 0.90f, 0.82f, 0.38f, 1.02f, 1.00f, 0.96f, 0.16f, false, true);
 
     public static StageLighting Castle { get; } = new(
-        0.28f, 0.24f, 0.22f, 1.10f, 0.72f, 0.38f, -0.22f, 0.70f, 0.55f,
-        1.00f, 0.62f, 0.28f, 0.36f, 1.06f, 0.90f, 0.74f, 0.28f, true, false);
+        0.24f, 0.18f, 0.16f, 1.24f, 0.78f, 0.40f, -0.26f, 0.68f, -0.58f,
+        1.00f, 0.64f, 0.30f, 0.48f, 1.08f, 0.92f, 0.76f, 0.28f, true, false);
 
     public static StageLighting Throne { get; } = new(
-        0.30f, 0.16f, 0.28f, 0.92f, 0.38f, 0.62f, -0.18f, 0.74f, 0.50f,
-        0.86f, 0.28f, 0.72f, 0.42f, 1.04f, 0.78f, 0.96f, 0.34f, true, false);
+        0.26f, 0.12f, 0.24f, 1.04f, 0.42f, 0.68f, -0.22f, 0.70f, -0.54f,
+        0.90f, 0.32f, 0.76f, 0.52f, 1.06f, 0.80f, 0.98f, 0.34f, true, false);
 
     public static StageLighting Camp { get; } = new(
-        0.34f, 0.24f, 0.18f, 1.16f, 0.70f, 0.32f, -0.10f, 0.55f, 0.62f,
-        1.00f, 0.58f, 0.22f, 0.38f, 1.08f, 0.88f, 0.70f, 0.30f, true, false);
+        0.28f, 0.18f, 0.14f, 1.30f, 0.76f, 0.34f, -0.16f, 0.58f, -0.64f,
+        1.00f, 0.60f, 0.24f, 0.50f, 1.10f, 0.90f, 0.72f, 0.30f, true, false);
 
     // Declared after Village so title/attract frames never inherit a zeroed grade.
     public static StageLighting Default => Village;

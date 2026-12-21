@@ -50,13 +50,38 @@ internal static class ObliqueCamera
         ndcZ = Math.Clamp((depth - zMin) / span, 0f, 1f) * 2f - 1f;
     }
 
-    public static float ArtisticYaw(int facing) => facing < 0 ? 0.42f : -0.42f;
+    /// <summary>~30° turn so the chest faces the camera in a 2.5D beat-em-up 3/4 view.</summary>
+    public const float ThreeQuarterYaw = 0.52f;
 
-    /// <summary>Mixamo / Meshy meshes face +Z. Rotate them onto the arcade left/right axis.</summary>
+    public static float ArtisticYaw(int facing) => facing < 0 ? ThreeQuarterYaw : -ThreeQuarterYaw;
+
+    /// <summary>
+    /// Mixamo / Meshy / dragon meshes face +Z. Yaw +90° maps that front onto arcade +X (screen right).
+    /// The extra ThreeQuarterYaw turns the chest toward the camera. Facing left then mirrors X, so
+    /// both directions keep the same camera-side 3/4 instead of flipping one of them onto the back.
+    /// </summary>
     public static float ArtisticYaw(int facing, bool mixamoOrDragon)
     {
         if (!mixamoOrDragon)
             return ArtisticYaw(facing);
-        return MathF.PI * 0.5f + (facing < 0 ? 0.42f : -0.42f);
+        return MathF.PI * 0.5f + ThreeQuarterYaw;
     }
+
+    /// <summary>Arcade-space facing vector of the model front (+Z) after yaw and left/right mirror.</summary>
+    public static (float X, float Z) ArcadeForward(int facing, bool mixamoOrDragon = true)
+    {
+        var yaw = ArtisticYaw(facing, mixamoOrDragon);
+        var c = MathF.Cos(yaw);
+        var s = MathF.Sin(yaw);
+        var rx = s;
+        var rz = c;
+        var face = facing < 0 ? -1f : 1f;
+        return (rx * face, rz);
+    }
+
+    /// <summary>
+    /// Live 3D uses the arcade oblique projection: larger Z sits lower on screen (closer to the
+    /// foreground). After the Mixamo yaw above, a camera-facing chest has negative arcade Z.
+    /// </summary>
+    public static (float X, float Y, float Z) TowardCamera => (0f, 0.28f, -1f);
 }

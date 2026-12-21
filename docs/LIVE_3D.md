@@ -26,9 +26,13 @@ Live 3D draws the full combat cast from `Assets/3D/characters/` and `Assets/3D/w
 
 Palette variants reuse the same rig with a tint. Clay / petrified bodies switch to a desaturated stone material. Each `.glb` carries a 512×512 `baseColorTexture` that both the OpenGL/GLES shader and the CPU rasterizer sample with the mesh UVs.
 
-Bipeds play the embedded Mixamo `Walking` and `Running` clips. Idle, slash, jump, hurt, knockdown, magic and riding poses are procedural Mixamo bone offsets. The dragon uses a 75-joint quadruped rig with procedural legs, neck and tail.
+Bipeds play the embedded Mixamo `Walking` and `Running` clips. Idle, slash, jump, hurt, knockdown, magic and riding poses are procedural Mixamo bone offsets. Slash is a contact-timed wind-up, forward swing and follow-through on the weapon arm. The dragon uses a 75-joint quadruped rig with procedural legs, neck and tail.
 
-Weapons attach to `mixamorig:RightHand`. Skeleton, Armoured Skeleton and Knight also carry `enemy_shield.glb` on the left forearm.
+All 14 Meshy/Mixamo rigs, including Chicken Leg and the dragon, face +Z. Live 3D yaws that front onto the arcade left/right axis and another ~30° toward the camera so both facings keep a 3/4 chest-and-face view.
+
+Weapons attach to `mixamorig:RightHand`. Each Meshy weapon is centred on its mesh origin with the handle at -Y, so the binder slides the handle into the palm before rotating the blade or head outward. Skeleton, Armoured Skeleton and Knight also carry `enemy_shield.glb` on the left forearm.
+
+Live 3D shading uses a camera-facing key light, hemisphere fill, rim light and a modest specular highlight on weapons. Character texels composite fully opaque; only the elliptical contact shadow under the feet stays translucent.
 
 Feet use the same `Game.Project` formula as the arcade sprites. `foreground-priority` tiles still cover 3D characters.
 
