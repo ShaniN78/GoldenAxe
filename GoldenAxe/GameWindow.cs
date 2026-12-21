@@ -20,7 +20,11 @@ internal sealed class GameWindow : Window
     private readonly DisplayModeController m_display = new();
     private readonly HdPresenter m_hd = HdPresenter.CreateDefault();
     private readonly Live3DPresenter m_live3D;
-    private readonly Live3DView m_live3DView = new() { Width = 1, Height = 1, Opacity = 0, IsHitTestVisible = false };
+    private readonly Live3DView m_live3DView = new()
+    {
+        Width = 1, Height = 1, Opacity = 0, IsHitTestVisible = false,
+        HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top
+    };
     private readonly HdDrawLog m_hdLog = new();
     private readonly HelpOverlay m_help = new();
     private readonly PresentationEffects m_effects = new();
@@ -239,7 +243,17 @@ internal sealed class GameWindow : Window
         var game = m_campaign.ActiveGame;
         var vfx = m_display.UseHd && m_effects.Enabled;
         if (vfx)
-            m_effects.Update(game, (float)elapsed);
+        {
+            try
+            {
+                m_effects.Update(game, (float)elapsed);
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine("Lighting & VFX update failed: " + ex);
+                vfx = false;
+            }
+        }
         m_live3D.Lighting = vfx ? m_effects.Rig : null;
         if (live)
         {
@@ -271,19 +285,37 @@ internal sealed class GameWindow : Window
                     }
                 }
             }
-            if (m_display.UseHd && m_effects.Enabled)
-                m_effects.Composite(m_hdFrame, m_display.SourceWidth, m_display.SourceHeight, game);
+            if (vfx)
+                CompositeVfx(game, live: true);
             m_image.Update(m_hdFrame, m_display.SourceWidth, m_display.SourceHeight, ClientSize, RenderScaling, crt: false, smooth: true);
         }
         else if (m_display.UseHd)
         {
             m_hd.Present(m_frame, ArcadeData.Width, ArcadeData.Height, m_hdLog, m_hdFrame);
-            if (m_effects.Enabled)
-                m_effects.Composite(m_hdFrame, m_display.SourceWidth, m_display.SourceHeight, game);
+            if (vfx)
+                CompositeVfx(game, live: false);
             m_image.Update(m_hdFrame, m_display.SourceWidth, m_display.SourceHeight, ClientSize, RenderScaling, crt: false, smooth: true);
         }
         else
             m_image.Update(m_frame, ArcadeData.Width, ArcadeData.Height, ClientSize, RenderScaling, m_display.UseCrt, smooth: false);
         m_backdrop.Update(m_frame, ClientSize);
+    }
+
+    private void CompositeVfx(Game game, bool live)
+    {
+        if (!m_effects.Enabled)
+            return;
+        try
+        {
+            m_effects.Composite(m_hdFrame, m_display.SourceWidth, m_display.SourceHeight, game);
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine("Lighting & VFX composite failed: " + ex);
+            if (live && m_live3D.Available)
+                m_live3D.Present(m_frame, m_hdLog, game, m_hdFrame);
+            else
+                m_hd.Present(m_frame, ArcadeData.Width, ArcadeData.Height, m_hdLog, m_hdFrame);
+        }
     }
 }

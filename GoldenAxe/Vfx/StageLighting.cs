@@ -43,8 +43,6 @@ internal readonly struct StageLighting
     public bool Embers { get; }
     public bool DustMotes { get; }
 
-    public static StageLighting Default { get; } = Village;
-
     public static StageLighting Village { get; } = new(
         0.40f, 0.38f, 0.32f, 1.12f, 1.00f, 0.78f, -0.32f, 0.84f, 0.42f,
         1.00f, 0.92f, 0.70f, 0.30f, 1.04f, 1.00f, 0.92f, 0.18f, false, true);
@@ -68,6 +66,9 @@ internal readonly struct StageLighting
     public static StageLighting Camp { get; } = new(
         0.34f, 0.24f, 0.18f, 1.16f, 0.70f, 0.32f, -0.10f, 0.55f, 0.62f,
         1.00f, 0.58f, 0.22f, 0.38f, 1.08f, 0.88f, 0.70f, 0.30f, true, false);
+
+    // Declared after Village so title/attract frames never inherit a zeroed grade.
+    public static StageLighting Default => Village;
 
     public static StageLighting For(int areaIndex, bool camp)
     {
