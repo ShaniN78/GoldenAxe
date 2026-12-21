@@ -14,7 +14,8 @@ internal sealed class Live3DCompositor
             var alpha = (source >> 24) & 255;
             if (alpha <= 0)
                 continue;
-            destination[i] = alpha >= 255 ? source | unchecked((int)0xff000000) : Blend(destination[i], source);
+            // Character coverage must land fully opaque. Only contact-shadow texels keep partial alpha.
+            destination[i] = alpha >= 250 ? source | unchecked((int)0xff000000) : Blend(destination[i], source);
         }
     }
 

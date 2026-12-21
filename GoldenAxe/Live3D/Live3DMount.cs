@@ -29,9 +29,13 @@ internal static class Live3DMount
         return Math.Clamp(lift, 2f, 24f);
     }
 
-    /// <summary>Arcade-X offset along facing so the rider sits on the back rather than the neck.</summary>
-    public static float SeatOffsetX(ActorKind mount) =>
-        mount is ActorKind.BlueDragon or ActorKind.RedDragon ? -1f : -0.5f;
+    /// <summary>
+    /// Offset along the mount's camera-facing forward axis so the rider sits on the saddle.
+    /// After the 58° Live 3D yaw, Mixamo +Z points toward the foreground camera, so a pure
+    /// arcade-X shift no longer tracks the chicken or dragon spine.
+    /// </summary>
+    public static float SeatOffsetForward(ActorKind mount) =>
+        mount is ActorKind.BlueDragon or ActorKind.RedDragon ? 0f : 0.5f;
 
     public static int DrawOrder(ActorSnapshot actor)
     {

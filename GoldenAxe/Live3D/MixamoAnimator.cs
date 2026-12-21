@@ -76,21 +76,33 @@ internal static class MixamoAnimator
             ApplyRide(armature, tick);
         else
         {
-            AddRotation(armature, "mixamorig:RightArm", 0.18f, 0, -0.22f);
+            AddRotation(armature, "mixamorig:RightArm", 0.22f, 0.08f, -0.28f);
             AddRotation(armature, "mixamorig:LeftArm", 0.12f, 0, 0.18f);
-            AddRotation(armature, "mixamorig:RightForeArm", 0.25f, 0, 0);
+            AddRotation(armature, "mixamorig:RightForeArm", 0.42f, 0.06f, 0);
             AddRotation(armature, "mixamorig:LeftForeArm", 0.18f, 0, 0);
+            AddRotation(armature, "mixamorig:RightHand", 0.12f, 0.18f, -0.08f);
         }
 
         switch (clip)
         {
             case Live3DClip.Slash:
-                var swing = MathF.Sin(Math.Clamp(t, 0, 1) * MathF.PI);
-                AddRotation(armature, "mixamorig:Spine", 0, swing * 0.55f, 0);
-                AddRotation(armature, "mixamorig:Spine2", 0, swing * 0.35f, 0);
-                AddRotation(armature, "mixamorig:RightArm", -0.4f - swing * 1.1f, swing * 0.4f, -0.2f);
-                AddRotation(armature, "mixamorig:RightForeArm", -swing * 0.8f, 0, 0);
-                AddRotation(armature, "mixamorig:LeftArm", 0.2f, -swing * 0.25f, 0.3f);
+                SlashPose(ContactAlignedTime(actor, t), out var wind, out var slash, out var follow);
+                AddRotation(armature, "mixamorig:Spine", 0.06f * slash, -0.28f * wind + 0.22f * slash + 0.10f * follow, 0);
+                AddRotation(armature, "mixamorig:Spine1", 0, -0.12f * wind + 0.10f * slash, 0);
+                AddRotation(armature, "mixamorig:Spine2", 0.04f * slash, -0.08f * wind + 0.08f * slash + 0.04f * follow, 0);
+                AddRotation(armature, "mixamorig:RightShoulder", -0.15f * wind, -0.20f * wind + 0.18f * slash, -0.12f * slash);
+                AddRotation(armature, "mixamorig:RightArm",
+                    -0.45f * wind + 0.05f * slash + 0.15f * follow,
+                    -0.35f * wind - 0.85f * slash + 0.10f * follow,
+                    -0.20f * wind - 0.55f * slash);
+                AddRotation(armature, "mixamorig:RightForeArm",
+                    -0.20f * wind + 0.15f * slash,
+                    -0.35f * slash,
+                    0);
+                AddRotation(armature, "mixamorig:RightHand", -0.20f * slash, -0.40f * slash, 0.10f * slash);
+                AddRotation(armature, "mixamorig:LeftArm", -0.35f, -0.20f, -0.15f);
+                AddRotation(armature, "mixamorig:LeftForeArm", 1.35f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftHand", 0.10f, 0.12f, 0);
                 break;
             case Live3DClip.Jump:
                 AddRotation(armature, "mixamorig:LeftUpLeg", -0.55f, 0, 0);
@@ -138,6 +150,45 @@ internal static class MixamoAnimator
         AddRotation(armature, "mixamorig:LeftForeArm", 0.42f, 0, 0);
         AddRotation(armature, "mixamorig:RightForeArm", 0.48f, 0, 0);
         AddRotation(armature, "mixamorig:Head", 0.04f, 0, 0);
+    }
+
+    private static float ContactAlignedTime(ActorSnapshot actor, float normalized)
+    {
+        if (actor.AttackContactStep < 0 || actor.StepDurations == null || actor.StepDurations.Length == 0)
+            return Math.Clamp(normalized, 0, 1);
+        var contactTicks = 0;
+        var last = Math.Min(actor.AttackContactStep, actor.StepDurations.Length);
+        for (var i = 0; i < last; i++)
+            contactTicks += actor.StepDurations[i];
+        var duration = Math.Max(1, actor.ScriptTicks);
+        var contactT = Math.Clamp(contactTicks / (float)duration, 0.18f, 0.92f);
+        var t = Math.Clamp(AnimationDriver.ClipTicks(actor) / (float)duration, 0, 1);
+        if (t <= contactT)
+            return 0.5f * (t / contactT);
+        return 0.5f + 0.5f * ((t - contactT) / Math.Max(0.001f, 1f - contactT));
+    }
+
+    private static void SlashPose(float t, out float wind, out float slash, out float follow)
+    {
+        if (t < 0.22f)
+        {
+            wind = t / 0.22f;
+            slash = 0;
+            follow = 0;
+            return;
+        }
+        if (t < 0.50f)
+        {
+            var u = (t - 0.22f) / 0.28f;
+            wind = 1f - u;
+            slash = u;
+            follow = 0;
+            return;
+        }
+        var v = (t - 0.50f) / 0.50f;
+        wind = 0;
+        slash = 1f - v;
+        follow = v;
     }
 
     private static void ApplyDragon(ArmatureInstance armature, Live3DClip clip, float t, int tick)

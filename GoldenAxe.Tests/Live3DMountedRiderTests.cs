@@ -30,6 +30,11 @@ public class Live3DMountedRiderTests
         Assert.That(rider.Facing, Is.EqualTo(mount.Facing));
         Assert.That(rider.SeatLift, Is.EqualTo(Live3DMount.SeatLift(mountKind, ActorKind.Hero, game.Hero.Palette)).Within(0.01));
         Assert.That(rider.Y, Is.EqualTo(mount.Y - rider.SeatLift).Within(0.01));
+        var (fx, fz) = ObliqueCamera.ArcadeForward(mount.Facing, mixamoOrDragon: true);
+        var length = MathF.Sqrt(fx * fx + fz * fz);
+        var offset = Live3DMount.SeatOffsetForward(mountKind);
+        Assert.That(rider.X, Is.EqualTo(mount.X + offset * fx / length).Within(0.05));
+        Assert.That(rider.Z, Is.EqualTo(mount.Z + offset * fz / length).Within(0.05));
         Assert.That(AnimationDriver.SelectClip(rider, game.Character.Moves), Is.EqualTo(Live3DClip.Ride));
         Assert.That(beast.Mounted, Is.False);
 
@@ -83,6 +88,7 @@ public class Live3DMountedRiderTests
         Assert.That(jumping.Mounted, Is.True);
         Assert.That(AnimationDriver.SelectClip(jumping, Moves.Ax), Is.EqualTo(Live3DClip.Ride));
         Assert.That(jumping.Y, Is.EqualTo(chicken.Y - jumping.SeatLift).Within(0.01));
+        Assert.That(jumping.Mounted, Is.True);
 
         chicken.Rider = null;
         game.Hero.Mount = null;

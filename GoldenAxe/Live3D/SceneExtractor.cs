@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 
 namespace GoldenAxe;
@@ -25,7 +26,6 @@ internal static class SceneExtractor
             game.TryGetAttack(actor.Animation.Address, out var attack);
             var mounted = actor.Mount != null;
             var lift = 0f;
-            var offsetX = 0f;
             var facing = actor.Facing;
             var x = actor.X;
             var y = actor.Y;
@@ -39,8 +39,14 @@ internal static class SceneExtractor
                 y = mount.Y;
                 z = mount.Z;
                 lift = Live3DMount.SeatLift(mount.Kind, actor.Kind, actor.Palette);
-                offsetX = Live3DMount.SeatOffsetX(mount.Kind);
-                x += offsetX * facing;
+                var (fx, fz) = ObliqueCamera.ArcadeForward(facing, mixamoOrDragon: true);
+                var length = MathF.Sqrt(fx * fx + fz * fz);
+                if (length > 1e-4f)
+                {
+                    var offset = Live3DMount.SeatOffsetForward(mount.Kind);
+                    x += offset * fx / length;
+                    z += offset * fz / length;
+                }
                 y -= lift;
                 if (actor.State != FighterState.Magic)
                     state = mount.State;

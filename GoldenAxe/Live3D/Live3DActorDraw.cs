@@ -14,6 +14,7 @@ internal sealed class PosedPrimitive
     public float[] Uvs;
     public Vector4 BaseColor;
     public bool Stone;
+    public bool Metal;
 }
 
 /// <summary>Poses one actor, skins the mesh, and attaches weapons into reusable scratch buffers.</summary>
@@ -59,6 +60,7 @@ internal sealed class Live3DActorDraw
         foreach (var primitive in weapon.Primitives)
         {
             var item = Scratch(primitive, weapon.Texture, primitive.BaseColor, stone);
+            item.Metal = true;
             WeaponBinder.Transform(primitive, socket.Value, scale, shield, item.Positions, item.Normals);
             posed.Add(item);
         }
