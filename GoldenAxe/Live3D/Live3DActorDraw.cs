@@ -40,16 +40,18 @@ internal sealed class Live3DActorDraw
         }
 
         var lying = Live3DDefeat.IsLying(actor);
+        var sleeping = actor.State == FighterState.Sleeping || clip == Live3DClip.Sleep;
+        var grounded = lying || sleeping;
         if (!string.IsNullOrEmpty(binding?.Weapon))
         {
-            if (lying)
+            if (grounded)
                 Drop(posed, binding.Weapon, model.Scale, false, stone, actor.Facing);
             else
                 Attach(posed, binding.Weapon, MixamoAnimator.JointWorld(instance, "mixamorig:RightHand"), model.Scale, false, stone);
         }
         if (!string.IsNullOrEmpty(binding?.Shield))
         {
-            if (lying)
+            if (grounded)
                 Drop(posed, binding.Shield, model.Scale, true, stone, actor.Facing);
             else
             {
@@ -58,7 +60,7 @@ internal sealed class Live3DActorDraw
                 Attach(posed, binding.Shield, socket, model.Scale, true, stone);
             }
         }
-        if (lying)
+        if (grounded)
             SettleOnGround(posed);
         return posed;
     }
