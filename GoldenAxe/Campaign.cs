@@ -268,6 +268,9 @@ internal sealed class Campaign : IDisposable
     /// <summary>When set, matching actors skip classic/HD sprite pixels so Live 3D can draw them.</summary>
     internal Func<Fighter, bool> HideLive3DActor { get; set; }
 
+    /// <summary>When set, castle-rescue captives skip their 2D sprites so Live 3D can draw them.</summary>
+    internal bool HideLive3DCaptives { get; set; }
+
     public void CopyFrame(Span<int> destination) => m_pixels.CopyToBgra(destination);
 
     /// <summary>Redraws the current picture without advancing simulation, used when Live 3D must restore sprites.</summary>
@@ -277,6 +280,7 @@ internal sealed class Campaign : IDisposable
         {
             m_renderer.HdLog = HdLog;
             m_renderer.HideLive3DActor = HideLive3DActor;
+            m_renderer.HideLive3DCaptives = HideLive3DCaptives;
         }
         Draw(m_lastFade);
         if (m_pause.Paused)
@@ -292,6 +296,7 @@ internal sealed class Campaign : IDisposable
         {
             m_renderer.HdLog = HdLog;
             m_renderer.HideLive3DActor = HideLive3DActor;
+            m_renderer.HideLive3DCaptives = HideLive3DCaptives;
         }
         HdLog?.Clear();
         if (m_map != null)

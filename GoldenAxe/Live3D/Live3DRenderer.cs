@@ -398,6 +398,7 @@ internal sealed class Live3DRenderer : IDisposable
             ActorKind.Knight => Moves.Knight,
             ActorKind.BadBrother => Moves.Brother,
             ActorKind.Thief => Moves.Thief,
+            ActorKind.Villager => actor.Palette == 0x18 ? Moves.Heninger : Moves.Thief,
             ActorKind.DeathAdder => Moves.DeathAdder,
             ActorKind.Chicken => Moves.Chicken,
             ActorKind.BlueDragon or ActorKind.RedDragon => Moves.BlueDragon,

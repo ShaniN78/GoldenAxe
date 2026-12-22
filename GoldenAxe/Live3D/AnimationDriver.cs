@@ -37,6 +37,10 @@ internal sealed class AnimationDriver
 
     public static Live3DClip SelectClip(ActorSnapshot actor, Moves moves)
     {
+        if (actor.Kind is ActorKind.King or ActorKind.Princess)
+            return actor.AnimationAddress != 0 ? Live3DClip.Magic : Live3DClip.Idle;
+        if (actor.Kind == ActorKind.Villager)
+            return SelectVillagerClip(actor);
         if (actor.Mounted)
         {
             if (actor.State == FighterState.Magic)
@@ -73,6 +77,21 @@ internal sealed class AnimationDriver
         if (actor.State == FighterState.Walking)
             return Live3DClip.Walk;
         return Live3DClip.Idle;
+    }
+
+    private static Live3DClip SelectVillagerClip(ActorSnapshot actor)
+    {
+        if (actor.Palette == 0x42)
+            return actor.AnimationAddress == 0xa170 ? Live3DClip.Walk : Live3DClip.Knockdown;
+        if (actor.Palette == 0x18)
+        {
+            if (actor.AnimationAddress == 0xa280 || actor.State is FighterState.Attacking)
+                return Live3DClip.Slash;
+            return Live3DClip.Run;
+        }
+        if (actor.AnimationAddress is 0xa342 or 0xa35c)
+            return Live3DClip.Idle;
+        return Live3DClip.Run;
     }
 
     public static bool IsLocomotion(Live3DClip clip) => clip is Live3DClip.Idle or Live3DClip.Walk or Live3DClip.Run;

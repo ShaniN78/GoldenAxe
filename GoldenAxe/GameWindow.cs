@@ -270,6 +270,7 @@ internal sealed class GameWindow : Window
         m_hdLog.Catalog = m_display.UseHd ? m_hd.Catalog : null;
         m_campaign.HdLog = m_display.UseHd ? m_hdLog : null;
         m_campaign.HideLive3DActor = live ? actor => m_live3D.ShouldRender3D(actor, m_campaign.ActiveGame) : null;
+        m_campaign.HideLive3DCaptives = live;
         m_campaign.Update(elapsed);
         m_campaign.CopyFrame(m_frame);
         var game = m_campaign.ActiveGame;
@@ -297,6 +298,7 @@ internal sealed class GameWindow : Window
                     m_display.FallBackToHd();
                     ShowModeToast();
                     m_campaign.HideLive3DActor = null;
+                    m_campaign.HideLive3DCaptives = false;
                     m_campaign.Redraw();
                     m_campaign.CopyFrame(m_frame);
                     m_hd.Present(m_frame, ArcadeData.Width, ArcadeData.Height, m_hdLog, m_hdFrame);
@@ -304,6 +306,7 @@ internal sealed class GameWindow : Window
                 else
                 {
                     m_campaign.HideLive3DActor = actor => m_live3D.ShouldSuppressSprite(actor, game);
+                    m_campaign.HideLive3DCaptives = m_live3D.ShouldSuppressCaptives(game);
                     m_campaign.Redraw();
                     m_campaign.CopyFrame(m_frame);
                     if (!m_live3D.Present(m_frame, m_hdLog, game, m_hdFrame))
@@ -311,6 +314,7 @@ internal sealed class GameWindow : Window
                         m_display.FallBackToHd();
                         ShowModeToast();
                         m_campaign.HideLive3DActor = null;
+                        m_campaign.HideLive3DCaptives = false;
                         m_campaign.Redraw();
                         m_campaign.CopyFrame(m_frame);
                         m_hd.Present(m_frame, ArcadeData.Width, ArcadeData.Height, m_hdLog, m_hdFrame);

@@ -148,6 +148,7 @@ public class Live3DCombatFixTests
         game.Tick(default);
         game.Hero.Facing = 1;
         heninger.Facing = -1;
+        game.Actors.RemoveAll(a => a.Kind == ActorKind.Villager);
 
         var snapshot = SceneExtractor.Extract(game, null);
         var ido = snapshot.Actors.First(a => a.Kind == ActorKind.Hero);
@@ -186,6 +187,7 @@ public class Live3DCombatFixTests
         heninger.Y = game.Ground(heninger.X, heninger.Z);
         heninger.SetState(FighterState.Down, Moves.Heninger.Collapse);
         game.Tick(default);
+        game.Actors.RemoveAll(a => a.Kind == ActorKind.Villager);
 
         var snapshot = SceneExtractor.Extract(game, null);
         var ido = snapshot.Actors.First(a => a.Kind == ActorKind.Hero);
@@ -249,6 +251,7 @@ public class Live3DCombatFixTests
         corpse.Y = corpseGame.Ground(corpse.X, corpse.Z);
         corpse.SetState(FighterState.Down, Moves.Heninger.Collapse);
         corpseGame.Tick(default);
+        corpseGame.Actors.RemoveAll(a => a.Kind == ActorKind.Villager);
         SavePresent(data, corpseGame, "/opt/cursor/artifacts/stage1_dead_body_behind_ido.png");
 
         Assert.That(File.Exists("/opt/cursor/artifacts/stage1_new_defaults.png"), Is.True);

@@ -149,6 +149,7 @@ internal sealed class Game
     }
     public FollowCamera ViewCamera { get; } = new();
     public int AreaIndex => m_data.AreaIndex;
+    internal ArcadeData Data => m_data;
     public double Progress => 4096 - CameraX - 7;
     public int Potions { get; private set; } = 1;
     public int Lives { get; private set; } = StartingLives;

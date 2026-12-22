@@ -72,6 +72,7 @@ internal static class SceneExtractor
                 mountId,
                 actor.PetrifiedTick));
         }
+        CastleRescue.AppendCaptives(game, snapshot);
         return snapshot;
     }
 }

@@ -23,6 +23,8 @@ Live 3D draws the full combat cast from `Assets/3D/characters/` and `Assets/3D/w
 
 - Heroes: Ido, Tyris, Gilius
 - Enemies: Heninger, Longmoan, Amazon, Skeleton, Armoured Skeleton, Knight, Bad Brother, Thief Gnome, Death Adder
+- Civilians: Alex, Turtle Village man, woman, boy and girl, Stage 1 ambush soldier (Heninger rig)
+- Castle rescue: King and Princess
 - Mounts: Chicken Leg, Dragon (blue mesh, red tint)
 
 Palette variants reuse the same rig with a tint. Clay / petrified bodies switch to a desaturated stone material. Each `.glb` carries a 512×512 `baseColorTexture` that both the OpenGL/GLES shader and the CPU rasterizer sample with the mesh UVs.
@@ -31,9 +33,9 @@ Bipeds play the embedded Mixamo `Walking` and `Running` clips. Idle, slash, jump
 
 When a hero or enemy rides a Chicken Leg, Blue Dragon or Red Dragon, Live 3D draws the 3D rider in a seated pose on the 3D mount. The arcade rider overlay — both the classic sprite and any HD replacement — stays hidden for that pair. Classic and HD Modern keep drawing the original mounted sprites.
 
-All 14 Meshy/Mixamo rigs, including Chicken Leg and the dragon, face +Z. Live 3D yaws that front 60° toward arcade +Z, which is closer to the foreground camera and lower on screen. The default camera is pitch 0°, yaw 60°, scale 1.55 and foot Y 0. Press R in the F7 Camera Tuner to restore those values.
+All Meshy/Mixamo biped rigs, including Chicken Leg, civilians and the castle royals, face +Z. The dragon uses its own quadruped rig. Live 3D yaws that front 60° toward arcade +Z, which is closer to the foreground camera and lower on screen. The default camera is pitch 0°, yaw 60°, scale 1.55 and foot Y 0. Press R in the F7 Camera Tuner to restore those values.
 
-Defeated bodies freeze on the ground, drop their weapon beside them, follow the arcade dying blink (`TickCount % 4 < 2` hides the sprite), and fade into the classic stone discoloration over 120 ticks. Live 3D draws actors back-to-front by ground lane and gives each actor a non-overlapping depth band so a closer fighter covers one farther back. Lying corpses stay in a background band so they never hide a standing hero.
+Defeated bodies freeze on the ground, drop their weapon beside them, follow the arcade dying blink (`TickCount % 4 < 2` hides the sprite), and fade into the classic stone discoloration over 120 ticks. Live 3D draws actors back-to-front by ground lane and gives each actor a non-overlapping depth band so a closer fighter covers one farther back. Lying corpses, including collapsed Alex, stay in a background band so they never hide a standing hero.
 
 Weapons attach to `mixamorig:RightHand`. Each Meshy weapon is centred on its mesh origin with the handle at -Y, so the binder slides the handle into the palm before rotating the blade or head outward. Skeleton, Armoured Skeleton and Knight also carry `enemy_shield.glb` on the left forearm.
 

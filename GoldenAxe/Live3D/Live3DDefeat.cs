@@ -9,7 +9,8 @@ internal static class Live3DDefeat
 
     public static bool IsLying(ActorSnapshot actor) =>
         actor.State is FighterState.Down or FighterState.Dying or FighterState.Petrified
-            or FighterState.Collapsing or FighterState.StruckByOwnAxe;
+            or FighterState.Collapsing or FighterState.StruckByOwnAxe
+        || actor.Kind == ActorKind.Villager && actor.Palette == 0x42 && actor.AnimationAddress == 0xa1ae;
 
     public static bool IsLying(Fighter actor) =>
         actor.State is FighterState.Down or FighterState.Dying or FighterState.Petrified
