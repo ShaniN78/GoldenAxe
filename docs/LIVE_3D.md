@@ -31,6 +31,8 @@ Palette variants reuse the same rig with a tint. Clay / petrified bodies switch 
 
 Bipeds play the embedded Mixamo `Walking` and `Running` clips. Idle, slash, jump, hurt, knockdown, magic and riding poses are procedural Mixamo bone offsets. Slash is a contact-timed wind-up, forward swing and follow-through on the weapon arm. The dragon uses a 75-joint quadruped rig with procedural legs, neck and tail.
 
+When a hero or enemy rides a Chicken Leg, Blue Dragon or Red Dragon, Live 3D draws the 3D rider in a seated pose on the 3D mount. The arcade rider overlay — both the classic sprite and any HD replacement — stays hidden for that pair. Classic and HD Modern keep drawing the original mounted sprites.
+
 All Meshy/Mixamo biped rigs, including Chicken Leg, civilians and the castle royals, face +Z. The dragon uses its own quadruped rig. Live 3D yaws that front about 58° toward arcade +Z, which is closer to the foreground camera and lower on screen. A default 18° downward pitch looks onto the tops of boots, shoulders and heads.
 
 Weapons attach to `mixamorig:RightHand`. Each Meshy weapon is centred on its mesh origin with the handle at -Y, so the binder slides the handle into the palm before rotating the blade or head outward. Skeleton, Armoured Skeleton and Knight also carry `enemy_shield.glb` on the left forearm.

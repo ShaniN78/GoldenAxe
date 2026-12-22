@@ -16,7 +16,14 @@ internal static class Live3DCoverage
         sy += snapshot.SceneShake.Y;
         int left, right, top, bottom;
         var body = actor.Body;
-        if (body is { Length: >= 4 } && body[1] > body[0] && body[3] > body[2])
+        if (actor.Mounted)
+        {
+            left = (int)Math.Floor((sx - 32) * scale);
+            right = (int)Math.Ceiling((sx + 32) * scale);
+            top = (int)Math.Floor((sy - 58) * scale);
+            bottom = (int)Math.Ceiling((sy + 18) * scale);
+        }
+        else if (body is { Length: >= 4 } && body[1] > body[0] && body[3] > body[2])
         {
             var edge0 = sx + body[0] * actor.Facing;
             var edge1 = sx + body[1] * actor.Facing;
