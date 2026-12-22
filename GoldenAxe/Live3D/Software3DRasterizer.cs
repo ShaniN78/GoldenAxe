@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace GoldenAxe;
 
@@ -64,7 +65,7 @@ internal sealed class Software3DRasterizer
                 visible++;
         }
         var stride = visible >= 6 ? 3 : visible >= 3 ? 2 : 1;
-        foreach (var actor in snapshot.Actors)
+        foreach (var actor in snapshot.Actors.OrderBy(Live3DMount.DrawOrder))
         {
             var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
             var binding = m_catalog.TryBind(actor.Kind, actor.Palette, hero);
@@ -102,7 +103,8 @@ internal sealed class Software3DRasterizer
             }
         }
 
-        DrawContactBlob(actor, snapshot);
+        if (!actor.Mounted)
+            DrawContactBlob(actor, snapshot);
     }
 
     private static Vertex Project(ActorSnapshot actor, SceneSnapshot snapshot, PosedPrimitive primitive, int index,

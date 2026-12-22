@@ -332,7 +332,8 @@ internal sealed class ArcadeRenderer
                     screen.EndTranslucentSprite();
                 }
             }
-            if (actor.Rider != null && m_data.Riders.TryGetValue(actor.Animation.Address, out var riders))
+            if (actor.Rider != null && HideLive3DActor?.Invoke(actor.Rider) != true &&
+                m_data.Riders.TryGetValue(actor.Animation.Address, out var riders))
             {
                 var rider = riders[Math.Min(actor.Animation.Index, riders.Length - 1)];
                 // Rider offsets are relative to the displayed beast, including its current pose offset.
@@ -1187,7 +1188,8 @@ internal sealed class ArcadeRenderer
         var animation = actor.Animation;
         var step = animation.Current;
         DrawPose(step.Frame, step.Dx * actor.Facing, step.Dy, IsFlipped(actor, step));
-        if (actor.Rider != null && m_data.Riders.TryGetValue(animation.Address, out var riders))
+        if (actor.Rider != null && HideLive3DActor?.Invoke(actor.Rider) != true &&
+            m_data.Riders.TryGetValue(animation.Address, out var riders))
         {
             var rider = riders[Math.Min(animation.Index, riders.Length - 1)];
             DrawPose(rider[0], (step.Dx + rider[2]) * actor.Facing, step.Dy + rider[3], (rider[1] != 0) ^ actor.Facing < 0);

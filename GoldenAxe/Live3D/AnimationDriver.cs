@@ -37,8 +37,14 @@ internal sealed class AnimationDriver
 
     public static Live3DClip SelectClip(ActorSnapshot actor, Moves moves)
     {
-        if (actor.Mounted && actor.State is FighterState.Idle or FighterState.Walking)
+        if (actor.Mounted)
+        {
+            if (actor.State == FighterState.Magic)
+                return Live3DClip.Magic;
+            if (actor.State is FighterState.Down or FighterState.Dying or FighterState.Collapsing or FighterState.Flying or FighterState.StruckByOwnAxe)
+                return Live3DClip.Knockdown;
             return Live3DClip.Ride;
+        }
         if (actor.State is FighterState.Down or FighterState.Dying or FighterState.Collapsing or FighterState.Flying or FighterState.StruckByOwnAxe or FighterState.Petrified)
             return Live3DClip.Knockdown;
         if (actor.State == FighterState.Hurt)

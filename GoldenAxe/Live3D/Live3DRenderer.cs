@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Silk.NET.OpenGL;
 
 namespace GoldenAxe;
@@ -100,7 +101,7 @@ internal sealed class Live3DRenderer : IDisposable
         m_device.MakeCurrent();
         var gl = m_device.Gl;
         var draws = new List<DrawItem>();
-        foreach (var actor in snapshot.Actors)
+        foreach (var actor in snapshot.Actors.OrderBy(Live3DMount.DrawOrder))
         {
             var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
             var binding = m_catalog.TryBind(actor.Kind, actor.Palette, hero);
@@ -229,7 +230,7 @@ internal sealed class Live3DRenderer : IDisposable
             }
         }
 
-        if (!shadowPass)
+        if (!shadowPass && !draw.Actor.Mounted)
             DrawContactBlob(gl, draw.Actor, snapshot);
     }
 
