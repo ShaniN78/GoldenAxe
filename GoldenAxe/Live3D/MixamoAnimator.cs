@@ -13,6 +13,9 @@ internal static class MixamoAnimator
         float normalized, string previousClip, float previousWeight, int tick)
     {
         var armature = instance.Armature;
+        tick = Live3DDefeat.PoseTick(actor, tick);
+        normalized = Live3DDefeat.PoseTime(actor, normalized);
+        previousWeight = Live3DDefeat.IsLying(actor) ? 0f : previousWeight;
         if (model.Dragon)
         {
             armature.SetPoseTransforms();
@@ -69,7 +72,8 @@ internal static class MixamoAnimator
 
     private static void ApplyBiped(ArmatureInstance armature, ActorSnapshot actor, Live3DClip clip, float t, int tick)
     {
-        var breath = MathF.Sin(tick * 0.11f) * 0.035f;
+        var lying = Live3DDefeat.IsLying(actor) || clip == Live3DClip.Knockdown && actor.State is FighterState.Down or FighterState.Dying or FighterState.Petrified;
+        var breath = lying ? 0f : MathF.Sin(tick * 0.11f) * 0.035f;
         AddRotation(armature, "mixamorig:Spine", breath, 0, 0);
         AddRotation(armature, "mixamorig:Spine1", breath * 0.6f, 0, 0);
         if (actor.Mounted)
@@ -118,10 +122,12 @@ internal static class MixamoAnimator
                 AddRotation(armature, "mixamorig:RightArm", 0.4f, 0, -0.5f);
                 break;
             case Live3DClip.Knockdown:
-                AddRotation(armature, "mixamorig:Hips", 1.35f, 0, 0.15f);
-                AddRotation(armature, "mixamorig:Spine", 0.2f, 0, 0);
-                AddRotation(armature, "mixamorig:LeftUpLeg", -0.3f, 0, 0);
-                AddRotation(armature, "mixamorig:RightUpLeg", -0.2f, 0, 0);
+                // Pitch onto the back, then yaw so the body lies left/right across the screen.
+                // Pitch alone aims the head at the camera; roll alone leaves the corpse on its side.
+                AddRotation(armature, "mixamorig:Hips", -1.57f, 1.57f, 0);
+                AddRotation(armature, "mixamorig:Spine", 0.02f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftArm", 0.2f, 0, 0.15f);
+                AddRotation(armature, "mixamorig:RightArm", 0.2f, 0, -0.15f);
                 break;
             case Live3DClip.Magic:
                 AddRotation(armature, "mixamorig:LeftArm", -1.3f, 0, 0.4f);
@@ -193,7 +199,7 @@ internal static class MixamoAnimator
 
     private static void ApplyDragon(ArmatureInstance armature, Live3DClip clip, float t, int tick)
     {
-        var gait = clip is Live3DClip.Walk or Live3DClip.Run ? 1f : 0.35f;
+        var gait = clip is Live3DClip.Walk or Live3DClip.Run ? 1f : clip == Live3DClip.Knockdown ? 0f : 0.35f;
         var speed = clip == Live3DClip.Run ? 0.28f : 0.18f;
         var phase = tick * speed;
         Swing(armature, "joint_06", MathF.Sin(phase) * 0.35f * gait);

@@ -138,6 +138,55 @@ public class Live3DBatch2Tests
     }
 
     [Test]
+    public void Batch2ActorsUseMainCameraDefaultsAndLaneDepthBands()
+    {
+        Assert.That(Live3DCameraTuner.DefaultPitchDegrees, Is.EqualTo(0f));
+        Assert.That(Live3DCameraTuner.DefaultYawDegrees, Is.EqualTo(60f));
+        Assert.That(Live3DCameraTuner.DefaultScale, Is.EqualTo(1.55f));
+        Assert.That(Live3DCameraTuner.DefaultFootY, Is.EqualTo(0f));
+
+        var opening = OpeningAlexGame();
+        var openingSnap = SceneExtractor.Extract(opening, null);
+        var alex = openingSnap.Actors.Single(a => a.Palette == 0x42);
+        var ido = openingSnap.Actors.Single(a => a.Kind == ActorKind.Hero);
+        Assert.That(Live3DDefeat.IsLying(alex), Is.True, "collapsed Alex must freeze as a lying body");
+        var openingBands = Live3DDepth.AssignBands(openingSnap.Actors);
+        var alexBand = openingBands.First(b => b.Actor.Id == alex.Id);
+        var idoBand = openingBands.First(b => b.Actor.Id == ido.Id);
+        Assert.That(alexBand.Group, Is.LessThan(idoBand.Group),
+            "collapsed Alex stays in a background depth band so he never covers standing Ido");
+
+        var villageData = new ArcadeData(ArcadeData.AssetDirectory, 1);
+        var village = new Game(villageData);
+        village.Spawn(villageData.Spawns.First(s => s.Routine == 0x99c0));
+        var villager = village.Actors.Single(a => a.Kind == ActorKind.Villager);
+        villager.X = village.Hero.X + 40;
+        villager.Z = village.Hero.Z - 20;
+        villager.Y = village.Ground(villager.X, villager.Z);
+        var villageSnap = SceneExtractor.Extract(village, null);
+        var villageBands = Live3DDepth.AssignBands(villageSnap.Actors);
+        Assert.That(villageBands.Any(b => b.Actor.Id == villager.Id), Is.True);
+        var heroBand = villageBands.First(b => b.Actor.Kind == ActorKind.Hero);
+        var villagerBand = villageBands.First(b => b.Actor.Id == villager.Id);
+        Assert.That(villagerBand.Actor.Z, Is.LessThan(heroBand.Actor.Z));
+        Assert.That(heroBand.NearNdc, Is.LessThan(villagerBand.FarNdc),
+            "a closer hero must occupy a nearer band than a farther villager");
+
+        var castle = CastleRescueGame(complete: true);
+        var castleSnap = SceneExtractor.Extract(castle, null);
+        var castleBands = Live3DDepth.AssignBands(castleSnap.Actors);
+        Assert.That(castleBands.Any(b => b.Actor.Kind == ActorKind.King), Is.True);
+        Assert.That(castleBands.Any(b => b.Actor.Kind == ActorKind.Princess), Is.True);
+        var king = castleSnap.Actors.Single(a => a.Kind == ActorKind.King);
+        var princess = castleSnap.Actors.Single(a => a.Kind == ActorKind.Princess);
+        var kingBand = castleBands.First(b => b.Actor.Id == king.Id);
+        var princessBand = castleBands.First(b => b.Actor.Id == princess.Id);
+        Assert.That(king.Z, Is.GreaterThan(princess.Z));
+        Assert.That(kingBand.NearNdc, Is.LessThan(princessBand.FarNdc),
+            "the nearer King lane must sort in front of the Princess");
+    }
+
+    [Test]
     public void Live3DSuppressesVillagerAlexKingAndPrincessSpritesAfterTheyDraw()
     {
         var presenter = new Live3DPresenter(HdPresenter.CreateDefault());
