@@ -86,19 +86,50 @@ public class Live3DSwordSwingTests
         Assert.That(MathF.Abs(windJoints.LeftFoot.X - windJoints.RightFoot.X),
             Is.GreaterThan(MathF.Abs(idle.LeftFoot.X - idle.RightFoot.X) + 0.12f),
             "attack stance must plant a wider stride than idle");
+        AssertGroundedTwoHandGrip(windJoints, "wind-up");
+        var midJoints = PoseJoints(model, midSnap, Live3DClip.Slash, AnimationDriver.NormalizedTime(midSnap));
+        AssertGroundedTwoHandGrip(midJoints, "mid-sweep");
         var strikeJoints = PoseJoints(model, strikeSnap, Live3DClip.Slash, AnimationDriver.NormalizedTime(strikeSnap));
         Assert.That(MathF.Abs(strikeJoints.LeftHand.X - strike.Hips.X / model.Scale),
             Is.LessThan(0.62f),
             "strike off-hand must stay near the torso instead of a T-pose");
+        AssertGroundedTwoHandGrip(strikeJoints, "strike");
+        var followJoints = PoseJoints(model, followSnap, Live3DClip.Slash, AnimationDriver.NormalizedTime(followSnap));
+        AssertGroundedTwoHandGrip(followJoints, "follow-through");
+
+        foreach (var combo in new[] { 1, 2 })
+        {
+            game.Hero.SetState(FighterState.Attacking, Moves.Ax.Attacks[combo], attack: true);
+            game.TryGetAttack(Moves.Ax.Attacks[combo], out var comboAttack);
+            while (game.Hero.Animation.Index < comboAttack[2])
+                game.Hero.Animation.Tick();
+            var comboSnap = SceneExtractor.Extract(game, null).Actors.First(a => a.Kind == ActorKind.Hero);
+            var comboJoints = PoseJoints(model, comboSnap, Live3DClip.Slash, AnimationDriver.NormalizedTime(comboSnap));
+            AssertGroundedTwoHandGrip(comboJoints, $"combo {combo + 1}");
+            Assert.That(comboJoints.LeftHand.Y, Is.LessThan(1.62f),
+                $"combo {combo + 1} off-hand must stay on the hilt instead of rising overhead");
+        }
     }
 
-    private static (Vector3 LeftHand, Vector3 LeftFoot, Vector3 RightFoot) PoseJoints(
+    private static void AssertGroundedTwoHandGrip(
+        (Vector3 LeftHand, Vector3 RightHand, Vector3 LeftFoot, Vector3 RightFoot) joints, string phase)
+    {
+        Assert.That(Vector3.Distance(joints.LeftHand, joints.RightHand), Is.LessThan(0.10f),
+            $"{phase} must keep both hands locked on the sword hilt");
+        Assert.That(MathF.Abs(joints.LeftFoot.Y - joints.RightFoot.Y), Is.LessThan(0.04f),
+            $"{phase} must keep both boots planted at the same height");
+        Assert.That(MathF.Max(joints.LeftFoot.Y, joints.RightFoot.Y), Is.LessThan(0.18f),
+            $"{phase} boots must stay planted on the dirt instead of lifting");
+    }
+
+    private static (Vector3 LeftHand, Vector3 RightHand, Vector3 LeftFoot, Vector3 RightFoot) PoseJoints(
         GltfModel model, ActorSnapshot snap, Live3DClip clip, float time)
     {
         var instance = model.Template.CreateInstance();
         MixamoAnimator.Pose(instance, model, snap, clip, time, null, 0, 0);
         return (
             MixamoAnimator.JointPosition(instance, "mixamorig:LeftHand"),
+            MixamoAnimator.JointPosition(instance, "mixamorig:RightHand"),
             MixamoAnimator.JointPosition(instance, "mixamorig:LeftFoot"),
             MixamoAnimator.JointPosition(instance, "mixamorig:RightFoot"));
     }

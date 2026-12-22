@@ -48,6 +48,7 @@ internal static class MixamoAnimator
         {
             armature.SetPoseTransforms();
             ApplyBiped(armature, actor, clip, normalized, tick);
+            RefreshArmature(armature);
         }
     }
 
@@ -66,7 +67,10 @@ internal static class MixamoAnimator
         foreach (var node in instance.Armature.LogicalNodes)
         {
             if (string.Equals(node.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                RefreshChain(node);
                 return node.ModelMatrix;
+            }
         }
         return null;
     }
@@ -228,6 +232,9 @@ internal static class MixamoAnimator
 
         if (clip != Live3DClip.Sleep && actor.Kind is not (ActorKind.Thief or ActorKind.Chicken or ActorKind.Villager or ActorKind.King or ActorKind.Princess))
             AddRotation(armature, "mixamorig:RightHand", 0.28f, 0.04f, 0);
+
+        if (clip == Live3DClip.Slash && actor.Kind == ActorKind.Hero && !actor.Mounted)
+            ApplyHeroWarriorConstraints(armature, actor);
     }
 
     private static void ApplyPersonalityIdle(ArmatureInstance armature, ActorSnapshot actor, int tick)
@@ -558,12 +565,12 @@ internal static class MixamoAnimator
         if (actor.Kind == ActorKind.Hero)
         {
             // Wide grounded warrior stance: dropped pelvis, bent knees, strike lunge.
-            AddRotation(armature, "mixamorig:LeftUpLeg", -0.48f - 0.22f * slash - 0.10f * follow, 0.12f * slash, 0.82f);
-            AddRotation(armature, "mixamorig:RightUpLeg", -0.32f - 0.42f * slash - 0.16f * follow, -0.10f * slash, -0.78f);
-            AddRotation(armature, "mixamorig:LeftLeg", 0.62f + 0.18f * slash, 0, 0);
-            AddRotation(armature, "mixamorig:RightLeg", 0.50f + 0.30f * slash + 0.10f * follow, 0, 0);
-            AddRotation(armature, "mixamorig:Hips", 0.10f + 0.12f * slash + 0.06f * follow, -0.44f * wind + 0.10f * slash + 0.05f * follow, 0);
-            AddTranslation(armature, "mixamorig:Hips", 0, -0.045f - 0.025f * slash, 0.03f * slash);
+            AddRotation(armature, "mixamorig:LeftUpLeg", -0.42f - 0.10f * slash - 0.04f * follow, 0.10f * slash, 0.78f);
+            AddRotation(armature, "mixamorig:RightUpLeg", -0.30f - 0.36f * slash - 0.12f * follow, -0.08f * slash, -0.74f);
+            AddRotation(armature, "mixamorig:LeftLeg", 0.48f + 0.08f * slash, 0, 0);
+            AddRotation(armature, "mixamorig:RightLeg", 0.46f + 0.28f * slash + 0.08f * follow, 0, 0);
+            AddRotation(armature, "mixamorig:Hips", 0.10f + 0.12f * slash + 0.06f * follow, -0.28f * wind + 0.08f * slash + 0.04f * follow, 0);
+            AddTranslation(armature, "mixamorig:Hips", 0, -0.06f - 0.025f * slash, 0.03f * slash);
             return;
         }
 
@@ -580,20 +587,20 @@ internal static class MixamoAnimator
         // wind-up, then ~30° past neutral on the follow-through.
         AddRotation(armature, "mixamorig:Spine",
             0.06f * slash + 0.10f * follow,
-            -0.64f * wind - 0.12f * mid + 0.32f * slash + 0.16f * follow,
+            -0.42f * wind - 0.10f * mid + 0.24f * slash + 0.10f * follow,
             0.04f * wind);
         AddRotation(armature, "mixamorig:Spine1", 0.03f * slash, -0.28f * wind + 0.14f * slash, 0);
         AddRotation(armature, "mixamorig:Spine2", 0.04f * slash + 0.06f * follow, -0.22f * wind + 0.12f * slash, 0);
         AddRotation(armature, "mixamorig:RightShoulder",
-            0.38f * wind + 0.22f * mid + 0.06f * slash,
+            0.18f * wind + 0.16f * mid + 0.06f * slash,
             -0.42f * wind - 0.08f * mid + 0.38f * slash + 0.10f * follow,
             -0.42f * wind + 0.22f * slash);
         AddRotation(armature, "mixamorig:RightArm",
-            0.72f * wind + 0.48f * mid + 0.26f * slash + 0.18f * follow,
+            0.48f * wind + 0.38f * mid + 0.26f * slash + 0.18f * follow,
             -0.48f * wind - 0.10f * mid + 0.18f * slash + 0.06f * follow,
-            -1.20f * wind - 0.16f * mid + 0.88f * slash + 0.18f * follow);
+            -0.92f * wind - 0.16f * mid + 0.88f * slash + 0.18f * follow);
         AddRotation(armature, "mixamorig:RightForeArm", 0.22f * wind + 0.08f * mid - 0.18f * slash - 0.08f * follow, 0, 0);
-        AddRotation(armature, "mixamorig:RightHand", -0.28f * wind - 0.38f * slash - 0.18f * follow, 0.08f * wind, -0.70f * wind + 0.04f * slash);
+        AddRotation(armature, "mixamorig:RightHand", -1.12f * wind - 0.38f * slash - 0.18f * follow, 0.08f * wind, -0.70f * wind + 0.04f * slash);
         AddRotation(armature, "mixamorig:LeftArm",
             0.22f * wind + 0.58f * mid + 0.72f * slash + 0.44f * follow,
             -0.78f * wind - 0.52f * mid - 0.62f * slash - 0.32f * follow,
@@ -607,21 +614,22 @@ internal static class MixamoAnimator
 
     private static void ApplyBackhand(ArmatureInstance armature, float wind, float mid, float slash, float follow)
     {
-        AddRotation(armature, "mixamorig:Spine", 0.06f * slash + 0.12f * follow, 0.78f * wind + 0.10f * mid - 0.95f * slash - 0.24f * follow, -0.10f * wind);
-        AddRotation(armature, "mixamorig:Spine1", 0, 0.38f * wind - 0.44f * slash, 0);
-        AddRotation(armature, "mixamorig:Spine2", 0.04f * follow, 0.30f * wind - 0.36f * slash, 0);
+        AddRotation(armature, "mixamorig:Spine", 0.06f * slash + 0.10f * follow, 0.42f * wind + 0.08f * mid - 0.55f * slash - 0.16f * follow, -0.08f * wind);
+        AddRotation(armature, "mixamorig:Spine1", 0, 0.22f * wind - 0.26f * slash, 0);
+        AddRotation(armature, "mixamorig:Spine2", 0.04f * follow, 0.18f * wind - 0.22f * slash, 0);
         AddRotation(armature, "mixamorig:RightShoulder",
-            -0.15f * wind + 0.55f * mid + 0.12f * slash,
-            0.55f * wind - 0.62f * slash,
-            0.80f * wind - 1.00f * slash);
+            0.04f * wind + 0.02f * mid,
+            0.28f * wind - 0.32f * slash,
+            0.18f * wind - 0.28f * slash);
         AddRotation(armature, "mixamorig:RightArm",
-            -0.20f * wind + 0.95f * mid + 0.50f * slash,
-            -0.70f * wind + 0.22f * slash,
-            1.25f * wind + 0.15f * mid - 1.70f * slash - 0.28f * follow);
-        AddRotation(armature, "mixamorig:RightForeArm", 0.40f * wind + 0.20f * mid + 0.40f * slash, 0, 0);
-        AddRotation(armature, "mixamorig:LeftArm", -0.25f * wind, -0.20f, 0.35f);
-        AddRotation(armature, "mixamorig:LeftForeArm", 0.70f, 0, 0);
-        AddRotation(armature, "mixamorig:Head", 0, 0.20f * wind - 0.22f * slash, 0);
+            0.10f * wind + 0.06f * mid + 0.08f * slash,
+            0.42f * wind - 0.22f * slash,
+            0.55f * wind + 0.06f * mid - 0.82f * slash - 0.12f * follow);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.22f * wind + 0.10f * mid + 0.08f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:RightHand", -0.22f * slash, 0.06f * wind, 0.40f * wind - 0.20f * slash);
+        AddRotation(armature, "mixamorig:LeftArm", 0.30f * wind + 0.36f * slash, -0.40f * wind - 0.28f * slash, -0.55f * wind - 0.32f * slash);
+        AddRotation(armature, "mixamorig:LeftForeArm", 0.85f * wind + 0.40f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:Head", 0, 0.16f * wind - 0.18f * slash, 0);
     }
 
     private static void ApplyOverhead(ArmatureInstance armature, float wind, float slash, float follow, bool twoHanded, bool heroChop = false)
@@ -881,14 +889,14 @@ internal static class MixamoAnimator
         }
         if (t < 0.44f)
         {
-            var u = (t - 0.34f) / 0.10f;
+            var u = Smooth((t - 0.34f) / 0.10f);
             wind = 1f - u;
             mid = u;
             return;
         }
         if (t < 0.50f)
         {
-            var u = (t - 0.44f) / 0.06f;
+            var u = Whip((t - 0.44f) / 0.06f);
             mid = 1f - u;
             slash = u;
             return;
@@ -898,7 +906,7 @@ internal static class MixamoAnimator
             slash = 1f;
             return;
         }
-        var v = (t - 0.58f) / 0.42f;
+        var v = Cushion((t - 0.58f) / 0.42f);
         slash = 1f - v;
         follow = v;
     }
@@ -934,6 +942,183 @@ internal static class MixamoAnimator
 
     private static void Swing(ArmatureInstance armature, string name, float radians) =>
         AddRotation(armature, name, radians, 0, 0);
+
+    private static void ApplyHeroWarriorConstraints(ArmatureInstance armature, ActorSnapshot actor)
+    {
+        var style = AttackStyleFor(actor);
+        if (style is AttackStyle.Kick or AttackStyle.Throw or AttackStyle.JumpSlash)
+            return;
+        PlantHeroFeet(armature);
+        if (style is AttackStyle.Forehand or AttackStyle.Backhand or AttackStyle.Overhead or AttackStyle.DashLunge)
+            LockOffHandToHilt(armature);
+    }
+
+    private static void PlantHeroFeet(ArmatureInstance armature)
+    {
+        const float groundY = 0.15f;
+        var leftFoot = FindNode(armature, "mixamorig:LeftFoot");
+        var rightFoot = FindNode(armature, "mixamorig:RightFoot");
+        var hips = FindNode(armature, "mixamorig:Hips");
+        if (leftFoot == null || rightFoot == null || hips == null)
+            return;
+
+        var minFoot = Math.Min(WorldPos(leftFoot).Y, WorldPos(rightFoot).Y);
+        if (minFoot > groundY + 0.005f)
+            AddTranslation(armature, "mixamorig:Hips", 0, groundY - minFoot, 0);
+
+        PlantFoot(armature, "mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot", groundY);
+        PlantFoot(armature, "mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot", groundY);
+        var maxFoot = Math.Max(WorldPos(leftFoot).Y, WorldPos(rightFoot).Y);
+        if (maxFoot > groundY + 0.012f)
+        {
+            AddTranslation(armature, "mixamorig:Hips", 0, groundY - maxFoot, 0);
+            PlantFoot(armature, "mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot", groundY);
+            PlantFoot(armature, "mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot", groundY);
+        }
+        FlattenFoot(armature, "mixamorig:LeftFoot", "mixamorig:LeftToeBase");
+        FlattenFoot(armature, "mixamorig:RightFoot", "mixamorig:RightToeBase");
+        PlantFoot(armature, "mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot", groundY);
+        PlantFoot(armature, "mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot", groundY);
+    }
+
+    private static void PlantFoot(ArmatureInstance armature, string upLeg, string leg, string foot, float groundY)
+    {
+        var footNode = FindNode(armature, foot);
+        var upNode = FindNode(armature, upLeg);
+        var legNode = FindNode(armature, leg);
+        if (footNode == null || upNode == null || legNode == null)
+            return;
+        var pos = WorldPos(footNode);
+        if (MathF.Abs(pos.Y - groundY) < 0.008f)
+            return;
+        var target = new Vector3(pos.X, groundY, pos.Z);
+        for (var i = 0; i < 12; i++)
+        {
+            RotateToward(legNode, WorldPos(footNode) - WorldPos(legNode), target - WorldPos(legNode));
+            RotateToward(upNode, WorldPos(footNode) - WorldPos(upNode), target - WorldPos(upNode));
+            if (MathF.Abs(WorldPos(footNode).Y - groundY) < 0.01f)
+                break;
+        }
+    }
+
+    private static void FlattenFoot(ArmatureInstance armature, string footName, string toeName)
+    {
+        var foot = FindNode(armature, footName);
+        var toe = FindNode(armature, toeName);
+        if (foot == null || toe == null)
+            return;
+        var footPos = WorldPos(foot);
+        var toePos = WorldPos(toe);
+        var current = toePos - footPos;
+        var planar = new Vector3(current.X, 0f, current.Z);
+        if (planar.LengthSquared() < 1e-8f)
+            planar = new Vector3(0f, 0f, 0.08f);
+        var desired = Vector3.Normalize(planar) * Math.Max(0.08f, planar.Length()) + new Vector3(0f, -0.09f, 0f);
+        RotateToward(foot, current, desired);
+    }
+
+    private static void LockOffHandToHilt(ArmatureInstance armature)
+    {
+        var rightHand = FindNode(armature, "mixamorig:RightHand");
+        var leftArm = FindNode(armature, "mixamorig:LeftArm");
+        var leftForeArm = FindNode(armature, "mixamorig:LeftForeArm");
+        if (rightHand == null || leftArm == null || leftForeArm == null)
+            return;
+        var hilt = WorldPos(rightHand);
+        var blade = hilt - WorldPos(FindNode(armature, "mixamorig:RightForeArm") ?? rightHand);
+        if (blade.LengthSquared() > 1e-6f)
+            hilt -= Vector3.Normalize(blade) * 0.045f;
+        var leftShoulder = FindNode(armature, "mixamorig:LeftShoulder");
+        var leftHand = FindNode(armature, "mixamorig:LeftHand");
+        if (leftShoulder != null)
+            RotateToward(leftShoulder, WorldPos(leftArm) - WorldPos(leftShoulder), hilt - WorldPos(leftShoulder));
+        if (leftHand == null)
+            return;
+        for (var i = 0; i < 16; i++)
+        {
+            RotateToward(leftForeArm, WorldPos(leftHand) - WorldPos(leftForeArm), hilt - WorldPos(leftForeArm));
+            RotateToward(leftArm, WorldPos(leftHand) - WorldPos(leftArm), hilt - WorldPos(leftArm));
+            if (Vector3.Distance(WorldPos(leftHand), hilt) < 0.03f)
+                break;
+        }
+    }
+
+    private static void RotateToward(NodeInstance node, Vector3 current, Vector3 desired)
+    {
+        if (current.LengthSquared() < 1e-8f || desired.LengthSquared() < 1e-8f)
+            return;
+        current = Vector3.Normalize(current);
+        desired = Vector3.Normalize(desired);
+        var axis = Vector3.Cross(current, desired);
+        var angle = MathF.Acos(Math.Clamp(Vector3.Dot(current, desired), -1f, 1f));
+        if (axis.LengthSquared() < 1e-8f || angle < 1e-4f)
+            return;
+        RotateNodeWorld(node, Vector3.Normalize(axis), angle);
+    }
+
+    private static void RotateNodeWorld(NodeInstance node, Vector3 axis, float radians)
+    {
+        if (node == null || MathF.Abs(radians) < 1e-5f)
+            return;
+        RefreshChain(node);
+        var world = node.ModelMatrix;
+        if (!Matrix4x4.Decompose(world, out var scale, out var rot, out var trans))
+            return;
+        var next = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(axis, radians) * rot);
+        var newWorld = Matrix4x4.CreateScale(scale) * Matrix4x4.CreateFromQuaternion(next) * Matrix4x4.CreateTranslation(trans);
+        var parent = node.VisualParent;
+        if (parent == null)
+        {
+            node.LocalMatrix = newWorld;
+            return;
+        }
+        RefreshChain(parent);
+        if (!Matrix4x4.Invert(parent.ModelMatrix, out var invParent))
+            return;
+        node.LocalMatrix = newWorld * invParent;
+    }
+
+    private static Vector3 WorldPos(NodeInstance node)
+    {
+        if (node == null)
+            return Vector3.Zero;
+        RefreshChain(node);
+        var m = node.ModelMatrix;
+        return new Vector3(m.M41, m.M42, m.M43);
+    }
+
+    private static void RefreshArmature(ArmatureInstance armature)
+    {
+        foreach (var node in armature.LogicalNodes)
+            RefreshChain(node);
+    }
+
+    private static void RefreshChain(NodeInstance node)
+    {
+        if (node == null)
+            return;
+        if (node.VisualParent != null)
+            RefreshChain(node.VisualParent);
+        node.LocalMatrix = node.LocalMatrix;
+    }
+
+    private static float Smooth(float u)
+    {
+        u = Math.Clamp(u, 0f, 1f);
+        return u * u * (3f - 2f * u);
+    }
+
+    private static float Whip(float u)
+    {
+        u = Math.Clamp(u, 0f, 1f);
+        return u * u * (3f - 2f * u) * 0.35f + u * 0.65f;
+    }
+
+    private static float Cushion(float v)
+    {
+        v = Math.Clamp(v, 0f, 1f);
+        return 1f - (1f - v) * (1f - v);
+    }
 
     private static void AddRotation(ArmatureInstance armature, string name, float x, float y, float z)
     {
