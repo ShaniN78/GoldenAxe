@@ -6,10 +6,26 @@ namespace GoldenAxe;
 /// <summary>Places a static weapon or shield mesh into a Mixamo hand / forearm socket.</summary>
 internal static class WeaponBinder
 {
+    public const float WeaponScale = 0.70f;
+
+    /// <summary>
+    /// Blender RightHand-local sword transform from ido_animated_meta.json,
+    /// converted from Blender Z-up bone space into the glTF Y-up hand frame.
+    /// </summary>
+    public static readonly Matrix4x4 IdoSwordHandLocal = BuildIdoSwordHandLocal();
+
     public static void Transform(GltfPrimitive primitive, Matrix4x4 socket, Vector3 palmWorld, Vector3 bladeDir,
         float characterScale, bool shield, Span<float> positions, Span<float> normals)
     {
-        var world = shield ? ShieldGrip(socket, palmWorld) : WeaponGrip(primitive, palmWorld, bladeDir);
+        Transform(primitive, socket, palmWorld, bladeDir, characterScale, shield, positions, normals, handLocal: false);
+    }
+
+    public static void Transform(GltfPrimitive primitive, Matrix4x4 socket, Vector3 palmWorld, Vector3 bladeDir,
+        float characterScale, bool shield, Span<float> positions, Span<float> normals, bool handLocal)
+    {
+        var world = shield ? ShieldGrip(socket, palmWorld)
+            : handLocal ? IdoSwordHandLocal * socket
+            : WeaponGrip(primitive, palmWorld, bladeDir);
         var count = primitive.Positions.Length / 3;
         for (var i = 0; i < count; i++)
         {
@@ -29,21 +45,14 @@ internal static class WeaponBinder
     }
 
     /// <summary>
-    /// Meshy weapons are centred on the mesh origin and run along +Y, with the handle at -Y.
-    /// Seat the handle centroid in the palm and aim +Y out through the knuckles.
+    /// Meshy weapons run along +Y with the handle at -Y. Seat the leather-grip
+    /// center (just below a detected crossguard, otherwise the handle centroid)
+    /// in the palm and aim +Y out through the knuckles.
     /// </summary>
     private static Matrix4x4 WeaponGrip(GltfPrimitive primitive, Vector3 palmWorld, Vector3 bladeDir)
     {
-        float minY = float.PositiveInfinity, maxY = float.NegativeInfinity;
-        for (var i = 1; i < primitive.Positions.Length; i += 3)
-        {
-            var y = primitive.Positions[i];
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
-        }
-        var length = Math.Max(0.2f, maxY - minY);
-        var handle = HandleCentroid(primitive, minY, length);
-        var oriented = Matrix4x4.CreateScale(0.70f) * AlignY(bladeDir, Vector3.UnitY);
+        var handle = RightGripPoint(primitive);
+        var oriented = Matrix4x4.CreateScale(WeaponScale) * AlignY(bladeDir, Vector3.UnitY);
         var handleLocal = Vector3.Transform(handle, oriented);
         return oriented * Matrix4x4.CreateTranslation(palmWorld - handleLocal);
     }
@@ -53,7 +62,7 @@ internal static class WeaponBinder
         Span<float> positions, Span<float> normals)
     {
         var side = facing < 0 ? -10f : 10f;
-        var world = Matrix4x4.CreateScale(shield ? 0.36f : 0.70f) *
+        var world = Matrix4x4.CreateScale(shield ? 0.36f : WeaponScale) *
                     Matrix4x4.CreateRotationZ(MathF.PI * 0.5f) *
                     Matrix4x4.CreateRotationY(facing < 0 ? 0.4f : -0.4f) *
                     Matrix4x4.CreateTranslation(side, 1.2f, 6f);
@@ -75,6 +84,37 @@ internal static class WeaponBinder
         }
     }
 
+    public static Vector3 RightGripPoint(GltfPrimitive primitive)
+    {
+        Measure(primitive, out var minY, out var maxY, out var guardY, out var pommelY);
+        if (guardY > pommelY + 0.04f)
+        {
+            // Leather sits between the pommel and the crossguard. The right fist
+            // wraps the upper leather, just below the guard — never the pommel tip.
+            var y = guardY - 0.045f;
+            return CentroidNear(primitive, y, 0.035f);
+        }
+        var length = Math.Max(0.2f, maxY - minY);
+        return HandleCentroid(primitive, minY, length);
+    }
+
+    public static Vector3 LowerGripPoint(GltfPrimitive primitive)
+    {
+        Measure(primitive, out _, out _, out var guardY, out var pommelY);
+        if (guardY > pommelY + 0.04f)
+        {
+            var y = pommelY + (guardY - pommelY) * 0.38f;
+            return CentroidNear(primitive, y, 0.04f);
+        }
+        return RightGripPoint(primitive);
+    }
+
+    public static Vector3 GripWorld(GltfPrimitive primitive, Vector3 palmWorld, Vector3 bladeDir, Vector3 localPoint)
+    {
+        var world = WeaponGrip(primitive, palmWorld, bladeDir);
+        return Vector3.Transform(localPoint, world);
+    }
+
     private static Matrix4x4 ShieldGrip(Matrix4x4 socket, Vector3 palmWorld)
     {
         var oriented = Matrix4x4.CreateScale(0.36f) *
@@ -87,6 +127,26 @@ internal static class WeaponBinder
     {
         var handleLocal = Vector3.Transform(handlePoint, oriented);
         return oriented * Matrix4x4.CreateTranslation(palmWorld - handleLocal);
+    }
+
+    private static Matrix4x4 BuildIdoSwordHandLocal()
+    {
+        // ido_animated_meta.json blender_bone_head_local. The recorded matrix
+        // seats Blender sword -Z at the fist. The exported glTF sword uses -Y
+        // for that same grip, so convert glTF (x, y, z) to Blender (x, -z, y)
+        // before applying the RightHand-local transform. The loaded hand frame
+        // already matches the recorded fist center, so no second basis change.
+        var blender = new Matrix4x4(
+            0f, 0.683651f, -0.150403f, 0f,
+            -0.7f, 0f, 0f, 0f,
+            0f, 0.150403f, 0.683651f, 0f,
+            -0.036f, 0.174714f, 0.364335f, 1f);
+        var gltfToBlenderSword = new Matrix4x4(
+            1f, 0f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, -1f, 0f, 0f,
+            0f, 0f, 0f, 1f);
+        return gltfToBlenderSword * blender;
     }
 
     private static Matrix4x4 AlignY(Vector3 bladeDir, Vector3 twistHint)
@@ -104,6 +164,69 @@ internal static class WeaponBinder
             y.X, y.Y, y.Z, 0,
             z.X, z.Y, z.Z, 0,
             0, 0, 0, 1);
+    }
+
+    private static void Measure(GltfPrimitive primitive, out float minY, out float maxY, out float guardY, out float pommelY)
+    {
+        minY = float.PositiveInfinity;
+        maxY = float.NegativeInfinity;
+        for (var i = 1; i < primitive.Positions.Length; i += 3)
+        {
+            var y = primitive.Positions[i];
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+        pommelY = minY;
+        guardY = float.NaN;
+        var length = Math.Max(0.2f, maxY - minY);
+        const int slices = 28;
+        var spans = new float[slices];
+        var counts = new int[slices];
+        for (var i = 0; i < primitive.Positions.Length; i += 3)
+        {
+            var y = primitive.Positions[i + 1];
+            var s = Math.Clamp((int)((y - minY) / length * slices), 0, slices - 1);
+            spans[s] = Math.Max(spans[s], MathF.Abs(primitive.Positions[i]));
+            counts[s]++;
+        }
+        var handleSpan = 0f;
+        var handleN = 0;
+        for (var s = 1; s <= 4; s++)
+        {
+            if (counts[s] == 0)
+                continue;
+            handleSpan += spans[s];
+            handleN++;
+        }
+        handleSpan = handleN == 0 ? 0.08f : handleSpan / handleN;
+        for (var s = 3; s < slices / 2; s++)
+        {
+            if (counts[s] < 8)
+                continue;
+            if (spans[s] > handleSpan * 2.1f)
+            {
+                guardY = minY + length * s / slices;
+                break;
+            }
+        }
+        if (float.IsNaN(guardY))
+            guardY = minY;
+    }
+
+    private static Vector3 CentroidNear(GltfPrimitive primitive, float y, float radius)
+    {
+        double x = 0, yy = 0, z = 0;
+        var n = 0;
+        for (var i = 0; i < primitive.Positions.Length; i += 3)
+        {
+            if (MathF.Abs(primitive.Positions[i + 1] - y) > radius)
+                continue;
+            x += primitive.Positions[i];
+            yy += primitive.Positions[i + 1];
+            z += primitive.Positions[i + 2];
+            n++;
+        }
+        return n == 0 ? new Vector3(0f, y, 0f) : new Vector3((float)(x / n), (float)(yy / n), (float)(z / n));
     }
 
     private static Vector3 HandleCentroid(GltfPrimitive primitive, float minY, float length)

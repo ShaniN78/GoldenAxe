@@ -46,7 +46,9 @@ internal static class Live3DDefeat
         return Math.Clamp(age / (float)StoneFadeTicks, 0f, 1f);
     }
 
-    public static int PoseTick(ActorSnapshot actor, int tickCount) => IsLying(actor) ? 0 : tickCount;
+    public static int PoseTick(ActorSnapshot actor, int tickCount) =>
+        IsLying(actor) && !MixamoAnimator.IsCryingVillager(actor) ? 0 : tickCount;
 
-    public static float PoseTime(ActorSnapshot actor, float time) => IsLying(actor) ? 1f : time;
+    public static float PoseTime(ActorSnapshot actor, float time) =>
+        IsLying(actor) && !MixamoAnimator.IsCryingVillager(actor) ? 1f : time;
 }

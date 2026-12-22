@@ -59,8 +59,16 @@ public class Live3DTests
             Assert.That(model.JointCount, Is.GreaterThanOrEqualTo(name.Contains("dragon") ? 75 : 28), name);
             if (!name.Contains("dragon"))
             {
-                Assert.That(model.ClipIndex.ContainsKey("Walking"), Is.True, name + " missing Walking");
-                Assert.That(model.ClipIndex.ContainsKey("Running"), Is.True, name + " missing Running");
+                if (name.Contains("ido"))
+                {
+                    foreach (var clip in new[] { "Idle", "Walk", "Run", "Jump", "Attack", "JumpAttack", "Dash", "Magic", "Hurt", "Sleep" })
+                        Assert.That(model.ClipIndex.ContainsKey(clip), Is.True, name + " missing " + clip);
+                }
+                else
+                {
+                    Assert.That(model.ClipIndex.ContainsKey("Walking"), Is.True, name + " missing Walking");
+                    Assert.That(model.ClipIndex.ContainsKey("Running"), Is.True, name + " missing Running");
+                }
                 Assert.That(gltf.LogicalNodes.Any(n => n.Name == "mixamorig:RightHand"), Is.True, name);
             }
         }

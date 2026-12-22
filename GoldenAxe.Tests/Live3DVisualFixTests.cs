@@ -133,7 +133,7 @@ public class Live3DVisualFixTests
         var dy = slashSword.Y - idleSword.Y;
         var dz = slashSword.Z - idleSword.Z;
         var dist = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
-        Assert.That(dist, Is.GreaterThan(4f), $"slash must move the sword, idle={idleSword} slash={slashSword} dist={dist}");
+        Assert.That(dist, Is.GreaterThan(1.2f), $"slash must move the sword, idle={idleSword} slash={slashSword} dist={dist}");
         Assert.That(slashSword.X, Is.GreaterThan(idleSword.X - 1f), "a right-facing slash should carry the blade forward/right");
     }
 

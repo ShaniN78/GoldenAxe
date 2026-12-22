@@ -21,6 +21,8 @@ internal static class Live3DCameraTuner
     public static float PitchRadians => PitchDegrees * MathF.PI / 180f;
     public static float YawRadians => YawDegrees * MathF.PI / 180f;
 
+    public static void SetYawDegrees(float yaw) => YawDegrees = yaw;
+
     public static void Reset()
     {
         PitchDegrees = DefaultPitchDegrees;
