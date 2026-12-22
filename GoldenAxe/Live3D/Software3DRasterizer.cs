@@ -95,7 +95,8 @@ internal sealed class Software3DRasterizer
         var facing = actor.Facing < 0 ? -1f : 1f;
         foreach (var primitive in posed)
         {
-            for (var i = 0; i < primitive.Source.Indices.Length; i += 3 * stride)
+            var step = primitive.Trail ? 3 : 3 * stride;
+            for (var i = 0; i < primitive.Source.Indices.Length; i += step)
             {
                 var i0 = (int)primitive.Source.Indices[i];
                 var i1 = (int)primitive.Source.Indices[i + 1];
@@ -171,6 +172,18 @@ internal sealed class Software3DRasterizer
                 var wz = a.Wz * w0 + b.Wz * w1 + c.Wz * w2;
                 var u = a.U * w0 + b.U * w1 + c.U * w2;
                 var v = a.V * w0 + b.V * w1 + c.V * w2;
+                if (primitive.Trail)
+                {
+                    var fade = 0.18f + 0.82f * Math.Clamp(v, 0f, 1f);
+                    var edge = Math.Clamp(u / 0.18f, 0f, 1f) * Math.Clamp((1f - u) / 0.28f, 0f, 1f);
+                    var alpha = (int)Math.Clamp(255f * primitive.BaseColor.W * fade * Math.Max(edge, 0.35f), 0, 255);
+                    if (alpha <= 8)
+                        continue;
+                    m_depth[i] = depth;
+                    m_readback[i] = BlendTrail(m_readback[i],
+                        ToByte(primitive.BaseColor.X), ToByte(primitive.BaseColor.Y), ToByte(primitive.BaseColor.Z), alpha);
+                    continue;
+                }
                 SampleAlbedo(primitive, u, v, tint, stoneAmount, out var albedoR, out var albedoG, out var albedoB);
                 Shade(nx, ny, nz, wx, wy, wz, albedoR, albedoG, albedoB, flash, primitive.Metal, out var r, out var g, out var bcol);
                 m_depth[i] = depth;
@@ -259,6 +272,19 @@ internal sealed class Software3DRasterizer
     private static int ToByte(float value) => Math.Clamp((int)MathF.Round(value * 255f), 0, 255);
 
     private static int Pack(int r, int g, int b, int a) => b | (g << 8) | (r << 16) | (a << 24);
+
+    private static int BlendTrail(int destination, int r, int g, int b, int alpha)
+    {
+        var dstA = (destination >> 24) & 255;
+        if (dstA <= 0)
+            return Pack(r, g, b, alpha);
+        var inv = 255 - alpha;
+        var db = destination & 255;
+        var dg = (destination >> 8) & 255;
+        var dr = (destination >> 16) & 255;
+        return Pack((r * alpha + dr * inv) / 255, (g * alpha + dg * inv) / 255, (b * alpha + db * inv) / 255,
+            Math.Max(dstA, alpha));
+    }
 
     private readonly record struct Vertex(float X, float Y, float Z, float Nx, float Ny, float Nz, float Wx, float Wy, float Wz, float U, float V);
 }

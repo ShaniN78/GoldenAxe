@@ -116,7 +116,7 @@ public class Live3DAnimationTests
     {
         AssertWideSwing(0, ActorKind.Hero, Moves.Ax, 0x13, Moves.Ax.Attacks[0], "Ido");
         AssertWideSwing(1, ActorKind.Hero, HeroDefinition.All[1].Moves, 0x14, HeroDefinition.All[1].Moves.Attacks[0], "Tyris");
-        AssertWideSwing(2, ActorKind.Hero, HeroDefinition.All[2].Moves, 0x15, HeroDefinition.All[2].Moves.Attacks[3], "Gilius");
+        AssertWideSwing(2, ActorKind.Hero, HeroDefinition.All[2].Moves, 0x15, HeroDefinition.All[2].Moves.Attacks[2], "Gilius");
         AssertWideSwing(0, ActorKind.Heninger, Moves.Heninger, 0x1a, Moves.Heninger.Attacks[0], "Heninger");
         AssertWideSwing(0, ActorKind.BadBrother, Moves.Brother, 0x38, Moves.Brother.Attacks[0], "BadBrother smash");
         AssertWideSwing(0, ActorKind.BadBrother, Moves.Brother, 0x38, Moves.Brother.Attacks[1], "BadBrother sweep");
@@ -217,11 +217,12 @@ public class Live3DAnimationTests
     {
         if (actor.AttackContactStep < 0 || actor.StepDurations == null || actor.StepDurations.Length == 0)
             return 0.5f;
+        var skip = AnimationDriver.SkippedAttackSetupTicks(actor);
         var ticks = 0;
         var last = Math.Min(actor.AttackContactStep, actor.StepDurations.Length);
         for (var i = 0; i < last; i++)
             ticks += actor.StepDurations[i];
-        return Math.Clamp(ticks / (float)Math.Max(1, actor.ScriptTicks), 0.18f, 0.92f);
+        return Math.Clamp((ticks - skip) / (float)Math.Max(1, actor.ScriptTicks - skip), 0.18f, 0.92f);
     }
 
     [Test]
@@ -275,7 +276,7 @@ public class Live3DAnimationTests
         MixamoAnimator.Pose(instance, model, snap, clip, AnimationDriver.NormalizedTime(snap), null, 0, 0);
         var palm = MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4") * model.Scale;
         var weapon = models.TryLoad(binding.Weapon);
-        var handle = HandleCentroid(weapon, posed[^1]);
+        var handle = HandleCentroid(weapon, WeaponMesh(posed));
         Assert.That(Vector3.Distance(handle, palm), Is.LessThan(0.85f),
             $"{label} handle must sit in the palm centroid, dist={Vector3.Distance(handle, palm)}");
     }
@@ -312,8 +313,8 @@ public class Live3DAnimationTests
         var weapon = models.TryLoad(binding.Weapon);
         var draw = new Live3DActorDraw(models);
         var posed = draw.Pose(model, binding, snap, Live3DClip.Slash, AnimationDriver.NormalizedTime(snap), null, 0, 0, false);
-        var handle = HandleCentroid(weapon, posed[^1]);
-        var head = HeadCentroid(weapon, posed[^1]);
+        var handle = HandleCentroid(weapon, WeaponMesh(posed));
+        var head = HeadCentroid(weapon, WeaponMesh(posed));
         var blade = Vector3.Normalize(head - handle);
         var instance = model.Template.CreateInstance();
         MixamoAnimator.Pose(instance, model, snap, Live3DClip.Slash, AnimationDriver.NormalizedTime(snap), null, 0, 0);
@@ -337,6 +338,16 @@ public class Live3DAnimationTests
             Assert.That(head.Z, Is.GreaterThan(shoulder.Z + 4f),
                 $"hammer head must sit in front of the shoulder, not behind it, headZ={head.Z} shoulderZ={shoulder.Z}");
         }
+    }
+
+    private static PosedPrimitive WeaponMesh(System.Collections.Generic.List<PosedPrimitive> posed)
+    {
+        for (var i = posed.Count - 1; i >= 0; i--)
+        {
+            if (!posed[i].Trail)
+                return posed[i];
+        }
+        return posed[^1];
     }
 
     private static Vector3 HeadCentroid(GltfModel weapon, PosedPrimitive posed)

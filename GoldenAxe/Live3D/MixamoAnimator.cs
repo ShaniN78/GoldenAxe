@@ -108,8 +108,10 @@ internal static class MixamoAnimator
     /// <summary>
     /// Blade / hammer axis: out through the knuckles, biased forward when the arm hangs
     /// so idle weapons stay ready instead of stabbing the dirt.
+    /// Combat swings keep the true arm axis so a back-cocked wind-up can sit behind the torso.
     /// </summary>
-    public static Vector3 BladeDirection(SceneInstance instance, string forearmName, string handName, string tipName)
+    public static Vector3 BladeDirection(SceneInstance instance, string forearmName, string handName, string tipName,
+        bool combatSwing = false)
     {
         var forearm = JointPosition(instance, forearmName);
         var hand = JointPosition(instance, handName);
@@ -118,7 +120,7 @@ internal static class MixamoAnimator
         if (along.LengthSquared() < 1e-8f)
             along = Vector3.UnitZ;
         along = Vector3.Normalize(along);
-        if (along.Y >= -0.12f)
+        if (combatSwing || along.Y >= -0.12f)
             return along;
         // A hanging idle arm would otherwise aim the blade into the dirt.
         var ready = Vector3.Normalize(new Vector3(along.X * 0.22f, 0.28f, 1f));
@@ -511,7 +513,7 @@ internal static class MixamoAnimator
     {
         var style = AttackStyleFor(actor);
         var t = ContactAlignedTime(actor, normalized);
-        SlashPose(t, out var wind, out var slash, out var follow);
+        SlashPose(t, out var wind, out var mid, out var slash, out var follow);
         AddRotation(armature, "mixamorig:RightArm", 0.22f, 0.10f, -0.32f);
         AddRotation(armature, "mixamorig:RightForeArm", 0.40f, 0, 0);
         AddRotation(armature, "mixamorig:RightHand", 0.35f, 0.08f, -0.04f);
@@ -521,11 +523,11 @@ internal static class MixamoAnimator
         switch (style)
         {
             case AttackStyle.Backhand:
-                ApplyBackhand(armature, wind, slash, follow);
+                ApplyBackhand(armature, wind, mid, slash, follow);
                 break;
             case AttackStyle.Overhead:
             case AttackStyle.HammerSmash:
-                ApplyOverhead(armature, wind, slash, follow, style == AttackStyle.HammerSmash);
+                ApplyOverhead(armature, wind, slash, follow, style == AttackStyle.HammerSmash, actor.Kind == ActorKind.Hero);
                 break;
             case AttackStyle.JumpSlash:
                 ApplyJumpSlash(armature, wind, slash, follow);
@@ -545,7 +547,7 @@ internal static class MixamoAnimator
                 ApplyHeavySweep(armature, wind, slash, follow, style);
                 break;
             default:
-                ApplyForehand(armature, wind, slash, follow, actor);
+                ApplyForehand(armature, wind, mid, slash, follow, actor);
                 break;
         }
         _ = tick;
@@ -557,22 +559,27 @@ internal static class MixamoAnimator
         AddRotation(armature, "mixamorig:RightUpLeg", -0.10f * wind - 0.28f * slash - 0.12f * follow, 0, -0.14f);
         AddRotation(armature, "mixamorig:LeftLeg", 0.28f * wind + 0.12f * slash, 0, 0);
         AddRotation(armature, "mixamorig:RightLeg", 0.18f * wind + 0.32f * slash, 0, 0);
-        AddRotation(armature, "mixamorig:Hips", 0.04f * slash, -0.28f * wind + 0.34f * slash + 0.12f * follow, 0);
+        AddRotation(armature, "mixamorig:Hips", 0.04f * slash, -0.40f * wind + 0.42f * slash + 0.14f * follow, 0);
     }
 
-    private static void ApplyForehand(ArmatureInstance armature, float wind, float slash, float follow, ActorSnapshot actor)
+    private static void ApplyForehand(ArmatureInstance armature, float wind, float mid, float slash, float follow, ActorSnapshot actor)
     {
-        AddRotation(armature, "mixamorig:Spine", 0.06f * slash + 0.10f * follow, -0.42f * wind + 0.50f * slash + 0.18f * follow, 0.04f * wind);
-        AddRotation(armature, "mixamorig:Spine1", 0.03f * slash, -0.20f * wind + 0.26f * slash, 0);
-        AddRotation(armature, "mixamorig:Spine2", 0.04f * slash + 0.06f * follow, -0.16f * wind + 0.22f * slash, 0);
-        // Keep the weapon arm on the hero's right / front. Large -X shoulder plus +Z arm folded the hand behind the head.
-        AddRotation(armature, "mixamorig:RightShoulder", 0.10f * wind - 0.18f * slash, -0.16f * wind + 0.50f * slash + 0.12f * follow, -0.22f * wind + 0.42f * slash + 0.08f * follow);
+        AddRotation(armature, "mixamorig:Spine",
+            0.06f * slash + 0.10f * follow,
+            -0.58f * wind - 0.12f * mid + 0.50f * slash + 0.18f * follow,
+            0.04f * wind);
+        AddRotation(armature, "mixamorig:Spine1", 0.03f * slash, -0.28f * wind + 0.26f * slash, 0);
+        AddRotation(armature, "mixamorig:Spine2", 0.04f * slash + 0.06f * follow, -0.22f * wind + 0.22f * slash, 0);
+        AddRotation(armature, "mixamorig:RightShoulder",
+            0.38f * wind + 0.78f * mid - 0.28f * slash - 0.12f * follow,
+            -0.42f * wind - 0.08f * mid + 0.55f * slash + 0.14f * follow,
+            -0.42f * wind + 0.48f * slash + 0.10f * follow);
         AddRotation(armature, "mixamorig:RightArm",
-            0.22f * wind - 0.08f * slash,
-            0.10f * wind + 0.22f * slash,
-            -0.78f * wind + 0.55f * slash + 0.12f * follow);
-        AddRotation(armature, "mixamorig:RightForeArm", 0.22f * wind + 0.28f * slash, 0, 0);
-        AddRotation(armature, "mixamorig:RightHand", 0.06f * slash, 0.08f * wind, 0);
+            0.72f * wind + 1.15f * mid - 0.28f * slash - 0.22f * follow,
+            -0.48f * wind - 0.10f * mid + 0.18f * slash + 0.08f * follow,
+            -1.20f * wind - 0.18f * mid + 0.70f * slash + 0.16f * follow);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.22f * wind + 0.10f * mid + 0.18f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:RightHand", -0.28f * wind + 0.06f * slash, 0.08f * wind, -0.70f * wind);
         AddRotation(armature, "mixamorig:LeftArm", 0.28f * wind + 0.10f * slash, 0.22f * wind, 0.40f);
         AddRotation(armature, "mixamorig:LeftForeArm", 0.70f, 0, 0);
         AddRotation(armature, "mixamorig:Head", -0.04f * wind + 0.06f * slash, -0.08f * wind + 0.10f * slash, 0);
@@ -580,33 +587,38 @@ internal static class MixamoAnimator
             AddRotation(armature, "mixamorig:LeftForeArm", 0.25f, 0, 0);
     }
 
-    private static void ApplyBackhand(ArmatureInstance armature, float wind, float slash, float follow)
+    private static void ApplyBackhand(ArmatureInstance armature, float wind, float mid, float slash, float follow)
     {
-        AddRotation(armature, "mixamorig:Spine", 0.06f * slash + 0.12f * follow, 0.62f * wind - 0.85f * slash - 0.22f * follow, -0.08f * wind);
-        AddRotation(armature, "mixamorig:Spine1", 0, 0.30f * wind - 0.40f * slash, 0);
-        AddRotation(armature, "mixamorig:Spine2", 0.04f * follow, 0.24f * wind - 0.34f * slash, 0);
-        AddRotation(armature, "mixamorig:RightShoulder", -0.25f * wind + 0.15f * slash, 0.40f * wind - 0.55f * slash, 0.65f * wind - 0.90f * slash);
+        AddRotation(armature, "mixamorig:Spine", 0.06f * slash + 0.12f * follow, 0.78f * wind + 0.10f * mid - 0.95f * slash - 0.24f * follow, -0.10f * wind);
+        AddRotation(armature, "mixamorig:Spine1", 0, 0.38f * wind - 0.44f * slash, 0);
+        AddRotation(armature, "mixamorig:Spine2", 0.04f * follow, 0.30f * wind - 0.36f * slash, 0);
+        AddRotation(armature, "mixamorig:RightShoulder",
+            -0.15f * wind + 0.55f * mid + 0.12f * slash,
+            0.55f * wind - 0.62f * slash,
+            0.80f * wind - 1.00f * slash);
         AddRotation(armature, "mixamorig:RightArm",
-            -0.35f * wind + 0.55f * slash,
-            -0.45f * wind + 0.20f * slash,
-            1.05f * wind - 1.55f * slash - 0.25f * follow);
-        AddRotation(armature, "mixamorig:RightForeArm", 0.25f * wind + 0.45f * slash, 0, 0);
+            -0.20f * wind + 0.95f * mid + 0.50f * slash,
+            -0.70f * wind + 0.22f * slash,
+            1.25f * wind + 0.15f * mid - 1.70f * slash - 0.28f * follow);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.40f * wind + 0.20f * mid + 0.40f * slash, 0, 0);
         AddRotation(armature, "mixamorig:LeftArm", -0.25f * wind, -0.20f, 0.35f);
-        AddRotation(armature, "mixamorig:Head", 0, 0.16f * wind - 0.20f * slash, 0);
+        AddRotation(armature, "mixamorig:LeftForeArm", 0.70f, 0, 0);
+        AddRotation(armature, "mixamorig:Head", 0, 0.20f * wind - 0.22f * slash, 0);
     }
 
-    private static void ApplyOverhead(ArmatureInstance armature, float wind, float slash, float follow, bool twoHanded)
+    private static void ApplyOverhead(ArmatureInstance armature, float wind, float slash, float follow, bool twoHanded, bool heroChop = false)
     {
-        AddRotation(armature, "mixamorig:Spine", -0.22f * wind + 0.16f * slash + 0.10f * follow, 0, 0);
+        var lift = heroChop ? 1.12f : 1f;
+        AddRotation(armature, "mixamorig:Spine", -0.22f * wind * lift + 0.16f * slash + 0.10f * follow, heroChop ? -0.18f * wind + 0.16f * slash : 0, 0);
         AddRotation(armature, "mixamorig:Spine1", -0.10f * wind + 0.08f * slash, 0, 0);
         AddRotation(armature, "mixamorig:Spine2", -0.08f * wind + 0.06f * slash, 0, 0);
-        // Windup lifts the hammer overhead; the strike drives it forward in front of the chest.
-        AddRotation(armature, "mixamorig:RightShoulder", 1.15f * wind + 0.05f * slash - 0.30f * follow, 0.22f * wind + 0.32f * slash, -0.08f * slash);
+        // Windup lifts the weapon overhead / behind; the strike drives it forward in front of the chest.
+        AddRotation(armature, "mixamorig:RightShoulder", 1.15f * wind * lift + 0.05f * slash - 0.30f * follow, 0.22f * wind + 0.32f * slash, -0.08f * slash);
         AddRotation(armature, "mixamorig:RightArm",
-            1.25f * wind + 0.12f * slash - 0.28f * follow,
-            0.12f * wind + 0.18f * slash,
+            1.25f * wind * lift + 0.12f * slash - 0.28f * follow,
+            (heroChop ? -0.28f : 0.12f) * wind + 0.18f * slash,
             -0.32f * wind + 0.30f * slash);
-        AddRotation(armature, "mixamorig:RightForeArm", 0.20f * wind + 0.18f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.28f * wind + 0.16f * slash, 0, 0);
         AddRotation(armature, "mixamorig:RightHand", 0.34f, 0.06f, 0);
         AddRotation(armature, "mixamorig:LeftArm",
             twoHanded ? 0.95f * wind + 0.45f * slash - 0.10f * follow : 0.32f,
@@ -615,7 +627,7 @@ internal static class MixamoAnimator
         AddRotation(armature, "mixamorig:LeftForeArm", twoHanded ? 0.28f * wind + 0.16f * slash : 0.55f, 0, 0);
         AddRotation(armature, "mixamorig:LeftShoulder", twoHanded ? 0.70f * wind + 0.20f * slash : 0.08f, 0, 0);
         AddRotation(armature, "mixamorig:Head", -0.16f * wind + 0.08f * slash, 0, 0);
-        AddRotation(armature, "mixamorig:Hips", -0.06f * wind + 0.08f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:Hips", -0.06f * wind + 0.08f * slash, heroChop ? -0.16f * wind + 0.20f * slash : 0, 0);
     }
 
     private static void ApplyJumpSlash(ArmatureInstance armature, float wind, float slash, float follow)
@@ -624,16 +636,20 @@ internal static class MixamoAnimator
         AddRotation(armature, "mixamorig:RightUpLeg", -0.45f, 0, -0.10f);
         AddRotation(armature, "mixamorig:LeftLeg", 0.80f, 0, 0);
         AddRotation(armature, "mixamorig:RightLeg", 0.55f, 0, 0);
-        ApplyOverhead(armature, Math.Max(wind, 0.35f), slash, follow, false);
-        AddRotation(armature, "mixamorig:Spine", 0.18f * slash, 0, 0);
+        ApplyOverhead(armature, Math.Max(wind, 0.70f), slash, follow, false, true);
+        AddRotation(armature, "mixamorig:Spine", 0.22f * slash, 0, 0);
     }
 
     private static void ApplyDashLunge(ArmatureInstance armature, float wind, float slash, float follow)
     {
-        AddRotation(armature, "mixamorig:Spine", 0.32f + 0.10f * slash, -0.12f * wind + 0.18f * slash, 0);
-        AddRotation(armature, "mixamorig:Hips", 0.12f, 0, 0);
-        AddRotation(armature, "mixamorig:RightArm", 0.55f + 0.35f * slash, 0.25f, -0.85f - 0.25f * slash);
-        AddRotation(armature, "mixamorig:RightForeArm", 0.20f, 0, 0);
+        AddRotation(armature, "mixamorig:Spine", 0.30f + 0.12f * slash, -0.28f * wind + 0.36f * slash, 0);
+        AddRotation(armature, "mixamorig:Hips", 0.12f, -0.12f * wind + 0.16f * slash, 0);
+        AddRotation(armature, "mixamorig:RightShoulder", 0.18f * wind, -0.30f * wind + 0.40f * slash, -0.16f * wind + 0.22f * slash);
+        AddRotation(armature, "mixamorig:RightArm",
+            0.35f * wind + 0.20f * slash,
+            -0.45f * wind + 0.30f * slash,
+            -1.05f * wind + 0.55f * slash);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.28f * wind + 0.12f * slash, 0, 0);
         AddRotation(armature, "mixamorig:LeftArm", 0.25f, -0.35f, 0.55f);
         AddRotation(armature, "mixamorig:LeftUpLeg", -0.55f, 0, 0.08f);
         AddRotation(armature, "mixamorig:RightUpLeg", 0.35f, 0, -0.08f);
@@ -665,16 +681,16 @@ internal static class MixamoAnimator
 
     private static void ApplyHeavySweep(ArmatureInstance armature, float wind, float slash, float follow, AttackStyle style)
     {
-        var reach = style == AttackStyle.ClubBash ? 1.05f : 1.15f;
-        AddRotation(armature, "mixamorig:Spine", 0.08f * slash + 0.10f * follow, -0.40f * wind + 0.48f * slash + 0.16f * follow, 0.06f * wind);
-        AddRotation(armature, "mixamorig:Spine1", 0.04f * slash, -0.18f * wind + 0.24f * slash, 0);
-        AddRotation(armature, "mixamorig:Spine2", 0.05f * follow, -0.14f * wind + 0.20f * slash, 0);
-        AddRotation(armature, "mixamorig:RightShoulder", 0.22f * wind + 0.10f * slash, -0.28f * wind + 0.30f * slash, -0.28f * wind + 0.50f * slash);
+        var reach = style == AttackStyle.ClubBash ? 1.05f : 1.20f;
+        AddRotation(armature, "mixamorig:Spine", 0.08f * slash + 0.10f * follow, -0.55f * wind + 0.62f * slash + 0.18f * follow, 0.06f * wind);
+        AddRotation(armature, "mixamorig:Spine1", 0.04f * slash, -0.24f * wind + 0.30f * slash, 0);
+        AddRotation(armature, "mixamorig:Spine2", 0.05f * follow, -0.18f * wind + 0.24f * slash, 0);
+        AddRotation(armature, "mixamorig:RightShoulder", 0.28f * wind + 0.10f * slash, -0.40f * wind + 0.38f * slash, -0.36f * wind + 0.58f * slash);
         AddRotation(armature, "mixamorig:RightArm",
-            0.40f * wind + 0.45f * slash,
-            0.16f * wind,
-            -0.90f * wind + reach * 0.85f * slash + 0.18f * follow);
-        AddRotation(armature, "mixamorig:RightForeArm", 0.40f * wind + 0.35f * slash, 0, 0);
+            0.55f * wind + 0.35f * slash,
+            -0.25f * wind + 0.18f * slash,
+            -1.15f * wind + reach * 0.95f * slash + 0.20f * follow);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.48f * wind + 0.32f * slash, 0, 0);
         AddRotation(armature, "mixamorig:LeftArm", 0.40f * wind, 0.25f, 0.50f);
         AddRotation(armature, "mixamorig:LeftForeArm", 0.70f, 0, 0);
         AddRotation(armature, "mixamorig:Head", -0.06f * wind + 0.12f * slash, -0.10f * wind + 0.14f * slash, 0);
@@ -710,7 +726,7 @@ internal static class MixamoAnimator
                 {
                     1 => AttackStyle.Backhand,
                     2 => AttackStyle.Overhead,
-                    3 => AttackStyle.Overhead,
+                    3 => AttackStyle.Kick,
                     _ => AttackStyle.Forehand
                 };
             }
@@ -818,11 +834,13 @@ internal static class MixamoAnimator
     {
         if (actor.AttackContactStep < 0 || actor.StepDurations == null || actor.StepDurations.Length == 0)
             return Math.Clamp(normalized, 0, 1);
+        var skip = AnimationDriver.SkippedAttackSetupTicks(actor);
         var contactTicks = 0;
         var last = Math.Min(actor.AttackContactStep, actor.StepDurations.Length);
         for (var i = 0; i < last; i++)
             contactTicks += actor.StepDurations[i];
-        var duration = Math.Max(1, actor.ScriptTicks);
+        contactTicks = Math.Max(0, contactTicks - skip);
+        var duration = Math.Max(1, actor.ScriptTicks - skip);
         var contactT = Math.Clamp(contactTicks / (float)duration, 0.18f, 0.92f);
         var t = Math.Clamp(normalized, 0, 1);
         if (t <= contactT)
@@ -830,25 +848,39 @@ internal static class MixamoAnimator
         return 0.5f + 0.5f * ((t - contactT) / Math.Max(0.001f, 1f - contactT));
     }
 
-    private static void SlashPose(float t, out float wind, out float slash, out float follow)
+    private static void SlashPose(float t, out float wind, out float mid, out float slash, out float follow)
     {
-        if (t < 0.22f)
+        wind = 0;
+        mid = 0;
+        slash = 0;
+        follow = 0;
+        // Combo 1 holds HD frames 15-16 cocked behind the back, then explodes into the
+        // frame-17 forward strike. ContactAlignedTime lands that hit at t=0.50.
+        if (t < 0.34f)
         {
-            wind = t / 0.22f;
-            slash = 0;
-            follow = 0;
+            wind = 1f;
+            return;
+        }
+        if (t < 0.44f)
+        {
+            var u = (t - 0.34f) / 0.10f;
+            wind = 1f - u;
+            mid = u;
             return;
         }
         if (t < 0.50f)
         {
-            var u = (t - 0.22f) / 0.28f;
-            wind = 1f - u;
+            var u = (t - 0.44f) / 0.06f;
+            mid = 1f - u;
             slash = u;
-            follow = 0;
             return;
         }
-        var v = (t - 0.50f) / 0.50f;
-        wind = 0;
+        if (t < 0.58f)
+        {
+            slash = 1f;
+            return;
+        }
+        var v = (t - 0.58f) / 0.42f;
         slash = 1f - v;
         follow = v;
     }

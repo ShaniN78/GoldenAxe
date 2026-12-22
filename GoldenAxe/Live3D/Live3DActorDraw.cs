@@ -15,6 +15,7 @@ internal sealed class PosedPrimitive
     public Vector4 BaseColor;
     public bool Stone;
     public bool Metal;
+    public bool Trail;
 }
 
 /// <summary>Poses one actor, skins the mesh, and attaches weapons into reusable scratch buffers.</summary>
@@ -49,7 +50,8 @@ internal sealed class Live3DActorDraw
             else
                 Attach(posed, binding.Weapon, MixamoAnimator.JointWorld(instance, "mixamorig:RightHand"),
                     MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4"),
-                    MixamoAnimator.BladeDirection(instance, "mixamorig:RightForeArm", "mixamorig:RightHand", "mixamorig:RightHandMiddle4"),
+                    MixamoAnimator.BladeDirection(instance, "mixamorig:RightForeArm", "mixamorig:RightHand", "mixamorig:RightHandMiddle4",
+                        clip == Live3DClip.Slash),
                     model.Scale, false, stone);
         }
         if (!string.IsNullOrEmpty(binding?.Shield))
@@ -67,7 +69,38 @@ internal sealed class Live3DActorDraw
         }
         if (grounded)
             SettleOnGround(posed);
+        else
+            AppendSlashTrail(posed, model, binding, actor, clip, time, previous, previousWeight, tick, instance);
         return posed;
+    }
+
+    private void AppendSlashTrail(List<PosedPrimitive> posed, GltfModel model, Actor3DBinding binding, ActorSnapshot actor,
+        Live3DClip clip, float time, string previous, float previousWeight, int tick, SceneInstance instance)
+    {
+        if (!SlashTrail.Active(actor, clip, time) || string.IsNullOrEmpty(binding?.Weapon))
+            return;
+        var weapon = m_models.TryLoad(binding.Weapon);
+        if (weapon == null)
+            return;
+        var length = SlashTrail.BladeLength(weapon, model.Scale);
+        var start = Math.Max(0.34f, time - 0.16f);
+        const int samples = 8;
+        var inners = new Vector3[samples];
+        var tips = new Vector3[samples];
+        for (var i = 0; i < samples; i++)
+        {
+            var sampleTime = start + (time - start) * (i / (float)(samples - 1));
+            MixamoAnimator.Pose(instance, model, actor, clip, sampleTime, previous, previousWeight, tick);
+            var palm = MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4") * model.Scale;
+            var dir = MixamoAnimator.BladeDirection(instance, "mixamorig:RightForeArm", "mixamorig:RightHand",
+                "mixamorig:RightHandMiddle4", true);
+            inners[i] = palm + dir * (length * 0.82f);
+            tips[i] = palm + dir * (length * 1.10f);
+        }
+        MixamoAnimator.Pose(instance, model, actor, clip, time, previous, previousWeight, tick);
+        var trail = SlashTrail.Build(inners, tips, actor.Kind == ActorKind.Hero && actor.Palette == 0x15);
+        if (trail != null)
+            posed.Add(trail);
     }
 
     private void Attach(List<PosedPrimitive> posed, string relative, Matrix4x4? socket, Vector3 palm, Vector3 bladeDir,

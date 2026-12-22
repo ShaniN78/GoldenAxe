@@ -123,7 +123,9 @@ public class Live3DTests
         for (var i = 0; i < contact; i++)
             expected += game.Hero.Animation.Steps[i].Duration;
         Assert.That(ticks, Is.EqualTo(expected + game.Hero.Animation.StepTicks));
-        Assert.That(AnimationDriver.NormalizedTime(slash), Is.EqualTo(ticks / (float)slash.ScriptTicks).Within(0.0001));
+        var skip = AnimationDriver.SkippedAttackSetupTicks(slash);
+        Assert.That(AnimationDriver.NormalizedTime(slash),
+            Is.EqualTo((ticks - skip) / (float)Math.Max(1, slash.ScriptTicks - skip)).Within(0.0001));
 
         var driver = new AnimationDriver();
         driver.Drive(SnapshotIdle(game), Moves.Ax);
