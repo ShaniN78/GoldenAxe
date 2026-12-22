@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace GoldenAxe;
 
@@ -65,8 +64,10 @@ internal sealed class Software3DRasterizer
                 visible++;
         }
         var stride = visible >= 6 ? 3 : visible >= 3 ? 2 : 1;
-        foreach (var actor in snapshot.Actors.OrderBy(Live3DMount.DrawOrder))
+        var bands = Live3DDepth.AssignBands(snapshot.Actors);
+        foreach (var band in bands)
         {
+            var actor = band.Actor;
             var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
             var binding = m_catalog.TryBind(actor.Kind, actor.Palette, hero);
             if (binding == null)
@@ -77,16 +78,19 @@ internal sealed class Software3DRasterizer
             var moves = Live3DRenderer.MovesFor(actor, game);
             var driven = m_driver.Drive(actor, moves);
             var previous = driven.WeightFromPrevious > 0 ? AnimationDriver.ClipName(m_driver.PreviousClip(actor.Id)) : null;
-            var stone = m_catalog.IsStone(binding, actor.Palette, actor.State);
+            var clay = binding.StonePalettes.Contains(actor.Palette);
+            var stoneAmount = clay ? 1f : Live3DDefeat.StoneAmount(actor, snapshot.TickCount);
             DrawActor(actor, model, binding, driven.Clip, previous, driven.WeightFromPrevious,
-                AnimationDriver.NormalizedTime(actor), m_catalog.TintFor(binding, actor.Palette, stone), stone, snapshot, stride);
+                Live3DDefeat.PoseTime(actor, AnimationDriver.NormalizedTime(actor)),
+                m_catalog.TintFor(binding, actor.Palette, clay), stoneAmount, snapshot, stride, band);
         }
     }
 
     private void DrawActor(ActorSnapshot actor, GltfModel model, Actor3DBinding binding, Live3DClip clip, string previous,
-        float previousWeight, float time, float[] tint, bool stone, SceneSnapshot snapshot, int stride)
+        float previousWeight, float time, float[] tint, float stoneAmount, SceneSnapshot snapshot, int stride,
+        Live3DDepthBand band)
     {
-        var posed = m_draw.Pose(model, binding, actor, clip, time, previous, previousWeight, snapshot.TickCount, stone);
+        var posed = m_draw.Pose(model, binding, actor, clip, time, previous, previousWeight, snapshot.TickCount, stoneAmount > 0.5f);
         var yaw = ObliqueCamera.ArtisticYaw(actor.Facing, model.Mixamo || model.Dragon);
         var facing = actor.Facing < 0 ? -1f : 1f;
         foreach (var primitive in posed)
@@ -96,10 +100,10 @@ internal sealed class Software3DRasterizer
                 var i0 = (int)primitive.Source.Indices[i];
                 var i1 = (int)primitive.Source.Indices[i + 1];
                 var i2 = (int)primitive.Source.Indices[i + 2];
-                var v0 = Project(actor, snapshot, primitive, i0, yaw, facing);
-                var v1 = Project(actor, snapshot, primitive, i1, yaw, facing);
-                var v2 = Project(actor, snapshot, primitive, i2, yaw, facing);
-                Rasterize(v0, v1, v2, primitive, tint, stone, actor.Flash > 0);
+                var v0 = Project(actor, snapshot, primitive, i0, yaw, facing, band);
+                var v1 = Project(actor, snapshot, primitive, i1, yaw, facing, band);
+                var v2 = Project(actor, snapshot, primitive, i2, yaw, facing, band);
+                Rasterize(v0, v1, v2, primitive, tint, stoneAmount, actor.Flash > 0);
             }
         }
 
@@ -108,7 +112,7 @@ internal sealed class Software3DRasterizer
     }
 
     private static Vertex Project(ActorSnapshot actor, SceneSnapshot snapshot, PosedPrimitive primitive, int index,
-        float yaw, float facing)
+        float yaw, float facing, Live3DDepthBand band)
     {
         var px = primitive.Positions[index * 3];
         var py = primitive.Positions[index * 3 + 1];
@@ -126,13 +130,13 @@ internal sealed class Software3DRasterizer
         var dz = wz - 4096f;
         var sx = wx - 4096f + (float)snapshot.CameraX + 8f + snapshot.SceneShake.X;
         var sy = dz - MathF.Floor(dz / 4f) + wy - 4096f + (float)snapshot.CameraY + snapshot.SceneShake.Y;
-        var depth = wz + 0.15f * Math.Max(0f, (float)actor.Ground - (float)actor.Y);
+        var depth = Live3DDepth.CpuDepth(band, wz, (float)actor.Z);
         ObliqueCamera.TransformNormal(nx, ny, nz, yaw, Live3DCameraTuner.PitchRadians, facing,
             out var nnx, out var nny, out var nnz);
         return new Vertex(sx * HdAssetKeys.Scale, sy * HdAssetKeys.Scale, depth, nnx, nny, nnz, wx, wy, wz, u, v);
     }
 
-    private void Rasterize(Vertex a, Vertex b, Vertex c, PosedPrimitive primitive, float[] tint, bool stone, bool flash)
+    private void Rasterize(Vertex a, Vertex b, Vertex c, PosedPrimitive primitive, float[] tint, float stoneAmount, bool flash)
     {
         var minX = Math.Max(0, (int)MathF.Floor(Math.Min(a.X, Math.Min(b.X, c.X))));
         var maxX = Math.Min(Width - 1, (int)MathF.Ceiling(Math.Max(a.X, Math.Max(b.X, c.X))));
@@ -167,7 +171,7 @@ internal sealed class Software3DRasterizer
                 var wz = a.Wz * w0 + b.Wz * w1 + c.Wz * w2;
                 var u = a.U * w0 + b.U * w1 + c.U * w2;
                 var v = a.V * w0 + b.V * w1 + c.V * w2;
-                SampleAlbedo(primitive, u, v, tint, stone, out var albedoR, out var albedoG, out var albedoB);
+                SampleAlbedo(primitive, u, v, tint, stoneAmount, out var albedoR, out var albedoG, out var albedoB);
                 Shade(nx, ny, nz, wx, wy, wz, albedoR, albedoG, albedoB, flash, primitive.Metal, out var r, out var g, out var bcol);
                 m_depth[i] = depth;
                 m_readback[i] = Pack(r, g, bcol, 255);
@@ -175,7 +179,7 @@ internal sealed class Software3DRasterizer
         }
     }
 
-    private static void SampleAlbedo(PosedPrimitive primitive, float u, float v, float[] tint, bool stone,
+    private static void SampleAlbedo(PosedPrimitive primitive, float u, float v, float[] tint, float stoneAmount,
         out float r, out float g, out float b)
     {
         if (primitive.Texture != null)
@@ -189,12 +193,15 @@ internal sealed class Software3DRasterizer
         r *= tint[0];
         g *= tint[1];
         b *= tint[2];
-        if (!stone)
+        if (stoneAmount <= 0.001f)
             return;
         var gray = r * 0.30f + g * 0.50f + b * 0.20f;
-        r = gray * 0.55f + 0.55f * 0.45f;
-        g = gray * 0.55f + 0.53f * 0.45f;
-        b = gray * 0.55f + 0.48f * 0.45f;
+        var stoneR = gray * 0.55f + 0.55f * 0.45f;
+        var stoneG = gray * 0.55f + 0.53f * 0.45f;
+        var stoneB = gray * 0.55f + 0.48f * 0.45f;
+        r += (stoneR - r) * stoneAmount;
+        g += (stoneG - g) * stoneAmount;
+        b += (stoneB - b) * stoneAmount;
     }
 
     private void DrawContactBlob(ActorSnapshot actor, SceneSnapshot snapshot)

@@ -39,14 +39,27 @@ internal sealed class Live3DActorDraw
             posed.Add(item);
         }
 
+        var lying = Live3DDefeat.IsLying(actor);
         if (!string.IsNullOrEmpty(binding?.Weapon))
-            Attach(posed, binding.Weapon, MixamoAnimator.JointWorld(instance, "mixamorig:RightHand"), model.Scale, false, stone);
+        {
+            if (lying)
+                Drop(posed, binding.Weapon, model.Scale, false, stone, actor.Facing);
+            else
+                Attach(posed, binding.Weapon, MixamoAnimator.JointWorld(instance, "mixamorig:RightHand"), model.Scale, false, stone);
+        }
         if (!string.IsNullOrEmpty(binding?.Shield))
         {
-            var socket = MixamoAnimator.JointWorld(instance, "mixamorig:LeftForeArm")
-                ?? MixamoAnimator.JointWorld(instance, "mixamorig:LeftHand");
-            Attach(posed, binding.Shield, socket, model.Scale, true, stone);
+            if (lying)
+                Drop(posed, binding.Shield, model.Scale, true, stone, actor.Facing);
+            else
+            {
+                var socket = MixamoAnimator.JointWorld(instance, "mixamorig:LeftForeArm")
+                    ?? MixamoAnimator.JointWorld(instance, "mixamorig:LeftHand");
+                Attach(posed, binding.Shield, socket, model.Scale, true, stone);
+            }
         }
+        if (lying)
+            SettleOnGround(posed);
         return posed;
     }
 
@@ -63,6 +76,37 @@ internal sealed class Live3DActorDraw
             item.Metal = true;
             WeaponBinder.Transform(primitive, socket.Value, scale, shield, item.Positions, item.Normals);
             posed.Add(item);
+        }
+    }
+
+    private void Drop(List<PosedPrimitive> posed, string relative, float scale, bool shield, bool stone, int facing)
+    {
+        var weapon = m_models.TryLoad(relative);
+        if (weapon == null)
+            return;
+        foreach (var primitive in weapon.Primitives)
+        {
+            var item = Scratch(primitive, weapon.Texture, primitive.BaseColor, stone);
+            item.Metal = true;
+            WeaponBinder.DropBeside(primitive, scale, shield, facing, item.Positions, item.Normals);
+            posed.Add(item);
+        }
+    }
+
+    private static void SettleOnGround(List<PosedPrimitive> posed)
+    {
+        var minY = float.PositiveInfinity;
+        foreach (var primitive in posed)
+        {
+            for (var i = 1; i < primitive.Positions.Length; i += 3)
+                minY = Math.Min(minY, primitive.Positions[i]);
+        }
+        if (!float.IsFinite(minY) || Math.Abs(minY) < 0.01f)
+            return;
+        foreach (var primitive in posed)
+        {
+            for (var i = 1; i < primitive.Positions.Length; i += 3)
+                primitive.Positions[i] -= minY;
         }
     }
 

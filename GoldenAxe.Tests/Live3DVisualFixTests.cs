@@ -19,7 +19,7 @@ public class Live3DVisualFixTests
             "a ground point closer to the camera (+Z) must project lower on screen");
 
         var yaw = ObliqueCamera.ArtisticYaw(1, true);
-        var pitch = Live3DCameraTuner.PitchRadians;
+        var pitch = 18f * MathF.PI / 180f;
         ObliqueCamera.TransformModel(0, 0, 8, yaw, pitch, 1f, out _, out _, out var cpuNearZ);
         ObliqueCamera.TransformModel(0, 0, -8, yaw, pitch, 1f, out _, out _, out var cpuFarZ);
         var cpuNear = ObliqueCamera.Project(game.Hero.X, game.Hero.Z + cpuNearZ, ground, game.ViewCamera.X, game.ViewCamera.Y);

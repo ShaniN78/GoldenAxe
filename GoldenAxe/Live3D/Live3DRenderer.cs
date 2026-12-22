@@ -101,8 +101,9 @@ internal sealed class Live3DRenderer : IDisposable
         m_device.MakeCurrent();
         var gl = m_device.Gl;
         var draws = new List<DrawItem>();
-        foreach (var actor in snapshot.Actors.OrderBy(Live3DMount.DrawOrder))
+        foreach (var band in Live3DDepth.AssignBands(snapshot.Actors))
         {
+            var actor = band.Actor;
             var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
             var binding = m_catalog.TryBind(actor.Kind, actor.Palette, hero);
             if (binding == null)
@@ -113,9 +114,11 @@ internal sealed class Live3DRenderer : IDisposable
             var moves = MovesFor(actor, game);
             var driven = m_driver.Drive(actor, moves);
             var previous = driven.WeightFromPrevious > 0 ? AnimationDriver.ClipName(m_driver.PreviousClip(actor.Id)) : null;
-            var stone = m_catalog.IsStone(binding, actor.Palette, actor.State);
+            var clay = binding.StonePalettes.Contains(actor.Palette);
+            var stoneAmount = clay ? 1f : Live3DDefeat.StoneAmount(actor, snapshot.TickCount);
             draws.Add(new DrawItem(actor, model, binding, driven.Clip, previous, driven.WeightFromPrevious,
-                AnimationDriver.NormalizedTime(actor), m_catalog.TintFor(binding, actor.Palette, stone), stone));
+                Live3DDefeat.PoseTime(actor, AnimationDriver.NormalizedTime(actor)),
+                m_catalog.TintFor(binding, actor.Palette, clay), stoneAmount, band));
         }
 
         if (m_device.ShadowFramebuffer != 0)
@@ -166,7 +169,7 @@ internal sealed class Live3DRenderer : IDisposable
     private void DrawActor(GL gl, DrawItem draw, SceneSnapshot snapshot, bool shadowPass)
     {
         var posed = m_draw.Pose(draw.Model, draw.Binding, draw.Actor, draw.Clip, draw.Time, draw.Previous,
-            draw.PreviousWeight, snapshot.TickCount, draw.Stone);
+            draw.PreviousWeight, snapshot.TickCount, draw.StoneAmount > 0.5f);
         var yaw = ObliqueCamera.ArtisticYaw(draw.Actor.Facing, draw.Model.Mixamo || draw.Model.Dragon);
         var program = shadowPass ? m_shadowProgram : m_program;
         gl.Uniform3(gl.GetUniformLocation(program, "uActor"), (float)draw.Actor.X, (float)draw.Actor.Z, (float)draw.Actor.Y);
@@ -177,7 +180,9 @@ internal sealed class Live3DRenderer : IDisposable
         {
             gl.Uniform3(gl.GetUniformLocation(program, "uTint"), draw.Tint[0], draw.Tint[1], draw.Tint[2]);
             gl.Uniform1(gl.GetUniformLocation(program, "uFlash"), draw.Actor.Flash > 0 ? 1f : 0f);
-            gl.Uniform1(gl.GetUniformLocation(program, "uStone"), draw.Stone ? 1f : 0f);
+            gl.Uniform1(gl.GetUniformLocation(program, "uStone"), draw.StoneAmount);
+            gl.Uniform1(gl.GetUniformLocation(program, "uBandFar"), draw.Band.FarNdc);
+            gl.Uniform1(gl.GetUniformLocation(program, "uBandNear"), draw.Band.NearNdc);
         }
 
         gl.BindVertexArray(m_vao);
@@ -231,10 +236,10 @@ internal sealed class Live3DRenderer : IDisposable
         }
 
         if (!shadowPass && !draw.Actor.Mounted)
-            DrawContactBlob(gl, draw.Actor, snapshot);
+            DrawContactBlob(gl, draw.Actor, snapshot, draw.Band);
     }
 
-    private void DrawContactBlob(GL gl, ActorSnapshot actor, SceneSnapshot snapshot)
+    private void DrawContactBlob(GL gl, ActorSnapshot actor, SceneSnapshot snapshot, Live3DDepthBand band)
     {
         var height = Math.Max(0, actor.Ground - actor.Y);
         var alpha = (float)(0.70 / (1 + height / 36.0));
@@ -260,6 +265,8 @@ internal sealed class Live3DRenderer : IDisposable
         gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
         gl.DepthMask(false);
         gl.Uniform1(gl.GetUniformLocation(m_program, "uBlob"), 1f);
+        gl.Uniform1(gl.GetUniformLocation(m_program, "uBandFar"), band.FarNdc);
+        gl.Uniform1(gl.GetUniformLocation(m_program, "uBandNear"), band.NearNdc);
         gl.Uniform1(gl.GetUniformLocation(m_program, "uHasTexture"), 0f);
         gl.Uniform1(gl.GetUniformLocation(m_program, "uMetal"), 0f);
         gl.BindBuffer(BufferTargetARB.ArrayBuffer, m_vbo);
@@ -423,7 +430,8 @@ internal sealed class Live3DRenderer : IDisposable
 
     private readonly record struct DrawItem(
         ActorSnapshot Actor, GltfModel Model, Actor3DBinding Binding,
-        Live3DClip Clip, string Previous, float PreviousWeight, float Time, float[] Tint, bool Stone);
+        Live3DClip Clip, string Previous, float PreviousWeight, float Time, float[] Tint, float StoneAmount,
+        Live3DDepthBand Band);
 
     private const string VertexSource = """
         layout(location = 0) in vec3 aPos;
@@ -439,6 +447,8 @@ internal sealed class Live3DRenderer : IDisposable
         uniform float uPitch;
         uniform float uScale;
         uniform float uFootY;
+        uniform float uBandFar;
+        uniform float uBandNear;
         out vec3 vNrm;
         out vec3 vWorld;
         out vec2 vUv;
@@ -447,7 +457,7 @@ internal sealed class Live3DRenderer : IDisposable
             if (uBlob > 0.5) {
                 float sx = aPos.x + uShake.x;
                 float sy = aPos.y + uShake.y;
-                gl_Position = vec4(sx / 160.0 - 1.0, 1.0 - sy / 112.0, 0.15, 1.0);
+                gl_Position = vec4(sx / 160.0 - 1.0, 1.0 - sy / 112.0, uBandFar, 1.0);
                 vNrm = vec3(0.0, 1.0, 0.0);
                 vWorld = aPos;
                 return;
@@ -467,8 +477,9 @@ internal sealed class Live3DRenderer : IDisposable
             float dz = wz - 4096.0;
             float sx = wx - 4096.0 + uCamera.x + 8.0 + uShake.x;
             float sy = dz - floor(dz / 4.0) + wy - 4096.0 + uCamera.y + uShake.y;
-            float depth = wz + 0.15 * max(0.0, uGround - uActor.z);
-            float ndcZ = 1.0 - clamp((depth - 3840.0) / 1408.0, 0.0, 1.0) * 2.0;
+            float local = clamp((wz - uActor.y) / 56.0, -1.0, 1.0);
+            float t = (local + 1.0) * 0.5;
+            float ndcZ = mix(uBandFar, uBandNear, t);
             gl_Position = vec4(sx / 160.0 - 1.0, 1.0 - sy / 112.0, ndcZ, 1.0);
             vec3 n1 = vec3(aNrm.x * c + aNrm.z * s, aNrm.y, -aNrm.x * s + aNrm.z * c);
             vec3 n = vec3(n1.x, n1.y * cp - n1.z * sp, n1.y * sp + n1.z * cp);
@@ -511,9 +522,10 @@ internal sealed class Live3DRenderer : IDisposable
             vec3 n = normalize(vNrm);
             vec3 sampled = uHasTexture > 0.5 ? texture(uAlbedo, vUv).rgb : uBaseColor.rgb;
             vec3 albedo = pow(max(sampled * uTint, vec3(0.0)), vec3(2.2));
-            if (uStone > 0.5) {
+            if (uStone > 0.001) {
                 float g = dot(albedo, vec3(0.30, 0.50, 0.20));
-                albedo = mix(vec3(g), vec3(0.26, 0.24, 0.20), 0.45);
+                vec3 stone = mix(vec3(g), vec3(0.26, 0.24, 0.20), 0.45);
+                albedo = mix(albedo, stone, clamp(uStone, 0.0, 1.0));
             }
             float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
             vec3 ambient = mix(uAmbient * vec3(0.42, 0.38, 0.48), uAmbient * vec3(1.18, 1.12, 1.05) + vec3(0.10, 0.08, 0.10), hemi);
