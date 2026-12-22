@@ -31,7 +31,7 @@ internal static class Live3DMount
 
     /// <summary>
     /// Offset along the mount's camera-facing forward axis so the rider sits on the saddle.
-    /// After the 58° Live 3D yaw, Mixamo +Z points toward the foreground camera, so a pure
+    /// After the 60° Live 3D yaw, Mixamo +Z points toward the foreground camera, so a pure
     /// arcade-X shift no longer tracks the chicken or dragon spine.
     /// </summary>
     public static float SeatOffsetForward(ActorKind mount) =>

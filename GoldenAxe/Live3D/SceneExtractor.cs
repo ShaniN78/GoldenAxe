@@ -19,12 +19,13 @@ internal static class SceneExtractor
         };
         foreach (var actor in game.Actors.Concat(game.StoneBodies))
         {
-            if (actor.State == FighterState.Gone)
+            if (actor.State == FighterState.Gone || !Live3DDefeat.ArcadeVisible(actor, game.TickCount))
                 continue;
             var steps = actor.Animation.Steps;
             var durations = steps == null ? [] : steps.Select(s => s.Duration).ToArray();
             game.TryGetAttack(actor.Animation.Address, out var attack);
             var mounted = actor.Mount != null;
+            var mountId = mounted ? actor.Mount.Id : 0;
             var lift = 0f;
             var facing = actor.Facing;
             var x = actor.X;
@@ -67,7 +68,9 @@ internal static class SceneExtractor
                 attack != null && attack.Length > 6 ? attack[6] : 0,
                 mounted,
                 actor.State == FighterState.Petrified,
-                lift));
+                lift,
+                mountId,
+                actor.PetrifiedTick));
         }
         return snapshot;
     }

@@ -52,6 +52,33 @@ internal static class WeaponBinder
                Matrix4x4.CreateTranslation(0.01f, 0.06f, 0.03f);
     }
 
+    /// <summary>Lay a dropped weapon on the dirt beside a frozen corpse.</summary>
+    public static void DropBeside(GltfPrimitive primitive, float characterScale, bool shield, int facing,
+        Span<float> positions, Span<float> normals)
+    {
+        var side = facing < 0 ? -10f : 10f;
+        var world = Matrix4x4.CreateScale(shield ? 0.36f : 0.70f) *
+                    Matrix4x4.CreateRotationZ(MathF.PI * 0.5f) *
+                    Matrix4x4.CreateRotationY(facing < 0 ? 0.4f : -0.4f) *
+                    Matrix4x4.CreateTranslation(side, 1.2f, 6f);
+        var count = primitive.Positions.Length / 3;
+        for (var i = 0; i < count; i++)
+        {
+            var src = new Vector3(primitive.Positions[i * 3], primitive.Positions[i * 3 + 1], primitive.Positions[i * 3 + 2]);
+            var nrm = new Vector3(primitive.Normals[i * 3], primitive.Normals[i * 3 + 1], primitive.Normals[i * 3 + 2]);
+            var p = Vector3.Transform(src, world);
+            var n = Vector3.TransformNormal(nrm, world);
+            if (n.LengthSquared() > 1e-8f)
+                n = Vector3.Normalize(n);
+            positions[i * 3] = p.X * characterScale;
+            positions[i * 3 + 1] = p.Y * characterScale;
+            positions[i * 3 + 2] = p.Z * characterScale;
+            normals[i * 3] = n.X;
+            normals[i * 3 + 1] = n.Y;
+            normals[i * 3 + 2] = n.Z;
+        }
+    }
+
     private static Matrix4x4 ShieldGrip() =>
         Matrix4x4.CreateScale(0.36f) *
         Matrix4x4.CreateRotationY(MathF.PI * 0.5f) *

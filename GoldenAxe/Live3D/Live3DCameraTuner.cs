@@ -5,9 +5,9 @@ namespace GoldenAxe;
 /// <summary>Live 3D camera defaults and the F7 tuner. Shared by the GPU and CPU paths.</summary>
 internal static class Live3DCameraTuner
 {
-    public const float DefaultPitchDegrees = 18f;
-    public const float DefaultYawDegrees = 58f;
-    public const float DefaultScale = 1f;
+    public const float DefaultPitchDegrees = 0f;
+    public const float DefaultYawDegrees = 60f;
+    public const float DefaultScale = 1.55f;
     public const float DefaultFootY = 0f;
 
     public static bool Visible { get; set; }
