@@ -29,12 +29,16 @@ public class Live3DIdoPoseFidelityTests
             "idle boots stay on the dirt");
         Assert.That(Vector3.Distance(joints.LeftHand, joints.RightHand), Is.LessThan(0.12f),
             "idle keeps both hands on the hilt");
-        Assert.That(joints.RightHand.Y, Is.GreaterThan(joints.Hips.Y + 0.45f),
-            "idle sword hand stays up in the ready guard, not hanging at the hip");
-        Assert.That(blade.Y, Is.GreaterThan(0.12f),
+        Assert.That(joints.RightHand.Y, Is.GreaterThan(joints.Hips.Y + 0.22f),
+            "idle sword hand stays beside the rear hip, not hanging at the knee");
+        Assert.That(joints.RightHand.Y, Is.LessThan(joints.Head.Y - 0.08f),
+            "idle hilt stays beside the hip instead of rising over the shoulder");
+        Assert.That(blade.Y, Is.GreaterThan(0.45f),
             $"idle blade must cock up and back, bladeY={blade.Y}");
         Assert.That(blade.Z, Is.LessThan(-0.35f),
             $"idle blade must sit to the side/back, bladeZ={blade.Z}");
+        Assert.That(Vector3.Distance(joints.RightHand, joints.RightArm), Is.LessThan(0.34f),
+            "idle sword elbow stays bent tight against the ribs");
         Assert.That(joints.LeftHand.Y, Is.LessThan(joints.Head.Y + 0.22f),
             "idle off-hand stays on the hilt instead of rising overhead");
         Assert.That(joints.RightHand.Z, Is.LessThan(joints.Spine.Z + 0.05f),
@@ -62,10 +66,14 @@ public class Live3DIdoPoseFidelityTests
         var runBlade = Blade(model, run, Live3DClip.Run, 0f);
         Assert.That(runJoints.Head.Z, Is.GreaterThan(runJoints.Hips.Z + 0.12f),
             "run leans the torso forward");
-        Assert.That(runBlade.Y, Is.GreaterThan(0.10f),
+        Assert.That(runBlade.Y, Is.GreaterThan(0.35f),
             $"run raises the sword instead of dragging it, bladeY={runBlade.Y}");
-        Assert.That(runJoints.RightHand.Y, Is.GreaterThan(runJoints.Hips.Y + 0.40f),
-            "run sword hand stays up");
+        Assert.That(runJoints.RightHand.Y, Is.GreaterThan(runJoints.Hips.Y + 0.28f),
+            "run sword hand stays up in front");
+        Assert.That(runJoints.Head.Y, Is.GreaterThan(runJoints.Hips.Y + 0.46f),
+            "run keeps the head up instead of staring at the dirt");
+        Assert.That(runJoints.LeftHand.Y, Is.LessThan(runJoints.Head.Y - 0.08f),
+            "run back arm stays bent near the hip instead of shooting upward");
 
         game.Hero.SetState(FighterState.Jumping, Moves.Ax.Jump);
         var jump = SceneExtractor.Extract(game, null).Actors.First(a => a.Kind == ActorKind.Hero);
@@ -75,24 +83,31 @@ public class Live3DIdoPoseFidelityTests
             "jump tucks the knees");
         Assert.That(Vector3.Distance(jumpJoints.LeftHand, jumpJoints.RightHand), Is.LessThan(0.12f),
             "jump keeps the two-handed ready");
-        Assert.That(jumpBlade.Y, Is.GreaterThan(0.12f),
+        Assert.That(jumpBlade.Y, Is.GreaterThan(0.45f),
             $"jump keeps the sword cocked up-back, bladeY={jumpBlade.Y}");
+        Assert.That(jumpBlade.Z, Is.LessThan(-0.25f),
+            $"jump keeps the sword cocked back, bladeZ={jumpBlade.Z}");
 
         game.Hero.Y = game.Ground(game.Hero.X, game.Hero.Z);
         game.Hero.SetState(FighterState.Attacking, Moves.Ax.JumpAttack, attack: true);
         var plunge = SceneExtractor.Extract(game, null).Actors.First(a => a.Kind == ActorKind.Hero);
         Assert.That(AnimationDriver.SelectClip(plunge, Moves.Ax), Is.EqualTo(Live3DClip.Slash));
         var plungeBlade = Blade(model, plunge, Live3DClip.Slash, 0.5f);
-        Assert.That(plungeBlade.Z, Is.GreaterThan(0.15f),
+        var plungeJoints = Pose(model, plunge, Live3DClip.Slash, 0.5f);
+        Assert.That(plungeBlade.Z, Is.GreaterThan(0.45f),
             $"jump-attack drives the sword forward, bladeZ={plungeBlade.Z}");
+        Assert.That(plungeJoints.RightHand.Y, Is.LessThan(plungeJoints.Head.Y - 0.02f),
+            "jump-attack keeps both hands in front of the chest instead of over the forehead");
 
         game.Hero.SetState(FighterState.Magic, HeroDefinition.All[0].Magic);
         var magic = SceneExtractor.Extract(game, null).Actors.First(a => a.Kind == ActorKind.Hero);
         var magicJoints = Pose(model, magic, Live3DClip.Magic, 0f);
-        Assert.That(magicJoints.LeftHand.Y, Is.GreaterThan(magicJoints.Head.Y - 0.05f),
+        Assert.That(magicJoints.LeftHand.Y, Is.GreaterThan(magicJoints.Head.Y - 0.08f),
             "magic raises the off-hand with the orb");
-        Assert.That(magicJoints.RightHand.Y, Is.LessThan(magicJoints.Hips.Y + 0.45f),
-            "magic keeps the sword down at the side");
+        Assert.That(magicJoints.LeftHand.Y, Is.LessThan(magicJoints.Head.Y + 0.12f),
+            "magic keeps the raised fist beside the head and inside the frame");
+        Assert.That(magicJoints.RightHand.Y, Is.LessThan(magicJoints.Head.Y - 0.05f),
+            "magic keeps the sword at the side instead of covering the face");
     }
 
     [Test]
@@ -136,11 +151,15 @@ public class Live3DIdoPoseFidelityTests
 
         Assert.That(cry.Hips.Y, Is.LessThan(0.62f),
             $"crying villager must drop onto the dirt, hipsY={cry.Hips.Y}");
-        Assert.That(cry.Head.Y, Is.LessThan(0.70f),
+        Assert.That(cry.Head.Y, Is.GreaterThan(cry.Hips.Y + 0.32f),
+            $"crying villager stays upright-kneeling, headY={cry.Head.Y} hipsY={cry.Hips.Y}");
+        Assert.That(cry.Head.Y, Is.LessThan(1.12f),
             $"crying villager bows the head, headY={cry.Head.Y}");
-        Assert.That(cry.Head.Y, Is.LessThan(cry.Hips.Y + 0.12f),
-            "crying torso stays hunched instead of standing");
-        Assert.That(MathF.Max(cry.LeftLeg.Y, cry.RightLeg.Y), Is.LessThan(0.22f),
+        Assert.That(cry.Head.Z, Is.GreaterThan(cry.Hips.Z + 0.08f),
+            "crying torso hunches forward");
+        Assert.That(cry.Head.Z, Is.LessThan(cry.Hips.Z + 0.42f),
+            "crying torso stays kneeling instead of folding flat");
+        Assert.That(MathF.Max(cry.LeftLeg.Y, cry.RightLeg.Y), Is.LessThan(0.40f),
             "crying villager folds the knees under the body");
         Assert.That(Vector3.Distance(cry.LeftHand, cry.Head), Is.LessThan(0.42f),
             "left hand rises to the face");
@@ -450,7 +469,7 @@ public class Live3DIdoPoseFidelityTests
         DrawArcadeFrame(canvas, data, 197, 0x23, 640, 48, 280, 300);
         DrawArcadeFrame(canvas, data, 630, 0x43, 960, 48, 280, 300);
 
-        DrawCrop(canvas, "/tmp/pose_fidelity/cry.png", 20, 388, 280, 300, 620, 380, 420, 420);
+        DrawCrop(canvas, "/tmp/pose_fidelity/cry.png", 20, 388, 280, 300, 700, 400, 380, 400);
         DrawCrop(canvas, "/tmp/pose_fidelity/flee.png", 330, 388, 280, 300, 300, 340, 420, 420);
         DrawCrop(canvas, "/tmp/pose_fidelity/chicken.png", 640, 388, 280, 300, 140, 300, 560, 460);
         DrawCrop(canvas, "/tmp/pose_fidelity/dragon.png", 960, 388, 280, 300, 20, 280, 640, 480);
@@ -464,7 +483,7 @@ public class Live3DIdoPoseFidelityTests
 
     private readonly record struct Joints(
         Vector3 Hips, Vector3 Head, Vector3 Spine, Vector3 LeftHand, Vector3 RightHand,
-        Vector3 LeftFoot, Vector3 RightFoot, Vector3 LeftLeg, Vector3 RightLeg);
+        Vector3 LeftFoot, Vector3 RightFoot, Vector3 LeftLeg, Vector3 RightLeg, Vector3 RightArm);
 
     private static Joints Pose(GltfModel model, ActorSnapshot actor, Live3DClip clip, float time, int tick = 12)
     {
@@ -473,7 +492,7 @@ public class Live3DIdoPoseFidelityTests
         Vector3 J(string name) => MixamoAnimator.JointPosition(instance, name);
         return new Joints(J("mixamorig:Hips"), J("mixamorig:Head"), J("mixamorig:Spine2"),
             J("mixamorig:LeftHand"), J("mixamorig:RightHand"), J("mixamorig:LeftFoot"), J("mixamorig:RightFoot"),
-            J("mixamorig:LeftLeg"), J("mixamorig:RightLeg"));
+            J("mixamorig:LeftLeg"), J("mixamorig:RightLeg"), J("mixamorig:RightArm"));
     }
 
     private static Vector3 Blade(GltfModel model, ActorSnapshot actor, Live3DClip clip, float time)
