@@ -37,6 +37,39 @@ internal static class Live3DMount
     public static float SeatOffsetForward(ActorKind mount) =>
         mount is ActorKind.BlueDragon or ActorKind.RedDragon ? 0f : 0.5f;
 
+    /// <summary>
+    /// Chicken Leg tail-whip yaws a full turn. The seated rider shares that yaw so the
+    /// pair stays locked in the saddle through the spin.
+    /// </summary>
+    public static float ExtraYaw(ActorSnapshot actor, SceneSnapshot snapshot)
+    {
+        var mount = actor;
+        if (actor.Mounted)
+        {
+            mount = default;
+            if (snapshot?.Actors != null)
+            {
+                foreach (var other in snapshot.Actors)
+                {
+                    if (other.Id == actor.MountId)
+                    {
+                        mount = other;
+                        break;
+                    }
+                }
+            }
+            if (mount.Id == 0)
+                return 0f;
+        }
+
+        if (mount.Kind != ActorKind.Chicken || mount.State != FighterState.Attacking)
+            return 0f;
+        // Finish the 360° whip before the last recovery ticks so the arcade tail-whip
+        // frames read as a full turn rather than stopping short of a circle.
+        var t = Math.Clamp(AnimationDriver.NormalizedTime(mount) / 0.82f, 0f, 1f);
+        return t * MathF.PI * 2f;
+    }
+
     public static int DrawOrder(ActorSnapshot actor)
     {
         if (actor.Mounted)

@@ -170,7 +170,8 @@ internal sealed class Live3DRenderer : IDisposable
     {
         var posed = m_draw.Pose(draw.Model, draw.Binding, draw.Actor, draw.Clip, draw.Time, draw.Previous,
             draw.PreviousWeight, snapshot.TickCount, draw.StoneAmount > 0.5f);
-        var yaw = ObliqueCamera.ArtisticYaw(draw.Actor.Facing, draw.Model.Mixamo || draw.Model.Dragon);
+        var yaw = ObliqueCamera.ArtisticYaw(draw.Actor.Facing, draw.Model.Mixamo || draw.Model.Dragon)
+            + Live3DMount.ExtraYaw(draw.Actor, snapshot);
         var program = shadowPass ? m_shadowProgram : m_program;
         gl.Uniform3(gl.GetUniformLocation(program, "uActor"), (float)draw.Actor.X, (float)draw.Actor.Z, (float)draw.Actor.Y);
         gl.Uniform1(gl.GetUniformLocation(program, "uFacing"), draw.Actor.Facing < 0 ? -1f : 1f);

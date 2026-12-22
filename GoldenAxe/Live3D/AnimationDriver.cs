@@ -105,6 +105,8 @@ internal sealed class AnimationDriver
 
     private static Live3DClip SelectVillagerClip(ActorSnapshot actor)
     {
+        if (actor.AnimationAddress == 0xa1ae)
+            return Live3DClip.Knockdown;
         if (actor.Palette == 0x42)
             return actor.AnimationAddress == 0xa170 ? Live3DClip.Walk : Live3DClip.Knockdown;
         if (actor.Palette == 0x18)
