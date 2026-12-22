@@ -30,19 +30,19 @@ public class Live3DIdoPoseFidelityTests
         Assert.That(Vector3.Distance(joints.LeftHand, joints.RightHand), Is.LessThan(0.12f),
             "idle keeps both hands on the hilt");
         Assert.That(joints.RightHand.Y, Is.GreaterThan(joints.Hips.Y + 0.22f),
-            "idle sword hand stays beside the rear hip, not hanging at the knee");
+            "idle sword hand stays up in front of the chest, not hanging at the knee");
         Assert.That(joints.RightHand.Y, Is.LessThan(joints.Head.Y - 0.08f),
-            "idle hilt stays beside the hip instead of rising over the shoulder");
+            "idle hilt stays in front of the chest instead of rising over the shoulder");
         Assert.That(blade.Y, Is.GreaterThan(0.45f),
-            $"idle blade must cock up and back, bladeY={blade.Y}");
-        Assert.That(blade.Z, Is.LessThan(-0.35f),
-            $"idle blade must sit to the side/back, bladeZ={blade.Z}");
+            $"idle blade must cock up and outward, bladeY={blade.Y}");
         Assert.That(Vector3.Distance(joints.RightHand, joints.RightArm), Is.LessThan(0.34f),
             "idle sword elbow stays bent tight against the ribs");
         Assert.That(joints.LeftHand.Y, Is.LessThan(joints.Head.Y + 0.22f),
             "idle off-hand stays on the hilt instead of rising overhead");
-        Assert.That(joints.RightHand.Z, Is.LessThan(joints.Spine.Z + 0.05f),
-            "idle sword stays beside/behind the torso, not poking forward");
+        Assert.That(joints.RightHand.Z, Is.GreaterThan(joints.Spine.Z + 0.08f),
+            "idle sword hand stays in front of the chest");
+        Assert.That(joints.LeftHand.Z, Is.GreaterThan(joints.Spine.Z + 0.06f),
+            "idle off-hand meets the hilt in front of the chest");
     }
 
     [Test]
@@ -84,9 +84,9 @@ public class Live3DIdoPoseFidelityTests
         Assert.That(Vector3.Distance(jumpJoints.LeftHand, jumpJoints.RightHand), Is.LessThan(0.12f),
             "jump keeps the two-handed ready");
         Assert.That(jumpBlade.Y, Is.GreaterThan(0.45f),
-            $"jump keeps the sword cocked up-back, bladeY={jumpBlade.Y}");
-        Assert.That(jumpBlade.Z, Is.LessThan(-0.25f),
-            $"jump keeps the sword cocked back, bladeZ={jumpBlade.Z}");
+            $"jump keeps the sword cocked up in front of the chest, bladeY={jumpBlade.Y}");
+        Assert.That(jumpJoints.RightHand.Z, Is.GreaterThan(jumpJoints.Spine.Z + 0.08f),
+            "jump keeps both hands in front of the chest");
 
         game.Hero.Y = game.Ground(game.Hero.X, game.Hero.Z);
         game.Hero.SetState(FighterState.Attacking, Moves.Ax.JumpAttack, attack: true);
@@ -411,7 +411,7 @@ public class Live3DIdoPoseFidelityTests
             var path = $"/tmp/pose_fidelity/ido_{frames[i].Label}.png";
             SavePresent(data, game, path);
             DrawHdFrame(canvas, frames[i].Hd, 12 + i * 250, 44, 236, 300);
-            DrawCrop(canvas, path, 12 + i * 250, 388, 236, 300, 70, 390, 300, 430);
+            DrawCrop(canvas, path, 12 + i * 250, 388, 236, 300, 50, 350, 330, 460);
             canvas.DrawText(frames[i].Label, 16 + i * 250, 708, paint);
         }
         SaveBitmap(sheet, dest);
@@ -499,9 +499,10 @@ public class Live3DIdoPoseFidelityTests
     {
         var instance = model.Template.CreateInstance();
         MixamoAnimator.Pose(instance, model, actor, clip, time, null, 0, 12);
-        var combat = clip is Live3DClip.Slash or Live3DClip.Idle or Live3DClip.Jump or Live3DClip.Run or Live3DClip.Hurt or Live3DClip.GetUp;
+        var combat = clip is Live3DClip.Slash or Live3DClip.Idle or Live3DClip.Jump or Live3DClip.Run or Live3DClip.Hurt or Live3DClip.GetUp or Live3DClip.Walk or Live3DClip.Magic;
+        var knuckles = clip is Live3DClip.Idle or Live3DClip.Jump or Live3DClip.Run or Live3DClip.Hurt or Live3DClip.GetUp or Live3DClip.Walk or Live3DClip.Magic;
         return MixamoAnimator.BladeDirection(instance, "mixamorig:RightForeArm", "mixamorig:RightHand",
-            "mixamorig:RightHandMiddle4", combat);
+            "mixamorig:RightHandMiddle4", combat, knuckles);
     }
 
     private static Vector3 DragonHead(GltfModel model, ActorSnapshot actor, Live3DClip clip, float time)

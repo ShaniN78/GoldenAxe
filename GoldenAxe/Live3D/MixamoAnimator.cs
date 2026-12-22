@@ -117,12 +117,12 @@ internal static class MixamoAnimator
     /// Combat swings keep the true arm axis so a back-cocked wind-up can sit behind the torso.
     /// </summary>
     public static Vector3 BladeDirection(SceneInstance instance, string forearmName, string handName, string tipName,
-        bool combatSwing = false)
+        bool combatSwing = false, bool throughKnuckles = false)
     {
         var forearm = JointPosition(instance, forearmName);
         var hand = JointPosition(instance, handName);
         var tip = JointPosition(instance, tipName);
-        var along = tip != Vector3.Zero ? tip - forearm : hand - forearm;
+        var along = throughKnuckles && tip != Vector3.Zero ? tip - hand : tip != Vector3.Zero ? tip - forearm : hand - forearm;
         if (along.LengthSquared() < 1e-8f)
             along = Vector3.UnitZ;
         along = Vector3.Normalize(along);
@@ -286,7 +286,8 @@ internal static class MixamoAnimator
                 break;
         }
 
-        if (clip != Live3DClip.Sleep && actor.Kind is not (ActorKind.Thief or ActorKind.Chicken or ActorKind.Villager or ActorKind.King or ActorKind.Princess))
+        var idoAimedGrip = IsIdo(actor) && clip is Live3DClip.Idle or Live3DClip.Jump or Live3DClip.GetUp or Live3DClip.Magic or Live3DClip.Run or Live3DClip.Walk;
+        if (!idoAimedGrip && clip != Live3DClip.Sleep && actor.Kind is not (ActorKind.Thief or ActorKind.Chicken or ActorKind.Villager or ActorKind.King or ActorKind.Princess))
             AddRotation(armature, "mixamorig:RightHand", 0.28f, 0.04f, 0);
 
         if (clip == Live3DClip.Slash && actor.Kind == ActorKind.Hero && !actor.Mounted)
@@ -1321,34 +1322,147 @@ internal static class MixamoAnimator
     private static void ApplyIdoIdle(ArmatureInstance armature, int tick)
     {
         var breath = MathF.Sin(tick * 0.11f);
-        // HD idle f14: wide warrior stance, chest upright, both elbows bent, hilt beside the rear hip.
+        // HD idle f14: chest open to the camera, wide left-right stance, both hands in front of the chest.
+        AddTranslation(armature, "mixamorig:Hips", 0, -0.08f, 0);
+        AddRotation(armature, "mixamorig:Spine", -0.04f + breath * 0.02f, 0, 0);
+        AddRotation(armature, "mixamorig:Spine1", -0.02f, 0, 0);
+        AddRotation(armature, "mixamorig:Spine2", -0.02f, 0, 0);
+        OpenIdoChest(armature, -0.74f);
+        AddRotation(armature, "mixamorig:Head", -0.28f + breath * 0.015f, 0.02f, 0);
+        PlantScreenStance(armature, 0.33f, 0.02f, 0.15f);
         ApplyIdoIdleArms(armature);
-        AddRotation(armature, "mixamorig:LeftUpLeg", -0.12f, -0.28f, 0.62f);
-        AddRotation(armature, "mixamorig:RightUpLeg", -0.72f, 0.26f, -0.58f);
-        AddRotation(armature, "mixamorig:LeftLeg", 0.74f, 0, 0);
-        AddRotation(armature, "mixamorig:RightLeg", 0.70f, 0, 0);
-        AddRotation(armature, "mixamorig:Hips", 0.06f, 0, 0);
-        AddTranslation(armature, "mixamorig:Hips", 0, -0.13f, 0);
-        AddRotation(armature, "mixamorig:Spine", 0.02f + breath * 0.025f, 0, 0);
-        AddRotation(armature, "mixamorig:Spine1", 0.01f, 0, 0);
-        AddRotation(armature, "mixamorig:Head", -0.02f + breath * 0.02f, 0.06f, 0);
     }
 
     private static void ApplyIdoIdleArms(ArmatureInstance armature)
     {
-        AddRotation(armature, "mixamorig:RightShoulder", 0.04f, -0.10f, -0.08f);
-        AddRotation(armature, "mixamorig:RightArm", 0.42f, -0.28f, -0.18f);
+        AddRotation(armature, "mixamorig:RightShoulder", 0.04f, 0.02f, -0.02f);
+        AddRotation(armature, "mixamorig:RightArm", 0.42f, 0.10f, -0.18f);
         AddRotation(armature, "mixamorig:RightForeArm", 1.05f, 0, 0);
-        AddRotation(armature, "mixamorig:LeftShoulder", 0.06f, 0.08f, 0.10f);
-        AddRotation(armature, "mixamorig:LeftArm", 0.36f, 0.22f, 0.24f);
+        AddRotation(armature, "mixamorig:LeftShoulder", 0.04f, -0.02f, 0.04f);
+        AddRotation(armature, "mixamorig:LeftArm", 0.38f, -0.12f, 0.22f);
         AddRotation(armature, "mixamorig:LeftForeArm", 1.08f, 0, 0);
-        var hips = WorldPos(FindNode(armature, "mixamorig:Hips"));
-        var hilt = hips + new Vector3(-0.30f, 0.16f, -0.18f);
+        var chest = WorldPos(FindNode(armature, "mixamorig:Spine2") ?? FindNode(armature, "mixamorig:Spine"));
+        // HD idle and jump clasp both hands across the lower chest, in front of the torso.
+        var hilt = chest + ChestFront(armature) * 0.20f + ScreenRight() * 0.02f + new Vector3(0f, -0.05f, 0f);
+        SeatIdleGrip(armature, hilt);
+    }
+
+    private static void SeatIdleGrip(ArmatureInstance armature, Vector3 hilt)
+    {
+        var blade = BladeUpOut(armature);
+        for (var i = 0; i < 3; i++)
+        {
+            PlaceHand(armature, "mixamorig:RightArm", "mixamorig:RightForeArm", "mixamorig:RightHand", hilt);
+            AimBlade(armature, blade);
+        }
         PlaceHand(armature, "mixamorig:RightArm", "mixamorig:RightForeArm", "mixamorig:RightHand", hilt);
-        AimBlade(armature, new Vector3(0.22f, 0.70f, -0.62f));
+        AimBladeFromHand(armature, blade);
         PlaceHand(armature, "mixamorig:RightArm", "mixamorig:RightForeArm", "mixamorig:RightHand", hilt);
-        AimBlade(armature, new Vector3(0.22f, 0.70f, -0.62f));
         LockOffHandToHilt(armature);
+    }
+
+    private static void OpenIdoChest(ArmatureInstance armature, float yaw)
+    {
+        AddRotation(armature, "mixamorig:Hips", 0, yaw, 0);
+        AddRotation(armature, "mixamorig:Spine", 0, yaw * 0.22f, 0);
+        AddRotation(armature, "mixamorig:Spine1", 0, yaw * 0.10f, 0);
+        AddRotation(armature, "mixamorig:Head", 0, -yaw * 0.78f, 0);
+    }
+
+    /// <summary>Model-space direction from the chest toward the foreground camera.</summary>
+    private static Vector3 ChestFront(ArmatureInstance armature)
+    {
+        _ = armature;
+        const float yaw = MathF.PI / 3f;
+        // Inverse of the 60° view yaw: camera sits toward model (-sin, +cos) in XZ.
+        return Vector3.Normalize(new Vector3(-MathF.Sin(yaw), 0.04f, MathF.Cos(yaw)));
+    }
+
+    private static Vector3 ScreenRight()
+    {
+        const float yaw = MathF.PI / 3f;
+        return new Vector3(MathF.Cos(yaw), 0f, MathF.Sin(yaw));
+    }
+
+    private static Vector3 BladeUpOut(ArmatureInstance armature)
+    {
+        var front = ChestFront(armature);
+        // HD idle/jump blade rises diagonally across the body, in front of the rear shoulder.
+        return Vector3.Normalize(new Vector3(0f, 0.68f, 0f) + ScreenRight() * 0.70f + front * 0.05f);
+    }
+
+    private static void PlantWalkStride(ArmatureInstance armature, float swing)
+    {
+        var hips = WorldPos(FindNode(armature, "mixamorig:Hips"));
+        CameraPlane(hips, out var hipScreen, out var hipDepth);
+        var reach = 0.22f + MathF.Abs(swing) * 0.10f;
+        var leftLead = swing >= 0f;
+        var leftScreen = hipScreen + (leftLead ? reach : -reach);
+        var rightScreen = hipScreen + (leftLead ? -reach : reach);
+        var leftY = leftLead ? 0.15f : 0.20f;
+        var rightY = leftLead ? 0.20f : 0.15f;
+        PlaceFoot(armature, "mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot",
+            ModelFromCamera(leftScreen, hipDepth + 0.02f, leftY));
+        PlaceFoot(armature, "mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot",
+            ModelFromCamera(rightScreen, hipDepth + 0.02f, rightY));
+        FlattenFoot(armature, "mixamorig:LeftFoot", "mixamorig:LeftToeBase");
+        FlattenFoot(armature, "mixamorig:RightFoot", "mixamorig:RightToeBase");
+    }
+
+    private static void PlantScreenStance(ArmatureInstance armature, float halfWidth, float depthBias, float groundY)
+    {
+        var hips = WorldPos(FindNode(armature, "mixamorig:Hips"));
+        CameraPlane(hips, out var hipScreen, out var hipDepth);
+        var leftFoot = WorldPos(FindNode(armature, "mixamorig:LeftFoot"));
+        var rightFoot = WorldPos(FindNode(armature, "mixamorig:RightFoot"));
+        CameraPlane(leftFoot, out var leftScreen, out _);
+        CameraPlane(rightFoot, out var rightScreen, out _);
+        var leftTargetScreen = leftScreen <= rightScreen ? hipScreen - halfWidth : hipScreen + halfWidth;
+        var rightTargetScreen = leftScreen <= rightScreen ? hipScreen + halfWidth : hipScreen - halfWidth;
+        var depth = hipDepth + depthBias;
+        PlaceFoot(armature, "mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot",
+            ModelFromCamera(leftTargetScreen, depth, groundY));
+        PlaceFoot(armature, "mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot",
+            ModelFromCamera(rightTargetScreen, depth, groundY));
+        FlattenFoot(armature, "mixamorig:LeftFoot", "mixamorig:LeftToeBase");
+        FlattenFoot(armature, "mixamorig:RightFoot", "mixamorig:RightToeBase");
+        PlaceFoot(armature, "mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot",
+            ModelFromCamera(leftTargetScreen, depth, groundY));
+        PlaceFoot(armature, "mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot",
+            ModelFromCamera(rightTargetScreen, depth, groundY));
+    }
+
+    private static void CameraPlane(Vector3 model, out float screenX, out float depth)
+    {
+        const float yaw = MathF.PI / 3f;
+        var cy = MathF.Cos(yaw);
+        var sy = MathF.Sin(yaw);
+        screenX = model.X * cy + model.Z * sy;
+        depth = -model.X * sy + model.Z * cy;
+    }
+
+    private static Vector3 ModelFromCamera(float screenX, float depth, float y)
+    {
+        const float yaw = MathF.PI / 3f;
+        var cy = MathF.Cos(yaw);
+        var sy = MathF.Sin(yaw);
+        return new Vector3(screenX * cy - depth * sy, y, screenX * sy + depth * cy);
+    }
+
+    private static void PlaceFoot(ArmatureInstance armature, string upLeg, string leg, string foot, Vector3 target)
+    {
+        var upNode = FindNode(armature, upLeg);
+        var legNode = FindNode(armature, leg);
+        var footNode = FindNode(armature, foot);
+        if (upNode == null || legNode == null || footNode == null)
+            return;
+        for (var i = 0; i < 16; i++)
+        {
+            RotateToward(legNode, WorldPos(footNode) - WorldPos(legNode), target - WorldPos(legNode));
+            RotateToward(upNode, WorldPos(footNode) - WorldPos(upNode), target - WorldPos(upNode));
+            if (Vector3.Distance(WorldPos(footNode), target) < 0.02f)
+                break;
+        }
     }
 
     private static void ApplyIdoReadyArms(ArmatureInstance armature)
@@ -1371,29 +1485,43 @@ internal static class MixamoAnimator
     {
         var phase = tick * 0.18f;
         var swing = MathF.Sin(phase);
-        AddRotation(armature, "mixamorig:Hips", 0.04f, swing * 0.06f, 0);
-        AddRotation(armature, "mixamorig:Spine", 0.08f, swing * 0.08f, 0);
-        AddRotation(armature, "mixamorig:LeftUpLeg", -0.08f + swing * 0.42f, 0, 0.18f);
-        AddRotation(armature, "mixamorig:RightUpLeg", -0.06f - swing * 0.42f, 0, -0.16f);
-        AddRotation(armature, "mixamorig:LeftLeg", 0.12f + MathF.Max(0f, -swing) * 0.38f, 0, 0);
-        AddRotation(armature, "mixamorig:RightLeg", 0.10f + MathF.Max(0f, swing) * 0.38f, 0, 0);
-        AddRotation(armature, "mixamorig:RightArm", 0.42f, 0.16f, -0.28f);
-        AddRotation(armature, "mixamorig:RightForeArm", 0.38f, 0, 0);
-        AddRotation(armature, "mixamorig:RightHand", 0.40f, 0.08f, 0.10f);
-        AddRotation(armature, "mixamorig:LeftArm", 0.18f - swing * 0.28f, 0, 0.28f);
-        AddRotation(armature, "mixamorig:LeftForeArm", 0.32f, 0, 0);
-        AddRotation(armature, "mixamorig:Head", 0.04f, 0.08f, 0);
+        OpenIdoChest(armature, -0.46f);
+        AddRotation(armature, "mixamorig:Hips", 0.02f, swing * 0.05f, 0);
+        AddRotation(armature, "mixamorig:Spine", -0.02f, swing * 0.06f, 0);
+        AddRotation(armature, "mixamorig:LeftUpLeg", -0.06f + swing * 0.72f, 0, 0.16f);
+        AddRotation(armature, "mixamorig:RightUpLeg", -0.04f - swing * 0.72f, 0, -0.14f);
+        AddRotation(armature, "mixamorig:LeftLeg", 0.16f + MathF.Max(0f, -swing) * 0.42f, 0, 0);
+        AddRotation(armature, "mixamorig:RightLeg", 0.14f + MathF.Max(0f, swing) * 0.42f, 0, 0);
+        AddRotation(armature, "mixamorig:RightArm", 0.28f, 0.10f, -0.18f);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.72f, 0, 0);
+        AddRotation(armature, "mixamorig:LeftArm", 0.18f - swing * 0.20f, 0.06f, 0.16f);
+        AddRotation(armature, "mixamorig:LeftForeArm", 0.88f, 0, 0);
+        var hips = WorldPos(FindNode(armature, "mixamorig:Hips"));
+        var front = ChestFront(armature);
+        var stride = ScreenRight();
+        PlaceHand(armature, "mixamorig:RightArm", "mixamorig:RightForeArm", "mixamorig:RightHand",
+            hips + front * 0.14f + stride * 0.10f + new Vector3(0f, 0.04f, 0f));
+        AimBlade(armature, Vector3.Normalize(stride * 0.62f + new Vector3(0f, -0.70f, 0f) + front * 0.08f));
+        PlaceHand(armature, "mixamorig:RightArm", "mixamorig:RightForeArm", "mixamorig:RightHand",
+            hips + front * 0.14f + stride * 0.10f + new Vector3(0f, 0.04f, 0f));
+        AimBladeFromHand(armature, Vector3.Normalize(stride * 0.62f + new Vector3(0f, -0.70f, 0f)));
+        PlaceHand(armature, "mixamorig:LeftArm", "mixamorig:LeftForeArm", "mixamorig:LeftHand",
+            hips + front * 0.18f - stride * 0.08f + new Vector3(0f, 0.16f + swing * 0.04f, 0f));
+        AddRotation(armature, "mixamorig:Head", -0.28f, 0.02f, 0);
         AddTranslation(armature, "mixamorig:Hips", 0, MathF.Abs(swing) * 0.015f, 0);
+        PlantWalkStride(armature, swing);
     }
 
     private static void ApplyIdoRun(ArmatureInstance armature, int tick)
     {
         var phase = tick * 0.32f + 1.15f;
         var swing = MathF.Sin(phase);
-        AddRotation(armature, "mixamorig:Hips", 0.10f, 0, 0);
-        AddRotation(armature, "mixamorig:Spine", 0.40f, swing * 0.05f, 0);
-        AddRotation(armature, "mixamorig:Spine1", 0.08f, 0, 0);
-        AddRotation(armature, "mixamorig:Head", -0.46f, 0.04f, 0);
+        OpenIdoChest(armature, -0.52f);
+        AddRotation(armature, "mixamorig:Hips", 0.06f, 0, 0);
+        AddRotation(armature, "mixamorig:Spine", 0.34f, swing * 0.05f, 0);
+        AddRotation(armature, "mixamorig:Spine1", 0.06f, 0, 0);
+        AddRotation(armature, "mixamorig:Head", -0.70f, 0.02f, 0);
+        AddTranslation(armature, "mixamorig:Hips", 0, 0, 0.04f);
         AddRotation(armature, "mixamorig:LeftUpLeg", -0.16f + swing * 0.48f, 0, 0.10f);
         AddRotation(armature, "mixamorig:RightUpLeg", -0.08f - swing * 0.48f, 0, -0.10f);
         AddRotation(armature, "mixamorig:LeftLeg", 0.28f + MathF.Max(0f, -swing) * 0.32f, 0, 0);
@@ -1417,12 +1545,19 @@ internal static class MixamoAnimator
     {
         ApplyIdoIdle(armature, tick);
         var tuck = actor.State == FighterState.Crouching ? 0.55f : 1f;
-        AddRotation(armature, "mixamorig:LeftUpLeg", -1.12f * tuck, 0, 0.08f);
-        AddRotation(armature, "mixamorig:RightUpLeg", -0.98f * tuck, 0, -0.08f);
-        AddRotation(armature, "mixamorig:LeftLeg", 1.28f * tuck, 0, 0);
-        AddRotation(armature, "mixamorig:RightLeg", 1.16f * tuck, 0, 0);
-        AddRotation(armature, "mixamorig:Spine", 0.04f, 0, 0);
-        AddRotation(armature, "mixamorig:Head", -0.04f, 0.04f, 0);
+        AddRotation(armature, "mixamorig:LeftUpLeg", -1.28f * tuck, 0, 0.22f);
+        AddRotation(armature, "mixamorig:RightUpLeg", -1.05f * tuck, 0, -0.20f);
+        AddRotation(armature, "mixamorig:LeftLeg", 1.48f * tuck, 0, 0);
+        AddRotation(armature, "mixamorig:RightLeg", 1.32f * tuck, 0, 0);
+        var hips = WorldPos(FindNode(armature, "mixamorig:Hips"));
+        CameraPlane(hips, out var hipScreen, out var hipDepth);
+        PlaceFoot(armature, "mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot",
+            ModelFromCamera(hipScreen - 0.16f, hipDepth + 0.10f, 0.46f));
+        PlaceFoot(armature, "mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot",
+            ModelFromCamera(hipScreen + 0.14f, hipDepth - 0.08f, 0.36f));
+        AddRotation(armature, "mixamorig:Spine", -0.08f, 0, 0);
+        AddRotation(armature, "mixamorig:Head", -0.22f, 0.02f, 0);
+        ApplyIdoIdleArms(armature);
         LockOffHandToHilt(armature);
         _ = t;
     }
@@ -1457,29 +1592,29 @@ internal static class MixamoAnimator
     private static void ApplyIdoMagic(ArmatureInstance armature, int tick)
     {
         var pulse = MathF.Sin(tick * 0.16f) * 0.04f;
-        AddRotation(armature, "mixamorig:Hips", 0.06f, 0, 0);
-        AddRotation(armature, "mixamorig:Spine", 0.04f + pulse, 0, 0);
-        AddRotation(armature, "mixamorig:LeftUpLeg", -0.10f, -0.24f, 0.70f);
-        AddRotation(armature, "mixamorig:RightUpLeg", -0.68f, 0.22f, -0.66f);
-        AddRotation(armature, "mixamorig:LeftLeg", 0.48f, 0, 0);
-        AddRotation(armature, "mixamorig:RightLeg", 0.44f, 0, 0);
-        AddRotation(armature, "mixamorig:RightArm", 0.36f, 0.08f, -0.16f);
-        AddRotation(armature, "mixamorig:RightForeArm", 1.00f, 0, 0);
-        AddRotation(armature, "mixamorig:LeftShoulder", 0.10f, 0.06f, 0.10f);
-        AddRotation(armature, "mixamorig:LeftArm", -0.55f, 0.10f, 0.22f);
-        AddRotation(armature, "mixamorig:LeftForeArm", 1.05f, 0, 0);
+        AddTranslation(armature, "mixamorig:Hips", 0, -0.06f, 0);
+        AddRotation(armature, "mixamorig:Spine", -0.02f + pulse, 0, 0);
+        OpenIdoChest(armature, -0.74f);
+        PlantScreenStance(armature, 0.42f, 0.02f, 0.15f);
+        AddRotation(armature, "mixamorig:RightArm", 0.22f, 0.06f, -0.12f);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.70f, 0, 0);
+        AddRotation(armature, "mixamorig:LeftShoulder", 0.08f, 0.04f, 0.08f);
+        AddRotation(armature, "mixamorig:LeftArm", -0.85f, 0.08f, 0.18f);
+        AddRotation(armature, "mixamorig:LeftForeArm", 0.55f, 0, 0);
         var hips = WorldPos(FindNode(armature, "mixamorig:Hips"));
         var head = WorldPos(FindNode(armature, "mixamorig:Head"));
-        PlaceHand(armature, "mixamorig:RightArm", "mixamorig:RightForeArm", "mixamorig:RightHand",
-            hips + new Vector3(-0.28f, 0.20f, 0.02f));
-        PlaceHand(armature, "mixamorig:RightArm", "mixamorig:RightForeArm", "mixamorig:RightHand",
-            hips + new Vector3(-0.28f, 0.20f, 0.02f));
-        AimBladeFromHand(armature, new Vector3(-0.22f, 0.86f, 0.18f));
+        var front = ChestFront(armature);
+        var stride = ScreenRight();
+        var swordHand = hips + front * 0.28f - stride * 0.18f + new Vector3(0f, 0.16f, 0f);
+        var blade = Vector3.Normalize(new Vector3(0f, -0.62f, 0f) - stride * 0.55f + front * 0.12f);
+        PlaceHand(armature, "mixamorig:RightArm", "mixamorig:RightForeArm", "mixamorig:RightHand", swordHand);
+        AimBlade(armature, blade);
+        PlaceHand(armature, "mixamorig:RightArm", "mixamorig:RightForeArm", "mixamorig:RightHand", swordHand);
+        AimBladeFromHand(armature, blade);
+        PlaceHand(armature, "mixamorig:RightArm", "mixamorig:RightForeArm", "mixamorig:RightHand", swordHand);
         PlaceHand(armature, "mixamorig:LeftArm", "mixamorig:LeftForeArm", "mixamorig:LeftHand",
-            head + new Vector3(0.20f, -0.02f, 0.04f));
-        AddRotation(armature, "mixamorig:Head", -0.06f, 0.08f, 0);
-        AddTranslation(armature, "mixamorig:Hips", 0, -0.04f, 0);
-        PlantHeroFeet(armature);
+            head + stride * 0.22f + front * 0.10f + new Vector3(0f, 0.04f, 0f));
+        AddRotation(armature, "mixamorig:Head", -0.38f, 0.02f, 0);
     }
 
     private static void ApplyIdoHurt(ArmatureInstance armature, int tick)
@@ -1494,6 +1629,7 @@ internal static class MixamoAnimator
         ApplyIdoReadyArms(armature);
         AddRotation(armature, "mixamorig:LeftArm", 0.15f, -0.18f, 1.05f);
         AddRotation(armature, "mixamorig:LeftForeArm", 0.18f, 0, 0);
+        OpenIdoChest(armature, -0.62f);
         _ = tick;
     }
 
