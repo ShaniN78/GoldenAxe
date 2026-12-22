@@ -82,15 +82,22 @@ public class Live3DAnimationTests
         Assert.That(MathF.Abs(joints.LeftFoot.Y - joints.Hips.Y), Is.LessThan(0.22f),
             "boots must rest on the dirt, not float");
         Assert.That(MathF.Abs(joints.RightFoot.Y - joints.Hips.Y), Is.LessThan(0.22f));
-        Assert.That(joints.LeftHand.Y, Is.LessThan(joints.Hips.Y + 0.28f),
-            "sleeping hands must rest across the chest, not prop the body up");
-        Assert.That(joints.RightHand.Y, Is.LessThan(joints.Hips.Y + 0.28f));
-        var chest = MixamoAnimator.JointWorld(model.Template.CreateInstance(), "mixamorig:Spine2");
+        Assert.That(joints.LeftHand.Y, Is.LessThan(joints.Hips.Y + 0.10f),
+            "sleeping left hand must rest beside the hip on the dirt");
+        Assert.That(joints.RightHand.Y, Is.LessThan(joints.Hips.Y + 0.10f),
+            "sleeping right hand must rest beside the hip on the dirt");
+        Assert.That(MathF.Abs(joints.LeftHand.Z - joints.Hips.Z), Is.LessThan(0.22f),
+            "sleeping left hand stays beside the hip, not curled up toward the chest");
+        Assert.That(MathF.Abs(joints.RightHand.Z - joints.Hips.Z), Is.LessThan(0.22f),
+            "sleeping right hand stays beside the hip, not curled up toward the chest");
         var sleepInstance = model.Template.CreateInstance();
         MixamoAnimator.Pose(sleepInstance, model, sleeping, Live3DClip.Sleep, 0, null, 0, game.TickCount);
+        var leftElbow = MixamoAnimator.JointPosition(sleepInstance, "mixamorig:LeftForeArm");
+        var rightElbow = MixamoAnimator.JointPosition(sleepInstance, "mixamorig:RightForeArm");
+        Assert.That(leftElbow.Y, Is.LessThan(joints.Hips.Y + 0.12f), "sleeping left elbow stays on the ground plane");
+        Assert.That(rightElbow.Y, Is.LessThan(joints.Hips.Y + 0.12f), "sleeping right elbow stays on the ground plane");
         var spine = MixamoAnimator.JointWorld(sleepInstance, "mixamorig:Spine2").Value;
         Assert.That(spine.M32, Is.GreaterThan(0.7f), "the sleeper must lie on his back, chest facing up");
-        _ = chest;
 
         game.Hero.SetState(FighterState.GettingUp, Moves.Ax.GetUp);
         var waking = SceneExtractor.Extract(game, null).Actors.First(a => a.Kind == ActorKind.Hero);
@@ -237,6 +244,13 @@ public class Live3DAnimationTests
         AssertGripActor(smash, brother, Live3DClip.Slash, "brother smash");
     }
 
+    [Test]
+    public void ActiveSwingsDriveTheBladeAndHammerForward()
+    {
+        AssertForwardStrike(true);
+        AssertForwardStrike(false);
+    }
+
     private static void AssertGrip(int character, ActorKind kind, int palette, string hero, int address, Live3DClip clip, string label)
     {
         var game = new Game(new ArcadeData(ArcadeData.AssetDirectory, 0), character);
@@ -259,13 +273,96 @@ public class Live3DAnimationTests
         var posed = draw.Pose(model, binding, snap, clip, AnimationDriver.NormalizedTime(snap), null, 0, 0, false);
         var instance = model.Template.CreateInstance();
         MixamoAnimator.Pose(instance, model, snap, clip, AnimationDriver.NormalizedTime(snap), null, 0, 0);
-        var hand = MixamoAnimator.JointPosition(instance, "mixamorig:RightHand") * model.Scale;
-        var tip = MixamoAnimator.JointPosition(instance, "mixamorig:RightHandMiddle4") * model.Scale;
-        var palm = Vector3.Lerp(hand, tip, 0.42f);
+        var palm = MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4") * model.Scale;
         var weapon = models.TryLoad(binding.Weapon);
         var handle = HandleCentroid(weapon, posed[^1]);
-        Assert.That(Vector3.Distance(handle, palm), Is.LessThan(2.4f),
-            $"{label} handle must sit in the palm, dist={Vector3.Distance(handle, palm)}");
+        Assert.That(Vector3.Distance(handle, palm), Is.LessThan(0.85f),
+            $"{label} handle must sit in the palm centroid, dist={Vector3.Distance(handle, palm)}");
+    }
+
+    private static void AssertForwardStrike(bool hero)
+    {
+        var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
+        var game = new Game(data);
+        Fighter actor;
+        if (hero)
+        {
+            game.Hero.SetState(FighterState.Attacking, Moves.Ax.Attacks[0], attack: true);
+            game.TryGetAttack(Moves.Ax.Attacks[0], out var attack);
+            while (game.Hero.Animation.Index < attack[2])
+                game.Hero.Animation.Tick();
+            actor = game.Hero;
+        }
+        else
+        {
+            actor = game.Add(ActorKind.BadBrother, Moves.Brother, 0x38, 32, game.Hero.X + 52, game.Hero.Z);
+            actor.Facing = -1;
+            actor.SetState(FighterState.Attacking, Moves.Brother.Attacks[0], attack: true);
+            game.TryGetAttack(Moves.Brother.Attacks[0], out var hammer);
+            while (actor.Animation.Index < hammer[2])
+                actor.Animation.Tick();
+        }
+
+        var catalog = Catalog();
+        var models = new GltfModelCache(catalog);
+        var snap = SceneExtractor.Extract(game, null).Actors.First(a => a.Id == actor.Id);
+        var heroKey = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
+        var binding = catalog.TryBind(actor.Kind, actor.Palette, heroKey);
+        var model = models.TryLoad(binding.Model);
+        var weapon = models.TryLoad(binding.Weapon);
+        var draw = new Live3DActorDraw(models);
+        var posed = draw.Pose(model, binding, snap, Live3DClip.Slash, AnimationDriver.NormalizedTime(snap), null, 0, 0, false);
+        var handle = HandleCentroid(weapon, posed[^1]);
+        var head = HeadCentroid(weapon, posed[^1]);
+        var blade = Vector3.Normalize(head - handle);
+        var instance = model.Template.CreateInstance();
+        MixamoAnimator.Pose(instance, model, snap, Live3DClip.Slash, AnimationDriver.NormalizedTime(snap), null, 0, 0);
+        var palm = MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4") * model.Scale;
+        Assert.That(Vector3.Distance(handle, palm), Is.LessThan(0.85f),
+            $"{(hero ? "ido" : "brother")} active handle must stay in the palm, dist={Vector3.Distance(handle, palm)}");
+        Assert.That(blade.Y, Is.GreaterThan(-0.35f),
+            $"{(hero ? "ido sword" : "brother hammer")} must not hang straight down, blade={blade}");
+        Assert.That(MathF.Abs(blade.X) + MathF.Abs(blade.Z), Is.GreaterThan(0.45f),
+            $"{(hero ? "ido sword" : "brother hammer")} must extend outward, blade={blade}");
+        if (hero)
+        {
+            Assert.That(MathF.Max(head.X - handle.X, head.Z - handle.Z), Is.GreaterThan(4f),
+                $"Ido sword tip must reach forward/outward, handle={handle} tip={head}");
+        }
+        else
+        {
+            Assert.That(head.Z, Is.GreaterThan(handle.Z + 6f),
+                $"Bad Brother hammer head must drive forward toward the target, handle={handle} head={head}");
+            var shoulder = MixamoAnimator.JointPosition(instance, "mixamorig:RightArm") * model.Scale;
+            Assert.That(head.Z, Is.GreaterThan(shoulder.Z + 4f),
+                $"hammer head must sit in front of the shoulder, not behind it, headZ={head.Z} shoulderZ={shoulder.Z}");
+        }
+    }
+
+    private static Vector3 HeadCentroid(GltfModel weapon, PosedPrimitive posed)
+    {
+        var src = weapon.Primitives[0];
+        var minY = float.PositiveInfinity;
+        var maxY = float.NegativeInfinity;
+        for (var i = 1; i < src.Positions.Length; i += 3)
+        {
+            minY = Math.Min(minY, src.Positions[i]);
+            maxY = Math.Max(maxY, src.Positions[i]);
+        }
+        var limit = maxY - Math.Max(0.2f, maxY - minY) * 0.18f;
+        double x = 0, y = 0, z = 0;
+        var n = 0;
+        var count = Math.Min(src.Positions.Length, posed.Positions.Length) / 3;
+        for (var i = 0; i < count; i++)
+        {
+            if (src.Positions[i * 3 + 1] < limit)
+                continue;
+            x += posed.Positions[i * 3];
+            y += posed.Positions[i * 3 + 1];
+            z += posed.Positions[i * 3 + 2];
+            n++;
+        }
+        return n == 0 ? Vector3.Zero : new Vector3((float)(x / n), (float)(y / n), (float)(z / n));
     }
 
     private static Vector3 HandleCentroid(GltfModel weapon, PosedPrimitive posed)

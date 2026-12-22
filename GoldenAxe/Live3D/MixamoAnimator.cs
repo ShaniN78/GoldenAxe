@@ -77,6 +77,98 @@ internal static class MixamoAnimator
         return matrix == null ? Vector3.Zero : new Vector3(matrix.Value.M41, matrix.Value.M42, matrix.Value.M43);
     }
 
+    /// <summary>World-space centroid of the skinned palm vertices for a Mixamo hand.</summary>
+    public static Vector3 PalmWorld(GltfModel model, SceneInstance instance, string handName, string tipName)
+    {
+        var hand = JointPosition(instance, handName);
+        var tip = JointPosition(instance, tipName);
+        var mid = tip == Vector3.Zero ? hand : Vector3.Lerp(hand, tip, 0.5f);
+        var bones = SkinMatrices(instance);
+        if (model?.Primitives == null || bones.Count == 0)
+            return mid;
+
+        var bestJoint = -1;
+        var best = float.PositiveInfinity;
+        var bestCentroid = mid;
+        for (var joint = 0; joint < bones.Count; joint++)
+        {
+            var centroid = JointCentroid(model, bones, joint);
+            if (centroid == Vector3.Zero)
+                continue;
+            var dist = Vector3.Distance(centroid, mid);
+            if (dist >= best)
+                continue;
+            best = dist;
+            bestJoint = joint;
+            bestCentroid = centroid;
+        }
+        return bestJoint < 0 ? mid : bestCentroid;
+    }
+
+    /// <summary>
+    /// Blade / hammer axis: out through the knuckles, biased forward when the arm hangs
+    /// so idle weapons stay ready instead of stabbing the dirt.
+    /// </summary>
+    public static Vector3 BladeDirection(SceneInstance instance, string forearmName, string handName, string tipName)
+    {
+        var forearm = JointPosition(instance, forearmName);
+        var hand = JointPosition(instance, handName);
+        var tip = JointPosition(instance, tipName);
+        var along = tip != Vector3.Zero ? tip - forearm : hand - forearm;
+        if (along.LengthSquared() < 1e-8f)
+            along = Vector3.UnitZ;
+        along = Vector3.Normalize(along);
+        if (along.Y >= -0.12f)
+            return along;
+        // A hanging idle arm would otherwise aim the blade into the dirt.
+        var ready = Vector3.Normalize(new Vector3(along.X * 0.22f, 0.28f, 1f));
+        var hang = Math.Clamp((-along.Y - 0.12f) / 0.55f, 0f, 1f);
+        return Vector3.Normalize(Vector3.Lerp(along, ready, hang));
+    }
+
+    private static Vector3 JointCentroid(GltfModel model, IReadOnlyList<Matrix4x4> bones, int joint)
+    {
+        double x = 0, y = 0, z = 0;
+        var n = 0;
+        foreach (var prim in model.Primitives)
+        {
+            if (prim.Joints == null || prim.Weights == null)
+                continue;
+            var count = prim.Positions.Length / 3;
+            for (var i = 0; i < count; i++)
+            {
+                var influence = 0f;
+                for (var k = 0; k < 4; k++)
+                {
+                    if (prim.Joints[i * 4 + k] == joint)
+                        influence += prim.Weights[i * 4 + k];
+                }
+                if (influence < 0.45f)
+                    continue;
+                var src = new Vector3(prim.Positions[i * 3], prim.Positions[i * 3 + 1], prim.Positions[i * 3 + 2]);
+                var skinned = Vector3.Zero;
+                var wsum = 0f;
+                for (var k = 0; k < 4; k++)
+                {
+                    var w = prim.Weights[i * 4 + k];
+                    if (w <= 0)
+                        continue;
+                    var j = prim.Joints[i * 4 + k];
+                    var m = j >= 0 && j < bones.Count ? bones[j] : Matrix4x4.Identity;
+                    skinned += Vector3.Transform(src, m) * w;
+                    wsum += w;
+                }
+                if (wsum > 0)
+                    skinned /= wsum;
+                x += skinned.X;
+                y += skinned.Y;
+                z += skinned.Z;
+                n++;
+            }
+        }
+        return n == 0 ? Vector3.Zero : new Vector3((float)(x / n), (float)(y / n), (float)(z / n));
+    }
+
     private static void ApplyBiped(ArmatureInstance armature, ActorSnapshot actor, Live3DClip clip, float t, int tick)
     {
         var lying = Live3DDefeat.IsLying(actor) || clip == Live3DClip.Knockdown && actor.State is FighterState.Down or FighterState.Dying or FighterState.Petrified;
@@ -312,10 +404,13 @@ internal static class MixamoAnimator
         AddRotation(armature, "mixamorig:Spine1", breath * 0.6f * lie, 0, 0);
         AddRotation(armature, "mixamorig:Neck", 0.06f * lie, 0.08f * lie, 0);
         AddRotation(armature, "mixamorig:Head", 0.04f * lie, 0.10f * lie, 0);
-        AddRotation(armature, "mixamorig:LeftArm", -0.05f * lie, 1.20f * lie, 1.45f * lie);
-        AddRotation(armature, "mixamorig:LeftForeArm", 1.65f * lie, 0, 0);
-        AddRotation(armature, "mixamorig:RightArm", -0.25f * lie, -1.15f * lie, -1.45f * lie);
-        AddRotation(armature, "mixamorig:RightForeArm", 1.70f * lie, 0, 0);
+        // Rest arms already hang; after the hip pitch the left arm lies along the side.
+        // The right rest pose stays high, so drop that arm onto the dirt beside the hip.
+        AddRotation(armature, "mixamorig:LeftArm", 0.02f * lie, 0.04f * lie, 0.06f * lie);
+        AddRotation(armature, "mixamorig:LeftForeArm", 0.10f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:RightShoulder", -0.08f * lie, 0.24f * lie, -0.16f * lie);
+        AddRotation(armature, "mixamorig:RightArm", -0.20f * lie, 0.60f * lie, -0.40f * lie);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.10f * lie, 0, 0);
         AddRotation(armature, "mixamorig:LeftUpLeg", 0, 0, 0.02f * lie);
         AddRotation(armature, "mixamorig:RightUpLeg", 0, 0, -0.02f * lie);
         AddRotation(armature, "mixamorig:LeftLeg", 0.02f * lie, 0, 0);

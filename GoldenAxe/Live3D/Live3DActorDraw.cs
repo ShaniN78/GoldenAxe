@@ -48,7 +48,9 @@ internal sealed class Live3DActorDraw
                 Drop(posed, binding.Weapon, model.Scale, false, stone, actor.Facing);
             else
                 Attach(posed, binding.Weapon, MixamoAnimator.JointWorld(instance, "mixamorig:RightHand"),
-                    Palm(instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4"), model.Scale, false, stone);
+                    MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4"),
+                    MixamoAnimator.BladeDirection(instance, "mixamorig:RightForeArm", "mixamorig:RightHand", "mixamorig:RightHandMiddle4"),
+                    model.Scale, false, stone);
         }
         if (!string.IsNullOrEmpty(binding?.Shield))
         {
@@ -59,7 +61,8 @@ internal sealed class Live3DActorDraw
                 var socket = MixamoAnimator.JointWorld(instance, "mixamorig:LeftForeArm")
                     ?? MixamoAnimator.JointWorld(instance, "mixamorig:LeftHand");
                 Attach(posed, binding.Shield, socket,
-                    Palm(instance, "mixamorig:LeftHand", "mixamorig:LeftHandMiddle4"), model.Scale, true, stone);
+                    MixamoAnimator.PalmWorld(model, instance, "mixamorig:LeftHand", "mixamorig:LeftHandMiddle4"),
+                    Vector3.UnitY, model.Scale, true, stone);
             }
         }
         if (grounded)
@@ -67,7 +70,8 @@ internal sealed class Live3DActorDraw
         return posed;
     }
 
-    private void Attach(List<PosedPrimitive> posed, string relative, Matrix4x4? socket, Vector3 palm, float scale, bool shield, bool stone)
+    private void Attach(List<PosedPrimitive> posed, string relative, Matrix4x4? socket, Vector3 palm, Vector3 bladeDir,
+        float scale, bool shield, bool stone)
     {
         if (socket == null)
             return;
@@ -78,18 +82,9 @@ internal sealed class Live3DActorDraw
         {
             var item = Scratch(primitive, weapon.Texture, primitive.BaseColor, stone);
             item.Metal = true;
-            WeaponBinder.Transform(primitive, socket.Value, palm, scale, shield, item.Positions, item.Normals);
+            WeaponBinder.Transform(primitive, socket.Value, palm, bladeDir, scale, shield, item.Positions, item.Normals);
             posed.Add(item);
         }
-    }
-
-    private static Vector3 Palm(SceneInstance instance, string handName, string tipName)
-    {
-        var hand = MixamoAnimator.JointPosition(instance, handName);
-        var tip = MixamoAnimator.JointPosition(instance, tipName);
-        if (tip == Vector3.Zero)
-            return hand;
-        return Vector3.Lerp(hand, tip, 0.28f);
     }
 
     private void Drop(List<PosedPrimitive> posed, string relative, float scale, bool shield, bool stone, int facing)
