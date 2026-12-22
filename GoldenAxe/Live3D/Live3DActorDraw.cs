@@ -52,7 +52,7 @@ internal sealed class Live3DActorDraw
                     MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4"),
                     MixamoAnimator.BladeDirection(instance, "mixamorig:RightForeArm", "mixamorig:RightHand", "mixamorig:RightHandMiddle4",
                         clip == Live3DClip.Slash || actor.Kind == ActorKind.Hero && actor.Palette == 0x13 && clip is Live3DClip.Idle or Live3DClip.Jump or Live3DClip.GetUp or Live3DClip.Run or Live3DClip.Hurt or Live3DClip.Walk or Live3DClip.Magic,
-                        actor.Kind == ActorKind.Hero && actor.Palette == 0x13 && clip is Live3DClip.Idle or Live3DClip.Jump or Live3DClip.GetUp or Live3DClip.Run or Live3DClip.Hurt or Live3DClip.Walk or Live3DClip.Magic),
+                        actor.Kind == ActorKind.Hero && actor.Palette == 0x13 && clip is Live3DClip.Idle or Live3DClip.Jump or Live3DClip.GetUp or Live3DClip.Run or Live3DClip.Hurt or Live3DClip.Walk or Live3DClip.Magic or Live3DClip.Slash),
                     model.Scale, false, stone);
         }
         if (!string.IsNullOrEmpty(binding?.Shield))

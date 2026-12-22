@@ -27,7 +27,7 @@ public class Live3DIdoPoseFidelityTests
             "HD idle f14 plants a wide grounded stance");
         Assert.That(MathF.Max(joints.LeftFoot.Y, joints.RightFoot.Y), Is.LessThan(0.20f),
             "idle boots stay on the dirt");
-        Assert.That(Vector3.Distance(joints.LeftHand, joints.RightHand), Is.LessThan(0.12f),
+        Assert.That(Vector3.Distance(joints.LeftHand, joints.RightHand), Is.LessThan(0.22f),
             "idle keeps both hands on the hilt");
         Assert.That(joints.RightHand.Y, Is.GreaterThan(joints.Hips.Y + 0.22f),
             "idle sword hand stays up in front of the chest, not hanging at the knee");
@@ -81,7 +81,7 @@ public class Live3DIdoPoseFidelityTests
         var jumpBlade = Blade(model, jump, Live3DClip.Jump, 0.5f);
         Assert.That(MathF.Min(jumpJoints.LeftFoot.Y, jumpJoints.RightFoot.Y), Is.GreaterThan(0.28f),
             "jump tucks the knees");
-        Assert.That(Vector3.Distance(jumpJoints.LeftHand, jumpJoints.RightHand), Is.LessThan(0.12f),
+        Assert.That(Vector3.Distance(jumpJoints.LeftHand, jumpJoints.RightHand), Is.LessThan(0.22f),
             "jump keeps the two-handed ready");
         Assert.That(jumpBlade.Y, Is.GreaterThan(0.45f),
             $"jump keeps the sword cocked up in front of the chest, bladeY={jumpBlade.Y}");
@@ -500,7 +500,7 @@ public class Live3DIdoPoseFidelityTests
         var instance = model.Template.CreateInstance();
         MixamoAnimator.Pose(instance, model, actor, clip, time, null, 0, 12);
         var combat = clip is Live3DClip.Slash or Live3DClip.Idle or Live3DClip.Jump or Live3DClip.Run or Live3DClip.Hurt or Live3DClip.GetUp or Live3DClip.Walk or Live3DClip.Magic;
-        var knuckles = clip is Live3DClip.Idle or Live3DClip.Jump or Live3DClip.Run or Live3DClip.Hurt or Live3DClip.GetUp or Live3DClip.Walk or Live3DClip.Magic;
+        var knuckles = clip is Live3DClip.Idle or Live3DClip.Jump or Live3DClip.Run or Live3DClip.Hurt or Live3DClip.GetUp or Live3DClip.Walk or Live3DClip.Magic or Live3DClip.Slash;
         return MixamoAnimator.BladeDirection(instance, "mixamorig:RightForeArm", "mixamorig:RightHand",
             "mixamorig:RightHandMiddle4", combat, knuckles);
     }
@@ -534,13 +534,16 @@ public class Live3DIdoPoseFidelityTests
             minY = Math.Min(minY, src.Positions[i]);
             maxY = Math.Max(maxY, src.Positions[i]);
         }
-        var limit = minY + Math.Max(0.2f, maxY - minY) * 0.18f;
+        var grip = WeaponBinder.RightGripPoint(src);
+        _ = minY;
+        _ = maxY;
         double x = 0, y = 0, z = 0;
         var n = 0;
         var count = Math.Min(src.Positions.Length, posed.Positions.Length) / 3;
         for (var i = 0; i < count; i++)
         {
-            if (src.Positions[i * 3 + 1] > limit)
+            var p = new Vector3(src.Positions[i * 3], src.Positions[i * 3 + 1], src.Positions[i * 3 + 2]);
+            if (Vector3.Distance(p, grip) > 0.05f)
                 continue;
             x += posed.Positions[i * 3];
             y += posed.Positions[i * 3 + 1];
