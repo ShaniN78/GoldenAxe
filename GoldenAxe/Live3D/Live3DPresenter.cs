@@ -59,7 +59,10 @@ internal sealed class Live3DPresenter : IDisposable
                          "characters/ido.glb", "characters/tyris.glb", "characters/gilius.glb", "characters/death_adder.glb",
                          "characters/heninger.glb", "characters/longmoan.glb", "characters/amazon.glb", "characters/bad_brother.glb",
                          "characters/skeleton.glb", "characters/armored_skeleton.glb", "characters/knight.glb", "characters/thief_gnome.glb",
-                         "characters/chicken_leg.glb", "characters/dragon.glb"
+                         "characters/chicken_leg.glb", "characters/dragon.glb",
+                         "characters/alex.glb", "characters/villager_man.glb", "characters/villager_woman.glb",
+                         "characters/villager_boy.glb", "characters/villager_girl.glb",
+                         "characters/king.glb", "characters/princess.glb"
                      })
             {
                 if (m_models.TryLoad(name) != null)
@@ -126,6 +129,24 @@ internal sealed class Live3DPresenter : IDisposable
         return m_drawnActors.Contains(actor.Id);
     }
 
+    public bool ShouldSuppressCaptives(Game game)
+    {
+        if (game == null || m_snapshot == null || m_livePixels == null || !CastleRescue.Visible(game))
+            return false;
+        var saw = false;
+        foreach (var actor in m_snapshot.Actors)
+        {
+            if (actor.Kind is not (ActorKind.King or ActorKind.Princess))
+                continue;
+            if (!Live3DCoverage.ActorOnScreen(actor, m_snapshot))
+                continue;
+            saw = true;
+            if (!m_drawnActors.Contains(actor.Id))
+                return false;
+        }
+        return saw;
+    }
+
     public bool FrameHasActorPixels => m_drawnActors.Count > 0;
 
     public bool NeedsSpriteRestore(Game game)
@@ -141,6 +162,16 @@ internal sealed class Live3DPresenter : IDisposable
                 if (snap.Id != actor.Id)
                     continue;
                 if (Live3DCoverage.ActorOnScreen(snap, m_snapshot) && !m_drawnActors.Contains(actor.Id))
+                    return true;
+            }
+        }
+        if (CastleRescue.Visible(game))
+        {
+            foreach (var snap in m_snapshot.Actors)
+            {
+                if (snap.Kind is not (ActorKind.King or ActorKind.Princess))
+                    continue;
+                if (Live3DCoverage.ActorOnScreen(snap, m_snapshot) && !m_drawnActors.Contains(snap.Id))
                     return true;
             }
         }

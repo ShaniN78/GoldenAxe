@@ -149,6 +149,62 @@
       "model": "characters/dragon.glb",
       "height": 54,
       "tint": [1.15, 0.42, 0.32]
+    },
+    {
+      "kind": "Villager",
+      "palette": 66,
+      "model": "characters/alex.glb",
+      "height": 46,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    {
+      "kind": "Villager",
+      "palette": 77,
+      "model": "characters/villager_man.glb",
+      "height": 46,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    {
+      "kind": "Villager",
+      "palette": 78,
+      "model": "characters/villager_woman.glb",
+      "height": 44,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    {
+      "kind": "Villager",
+      "palette": 75,
+      "model": "characters/villager_boy.glb",
+      "height": 34,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    {
+      "kind": "Villager",
+      "palette": 76,
+      "model": "characters/villager_girl.glb",
+      "height": 32,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    {
+      "kind": "Villager",
+      "palette": 24,
+      "model": "characters/heninger.glb",
+      "weapon": "weapons/heninger_club.glb",
+      "height": 46,
+      "tint": [0.70, 0.80, 0.95]
+    },
+    {
+      "kind": "King",
+      "palette": 92,
+      "model": "characters/king.glb",
+      "height": 48,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    {
+      "kind": "Princess",
+      "model": "characters/princess.glb",
+      "height": 44,
+      "tint": [1.0, 1.0, 1.0]
     }
   ]
 }

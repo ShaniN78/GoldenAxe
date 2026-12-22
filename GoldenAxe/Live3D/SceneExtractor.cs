@@ -43,6 +43,7 @@ internal static class SceneExtractor
                 actor.State == FighterState.Petrified,
                 lift));
         }
+        CastleRescue.AppendCaptives(game, snapshot);
         return snapshot;
     }
 

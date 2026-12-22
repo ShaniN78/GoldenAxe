@@ -23,13 +23,15 @@ Live 3D draws the full combat cast from `Assets/3D/characters/` and `Assets/3D/w
 
 - Heroes: Ido, Tyris, Gilius
 - Enemies: Heninger, Longmoan, Amazon, Skeleton, Armoured Skeleton, Knight, Bad Brother, Thief Gnome, Death Adder
+- Civilians: Alex, Turtle Village man, woman, boy and girl, Stage 1 ambush soldier (Heninger rig)
+- Castle rescue: King and Princess
 - Mounts: Chicken Leg, Dragon (blue mesh, red tint)
 
 Palette variants reuse the same rig with a tint. Clay / petrified bodies switch to a desaturated stone material. Each `.glb` carries a 512×512 `baseColorTexture` that both the OpenGL/GLES shader and the CPU rasterizer sample with the mesh UVs.
 
 Bipeds play the embedded Mixamo `Walking` and `Running` clips. Idle, slash, jump, hurt, knockdown, magic and riding poses are procedural Mixamo bone offsets. Slash is a contact-timed wind-up, forward swing and follow-through on the weapon arm. The dragon uses a 75-joint quadruped rig with procedural legs, neck and tail.
 
-All 14 Meshy/Mixamo rigs, including Chicken Leg and the dragon, face +Z. Live 3D yaws that front about 58° toward arcade +Z, which is closer to the foreground camera and lower on screen. A default 18° downward pitch looks onto the tops of boots, shoulders and heads.
+All Meshy/Mixamo biped rigs, including Chicken Leg, civilians and the castle royals, face +Z. The dragon uses its own quadruped rig. Live 3D yaws that front about 58° toward arcade +Z, which is closer to the foreground camera and lower on screen. A default 18° downward pitch looks onto the tops of boots, shoulders and heads.
 
 Weapons attach to `mixamorig:RightHand`. Each Meshy weapon is centred on its mesh origin with the handle at -Y, so the binder slides the handle into the palm before rotating the blade or head outward. Skeleton, Armoured Skeleton and Knight also carry `enemy_shield.glb` on the left forearm.
 

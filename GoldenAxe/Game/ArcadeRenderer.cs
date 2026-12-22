@@ -57,6 +57,9 @@ internal sealed class ArcadeRenderer
     /// <summary>Live 3D hides the matching 2D sprite so the 3D body is the only picture of that actor.</summary>
     internal Func<Fighter, bool> HideLive3DActor { get; set; }
 
+    /// <summary>Live 3D hides the castle-rescue King and Princess sprites after their 3D bodies draw.</summary>
+    internal bool HideLive3DCaptives { get; set; }
+
     private enum EllipseEffect { Fire, Smoke, Magic, Dust, Shadow }
     private readonly record struct MagicVisual(int[] Effect, byte Opacity, byte GapOpacity)
     {
