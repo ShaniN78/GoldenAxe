@@ -1,0 +1,145 @@
+{
+  "model": "ido_animated.glb",
+  "source_rig": "ido_fists.glb",
+  "weapon_model": "ido_sword.glb",
+  "fps": 24,
+  "clips": [
+    {
+      "name": "Idle",
+      "frames": 48,
+      "fps": 24,
+      "duration_sec": 1.9583,
+      "looping": true
+    },
+    {
+      "name": "Walk",
+      "frames": 32,
+      "fps": 24,
+      "duration_sec": 1.2917,
+      "looping": true
+    },
+    {
+      "name": "Run",
+      "frames": 24,
+      "fps": 24,
+      "duration_sec": 0.9583,
+      "looping": true
+    },
+    {
+      "name": "Jump",
+      "frames": 24,
+      "fps": 24,
+      "duration_sec": 0.9583,
+      "looping": true
+    },
+    {
+      "name": "Attack",
+      "frames": 24,
+      "fps": 24,
+      "duration_sec": 0.9583,
+      "looping": false
+    },
+    {
+      "name": "JumpAttack",
+      "frames": 20,
+      "fps": 24,
+      "duration_sec": 0.7917,
+      "looping": false
+    },
+    {
+      "name": "Dash",
+      "frames": 20,
+      "fps": 24,
+      "duration_sec": 0.7917,
+      "looping": true
+    },
+    {
+      "name": "Magic",
+      "frames": 24,
+      "fps": 24,
+      "duration_sec": 0.9583,
+      "looping": true
+    },
+    {
+      "name": "Hurt",
+      "frames": 20,
+      "fps": 24,
+      "duration_sec": 0.7917,
+      "looping": false
+    },
+    {
+      "name": "Sleep",
+      "frames": 24,
+      "fps": 24,
+      "duration_sec": 0.9583,
+      "looping": true
+    }
+  ],
+  "sword_attachment": {
+    "bone": "mixamorig:RightHand",
+    "weapon_scale": 0.7,
+    "upper_grip_z_unscaled": -0.53,
+    "lower_grip_z_unscaled": -0.69,
+    "right_hand_fist_center_bone_local": [
+      -0.036,
+      0.095,
+      0.002
+    ],
+    "blender_bone_head_local": {
+      "translation": [
+        -0.036,
+        0.17471,
+        0.36434
+      ],
+      "quaternion_wxyz": [
+        0.70297,
+        -0.07641,
+        0.07641,
+        0.70297
+      ],
+      "quaternion_xyzw": [
+        -0.07641,
+        0.07641,
+        0.70297,
+        0.70297
+      ],
+      "euler_xyz_deg": [
+        0.0,
+        12.407,
+        90.0
+      ],
+      "scale": [
+        0.7,
+        0.7,
+        0.7
+      ],
+      "matrix_4x4_row_major": [
+        [
+          0.0,
+          -0.7,
+          0.0,
+          -0.036
+        ],
+        [
+          0.683651,
+          0.0,
+          0.150403,
+          0.174714
+        ],
+        [
+          -0.150403,
+          0.0,
+          0.683651,
+          0.364335
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ]
+    },
+    "note": "Sword is NOT merged into ido_animated.glb. Parent ido_sword.glb to mixamorig:RightHand using weapon_scale=0.70, gripping upper leather handle (unscaled Y=-0.53 in glTF / Z=-0.53 in Blender) directly below crossguard with knuckles facing outward."
+  }
+}

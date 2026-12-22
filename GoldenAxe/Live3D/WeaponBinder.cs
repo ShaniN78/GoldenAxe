@@ -8,10 +8,24 @@ internal static class WeaponBinder
 {
     public const float WeaponScale = 0.70f;
 
+    /// <summary>
+    /// Blender RightHand-local sword transform from ido_animated_meta.json,
+    /// converted from Blender Z-up bone space into the glTF Y-up hand frame.
+    /// </summary>
+    public static readonly Matrix4x4 IdoSwordHandLocal = BuildIdoSwordHandLocal();
+
     public static void Transform(GltfPrimitive primitive, Matrix4x4 socket, Vector3 palmWorld, Vector3 bladeDir,
         float characterScale, bool shield, Span<float> positions, Span<float> normals)
     {
-        var world = shield ? ShieldGrip(socket, palmWorld) : WeaponGrip(primitive, palmWorld, bladeDir);
+        Transform(primitive, socket, palmWorld, bladeDir, characterScale, shield, positions, normals, handLocal: false);
+    }
+
+    public static void Transform(GltfPrimitive primitive, Matrix4x4 socket, Vector3 palmWorld, Vector3 bladeDir,
+        float characterScale, bool shield, Span<float> positions, Span<float> normals, bool handLocal)
+    {
+        var world = shield ? ShieldGrip(socket, palmWorld)
+            : handLocal ? IdoSwordHandLocal * socket
+            : WeaponGrip(primitive, palmWorld, bladeDir);
         var count = primitive.Positions.Length / 3;
         for (var i = 0; i < count; i++)
         {
@@ -113,6 +127,26 @@ internal static class WeaponBinder
     {
         var handleLocal = Vector3.Transform(handlePoint, oriented);
         return oriented * Matrix4x4.CreateTranslation(palmWorld - handleLocal);
+    }
+
+    private static Matrix4x4 BuildIdoSwordHandLocal()
+    {
+        // ido_animated_meta.json blender_bone_head_local. The recorded matrix
+        // seats Blender sword -Z at the fist. The exported glTF sword uses -Y
+        // for that same grip, so convert glTF (x, y, z) to Blender (x, -z, y)
+        // before applying the RightHand-local transform. The loaded hand frame
+        // already matches the recorded fist center, so no second basis change.
+        var blender = new Matrix4x4(
+            0f, 0.683651f, -0.150403f, 0f,
+            -0.7f, 0f, 0f, 0f,
+            0f, 0.150403f, 0.683651f, 0f,
+            -0.036f, 0.174714f, 0.364335f, 1f);
+        var gltfToBlenderSword = new Matrix4x4(
+            1f, 0f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, -1f, 0f, 0f,
+            0f, 0f, 0f, 1f);
+        return gltfToBlenderSword * blender;
     }
 
     private static Matrix4x4 AlignY(Vector3 bladeDir, Vector3 twistHint)

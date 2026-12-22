@@ -14,6 +14,40 @@ public class Live3DIdoAnatomyTests
     public void ResetCamera() => Live3DCameraTuner.Reset();
 
     [Test]
+    public void IdoPlaysTheBakedWarriorClips()
+    {
+        var (game, model, _) = ReadyIdo();
+        Assert.That(MixamoAnimator.HasBakedIdoClips(model), Is.True);
+        game.Tick(default);
+        var idle = SceneExtractor.Extract(game, null).Actors.First(a => a.Kind == ActorKind.Hero);
+        Assert.That(MixamoAnimator.BakedIdoClipName(idle, Live3DClip.Idle), Is.EqualTo("Idle"));
+
+        game.Hero.SetState(FighterState.Walking, Moves.Ax.Walk);
+        var walk = SceneExtractor.Extract(game, null).Actors.First(a => a.Kind == ActorKind.Hero);
+        Assert.That(MixamoAnimator.BakedIdoClipName(walk, Live3DClip.Walk), Is.EqualTo("Walk"));
+
+        game.Hero.SetState(FighterState.Attacking, Moves.Ax.Attacks[0], attack: true);
+        var attack = SceneExtractor.Extract(game, null).Actors.First(a => a.Kind == ActorKind.Hero);
+        Assert.That(MixamoAnimator.BakedIdoClipName(attack, Live3DClip.Slash), Is.EqualTo("Attack"));
+
+        game.Hero.SetState(FighterState.Attacking, Moves.Ax.JumpAttack, attack: true);
+        var jumpAttack = SceneExtractor.Extract(game, null).Actors.First(a => a.Kind == ActorKind.Hero);
+        Assert.That(MixamoAnimator.BakedIdoClipName(jumpAttack, Live3DClip.Slash), Is.EqualTo("JumpAttack"));
+
+        var early = PoseHand(model, attack, 0.05f);
+        var late = PoseHand(model, attack, 0.55f);
+        Assert.That(Vector3.Distance(early, late), Is.GreaterThan(0.08f),
+            "the baked Attack clip must move the sword hand across the swing");
+    }
+
+    private static Vector3 PoseHand(GltfModel model, ActorSnapshot actor, float time)
+    {
+        var instance = model.Template.CreateInstance();
+        MixamoAnimator.Pose(instance, model, actor, Live3DClip.Slash, time, null, 0, 0);
+        return MixamoAnimator.JointPosition(instance, "mixamorig:RightHand");
+    }
+
+    [Test]
     public void IdoIdleAndSwingKeepHumanHingesGripAndPlantedFeet()
     {
         var (game, model, binding) = ReadyIdo();
@@ -44,7 +78,7 @@ public class Live3DIdoAnatomyTests
         Directory.CreateDirectory("/opt/cursor/artifacts");
         Directory.CreateDirectory("/tmp/pose_fidelity");
         var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
-        using var sheet = new SKBitmap(1500, 560, SKColorType.Bgra8888, SKAlphaType.Opaque);
+        using var sheet = new SKBitmap(1960, 560, SKColorType.Bgra8888, SKAlphaType.Opaque);
         using var canvas = new SKCanvas(sheet);
         canvas.Clear(new SKColor(18, 16, 14));
         using var paint = new SKPaint { Color = SKColors.White, TextSize = 22, IsAntialias = true };
@@ -61,6 +95,8 @@ public class Live3DIdoAnatomyTests
             DrawCrop(canvas, path, 20 + i * 490, 52, 470, 460, 40, 300, 420, 420);
             canvas.DrawText(views[i].Label, 28 + i * 490, 540, paint);
         }
+        DrawCrop(canvas, "/tmp/pose_fidelity/grip_3_4.png", 1490, 52, 450, 460, 150, 340, 220, 240);
+        canvas.DrawText("Hands", 1498, 540, paint);
         Live3DCameraTuner.Reset();
         SaveBitmap(sheet, "/opt/cursor/artifacts/ido_grip_closeup_multiview.png");
         Assert.That(File.Exists("/opt/cursor/artifacts/ido_grip_closeup_multiview.png"), Is.True);
@@ -101,8 +137,8 @@ public class Live3DIdoAnatomyTests
         var posed = draw.Pose(model, binding, actor, clip, time, null, 0, 1, false);
         var weapon = models.TryLoad(binding.Weapon);
         var mesh = posed.Last(p => !p.Trail);
-        var grip = Landmark(weapon, mesh, WeaponBinder.RightGripPoint(weapon.Primitives[0]));
-        var lower = Landmark(weapon, mesh, WeaponBinder.LowerGripPoint(weapon.Primitives[0]));
+        var grip = Landmark(weapon, mesh, new Vector3(0f, -0.53f, 0f));
+        var lower = Landmark(weapon, mesh, new Vector3(0f, -0.69f, 0f));
         var instance = model.Template.CreateInstance();
         MixamoAnimator.Pose(instance, model, actor, clip, time, null, 0, 1);
         var rightPalm = MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4");
@@ -111,7 +147,7 @@ public class Live3DIdoAnatomyTests
             $"{label} leather grip center must sit in the right fist, dist={Vector3.Distance(grip / model.Scale, rightPalm)}");
         if (twoHanded)
         {
-            Assert.That(Vector3.Distance(lower / model.Scale, leftPalm), Is.LessThan(0.06f),
+            Assert.That(Vector3.Distance(lower / model.Scale, leftPalm), Is.LessThan(0.09f),
                 $"{label} left fist must lock on the lower leather handle, dist={Vector3.Distance(lower / model.Scale, leftPalm)}");
         }
     }

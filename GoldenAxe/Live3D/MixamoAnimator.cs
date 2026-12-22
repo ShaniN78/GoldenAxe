@@ -23,6 +23,12 @@ internal static partial class MixamoAnimator
             return;
         }
 
+        if (IsIdo(actor) && HasBakedIdoClips(model) && !actor.Mounted)
+        {
+            PlayBakedIdo(armature, model, actor, clip, normalized, tick);
+            return;
+        }
+
         var walk = Resolve(model, "Walking", "walk");
         var run = Resolve(model, "Running", "run");
         var proceduralGait = IsIdo(actor) || actor.Kind == ActorKind.Chicken
@@ -316,6 +322,64 @@ internal static partial class MixamoAnimator
 
     private static bool IsIdo(ActorSnapshot actor) =>
         actor.Kind == ActorKind.Hero && actor.Palette == 0x13;
+
+    internal static bool HasBakedIdoClips(GltfModel model) =>
+        model?.ClipIndex != null
+        && model.ClipIndex.ContainsKey("Idle")
+        && model.ClipIndex.ContainsKey("Attack")
+        && model.ClipIndex.ContainsKey("Walk");
+
+    internal static string BakedIdoClipName(ActorSnapshot actor, Live3DClip clip)
+    {
+        if (clip == Live3DClip.Sleep || actor.State == FighterState.Sleeping)
+            return "Sleep";
+        if (clip == Live3DClip.GetUp)
+            return "Idle";
+        if (clip == Live3DClip.Slash)
+        {
+            var style = AttackStyleFor(actor);
+            if (style == AttackStyle.JumpSlash)
+                return "JumpAttack";
+            if (style == AttackStyle.DashLunge)
+                return "Dash";
+            return "Attack";
+        }
+        return clip switch
+        {
+            Live3DClip.Walk => "Walk",
+            Live3DClip.Run => "Run",
+            Live3DClip.Jump => "Jump",
+            Live3DClip.Magic => "Magic",
+            Live3DClip.Hurt => "Hurt",
+            _ => "Idle"
+        };
+    }
+
+    private static void PlayBakedIdo(ArmatureInstance armature, GltfModel model, ActorSnapshot actor, Live3DClip clip,
+        float normalized, int tick)
+    {
+        var lying = Live3DDefeat.IsLying(actor) || clip == Live3DClip.Knockdown && actor.State is FighterState.Down or FighterState.Dying or FighterState.Petrified;
+        if (lying || clip == Live3DClip.Knockdown)
+        {
+            armature.SetPoseTransforms();
+            ApplyKnockdown(armature);
+            RefreshArmature(armature);
+            return;
+        }
+
+        var name = BakedIdoClipName(actor, clip);
+        var track = Track(model, name);
+        var duration = Math.Max(0.0001f, model.ClipDuration.GetValueOrDefault(name, 1f));
+        var loop = name is "Idle" or "Walk" or "Run" or "Jump" or "Dash" or "Magic" or "Sleep";
+        float time;
+        if (loop && (clip is Live3DClip.Idle or Live3DClip.Walk or Live3DClip.Run or Live3DClip.Sleep or Live3DClip.GetUp or Live3DClip.Magic
+            || name == "Dash"))
+            time = (tick / 60f) % duration;
+        else
+            time = Math.Clamp(normalized, 0f, 1f) * duration;
+        armature.SetAnimationFrame(track, time, looped: loop);
+        RefreshArmature(armature);
+    }
 
     internal static bool IsCryingVillager(ActorSnapshot actor) =>
         actor.Kind == ActorKind.Villager && actor.AnimationAddress == 0xa1ae;

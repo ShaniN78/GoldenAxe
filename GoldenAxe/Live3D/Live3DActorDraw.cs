@@ -53,7 +53,8 @@ internal sealed class Live3DActorDraw
                     MixamoAnimator.BladeDirection(instance, "mixamorig:RightForeArm", "mixamorig:RightHand", "mixamorig:RightHandMiddle4",
                         clip == Live3DClip.Slash || actor.Kind == ActorKind.Hero && actor.Palette == 0x13 && clip is Live3DClip.Idle or Live3DClip.Jump or Live3DClip.GetUp or Live3DClip.Run or Live3DClip.Hurt or Live3DClip.Walk or Live3DClip.Magic,
                         actor.Kind == ActorKind.Hero && actor.Palette == 0x13 && clip is Live3DClip.Idle or Live3DClip.Jump or Live3DClip.GetUp or Live3DClip.Run or Live3DClip.Hurt or Live3DClip.Walk or Live3DClip.Magic or Live3DClip.Slash),
-                    model.Scale, false, stone);
+                    model.Scale, false, stone,
+                    actor.Kind == ActorKind.Hero && actor.Palette == 0x13 && MixamoAnimator.HasBakedIdoClips(model));
         }
         if (!string.IsNullOrEmpty(binding?.Shield))
         {
@@ -65,7 +66,7 @@ internal sealed class Live3DActorDraw
                     ?? MixamoAnimator.JointWorld(instance, "mixamorig:LeftHand");
                 Attach(posed, binding.Shield, socket,
                     MixamoAnimator.PalmWorld(model, instance, "mixamorig:LeftHand", "mixamorig:LeftHandMiddle4"),
-                    Vector3.UnitY, model.Scale, true, stone);
+                    Vector3.UnitY, model.Scale, true, stone, false);
             }
         }
         if (grounded)
@@ -105,7 +106,7 @@ internal sealed class Live3DActorDraw
     }
 
     private void Attach(List<PosedPrimitive> posed, string relative, Matrix4x4? socket, Vector3 palm, Vector3 bladeDir,
-        float scale, bool shield, bool stone)
+        float scale, bool shield, bool stone, bool handLocal = false)
     {
         if (socket == null)
             return;
@@ -116,7 +117,7 @@ internal sealed class Live3DActorDraw
         {
             var item = Scratch(primitive, weapon.Texture, primitive.BaseColor, stone);
             item.Metal = true;
-            WeaponBinder.Transform(primitive, socket.Value, palm, bladeDir, scale, shield, item.Positions, item.Normals);
+            WeaponBinder.Transform(primitive, socket.Value, palm, bladeDir, scale, shield, item.Positions, item.Normals, handLocal);
             posed.Add(item);
         }
     }
