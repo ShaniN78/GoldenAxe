@@ -188,6 +188,8 @@ internal sealed class Live3DRenderer : IDisposable
         gl.BindVertexArray(m_vao);
         foreach (var primitive in posed)
         {
+            if (shadowPass && primitive.Trail)
+                continue;
             var count = primitive.Positions.Length / 3;
             EnsureVertices(count * 8);
             for (var i = 0; i < count; i++)
@@ -203,10 +205,18 @@ internal sealed class Live3DRenderer : IDisposable
             }
             if (!shadowPass)
             {
+                if (primitive.Trail)
+                {
+                    gl.Enable(EnableCap.Blend);
+                    gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+                    gl.DepthMask(false);
+                    gl.Uniform3(gl.GetUniformLocation(program, "uTint"), 1f, 1f, 1f);
+                }
                 gl.Uniform4(gl.GetUniformLocation(program, "uBaseColor"),
                     primitive.BaseColor.X, primitive.BaseColor.Y, primitive.BaseColor.Z, primitive.BaseColor.W);
                 gl.Uniform1(gl.GetUniformLocation(program, "uHasTexture"), primitive.Texture != null ? 1f : 0f);
                 gl.Uniform1(gl.GetUniformLocation(program, "uMetal"), primitive.Metal ? 1f : 0f);
+                gl.Uniform1(gl.GetUniformLocation(program, "uTrail"), primitive.Trail ? 1f : 0f);
                 gl.ActiveTexture(TextureUnit.Texture0);
                 gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.Texture));
                 gl.Uniform1(gl.GetUniformLocation(program, "uAlbedo"), 0);
@@ -232,6 +242,12 @@ internal sealed class Live3DRenderer : IDisposable
                 fixed (uint* ptr = primitive.Source.Indices)
                     gl.BufferData(BufferTargetARB.ElementArrayBuffer, (nuint)(primitive.Source.Indices.Length * sizeof(uint)), ptr, BufferUsageARB.DynamicDraw);
                 gl.DrawElements(PrimitiveType.Triangles, (uint)primitive.Source.Indices.Length, DrawElementsType.UnsignedInt, null);
+            }
+            if (!shadowPass && primitive.Trail)
+            {
+                gl.DepthMask(true);
+                gl.Disable(EnableCap.Blend);
+                gl.Uniform3(gl.GetUniformLocation(program, "uTint"), draw.Tint[0], draw.Tint[1], draw.Tint[2]);
             }
         }
 
@@ -513,11 +529,18 @@ internal sealed class Live3DRenderer : IDisposable
         uniform float uHasTexture;
         uniform float uStone;
         uniform float uMetal;
+        uniform float uTrail;
         uniform sampler2D uAlbedo;
         out vec4 fragColor;
         void main() {
             if (uBlob > 0.5) {
                 fragColor = vec4(0.01, 0.008, 0.006, uBlobAlpha);
+                return;
+            }
+            if (uTrail > 0.5) {
+                float fade = mix(0.06, 0.94, clamp(vUv.y, 0.0, 1.0));
+                float edge = smoothstep(0.0, 0.32, vUv.x) * smoothstep(1.0, 0.58, vUv.x);
+                fragColor = vec4(uBaseColor.rgb, uBaseColor.a * fade * max(edge, 0.10));
                 return;
             }
             vec3 n = normalize(vNrm);

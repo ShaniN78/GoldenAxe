@@ -31,8 +31,20 @@ internal sealed class AnimationDriver
 
     public static float NormalizedTime(ActorSnapshot actor)
     {
-        var duration = Math.Max(1, actor.ScriptTicks);
-        return Math.Clamp(ClipTicks(actor) / (float)duration, 0, 1);
+        var skip = SkippedAttackSetupTicks(actor);
+        var duration = Math.Max(1, actor.ScriptTicks - skip);
+        return Math.Clamp((ClipTicks(actor) - skip) / (float)duration, 0, 1);
+    }
+
+    /// <summary>
+    /// Ground combos whose first step is a long ready hold start on step 1.
+    /// Clip time must ignore that skipped hold or the 3D swing begins mid-arc.
+    /// </summary>
+    public static int SkippedAttackSetupTicks(ActorSnapshot actor)
+    {
+        if (actor.AttackContactStep < 0 || actor.StepDurations == null || actor.StepDurations.Length < 2)
+            return 0;
+        return actor.StepDurations[0] >= 30 ? actor.StepDurations[0] : 0;
     }
 
     public static Live3DClip SelectClip(ActorSnapshot actor, Moves moves)

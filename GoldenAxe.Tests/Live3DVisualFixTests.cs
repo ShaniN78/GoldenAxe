@@ -163,7 +163,7 @@ public class Live3DVisualFixTests
 
     private static (float X, float Y, float Z) WeaponCentroid(System.Collections.Generic.List<PosedPrimitive> posed)
     {
-        var weapon = posed.Last();
+        var weapon = posed.Last(p => !p.Trail);
         double x = 0, y = 0, z = 0;
         var n = weapon.Positions.Length / 3;
         for (var i = 0; i < n; i++)

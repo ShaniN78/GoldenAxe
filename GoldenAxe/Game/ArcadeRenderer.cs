@@ -305,7 +305,7 @@ internal sealed class ArcadeRenderer
                 : (byte)(255 - 18 * Math.Min(pulse, 12 - pulse));
             opacity = (byte)(opacity * actorFade);
             var hide3D = HideLive3DActor?.Invoke(actor) == true;
-            if (actor.Kind == ActorKind.Hero)
+            if (actor.Kind == ActorKind.Hero && !hide3D)
                 DrawWeaponSwipe(screen, actor, point, opacity);
             var translucent = opacity < 255;
             if (translucent)
@@ -351,7 +351,7 @@ internal sealed class ArcadeRenderer
             if (translucent)
                 screen.EndTranslucentSprite();
             // The arcade submits the enemy's weapon sprite after its body.
-            if (actor.IsEnemy)
+            if (actor.IsEnemy && !hide3D)
                 DrawWeaponSwipe(screen, actor, point, opacity);
             if (effects && game.MagicTick < 0 && actor.PickupTick < 0 && actor.Kind is ActorKind.Potion or ActorKind.CampPotion)
             {
