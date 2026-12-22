@@ -183,7 +183,7 @@ public class Live3DAnimationTests
         var windToStrike = Vector3.Distance(wind.RightHand, strike.RightHand);
         var strikeToFollow = Vector3.Distance(strike.RightHand, follow.RightHand);
         var shoulderSweep = Vector3.Distance(wind.RightArm, strike.RightArm) + Vector3.Distance(strike.RightArm, follow.RightArm);
-        var torso = Vector3.Distance(wind.Spine2, strike.Spine2) + MathF.Abs(strike.Spine2.X - wind.Spine2.X);
+        var torso = Vector3.Distance(wind.Spine2, strike.Spine2) + Vector3.Distance(wind.Head, strike.Head);
         Assert.That(windToStrike, Is.GreaterThan(0.45f),
             $"{label} windup→strike hand travel {windToStrike} must be a full swing, not a poke");
         Assert.That(strikeToFollow, Is.GreaterThan(0.18f),

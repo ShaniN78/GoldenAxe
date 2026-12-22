@@ -301,24 +301,24 @@ internal static class MixamoAnimator
 
     private static void ApplySleep(ArmatureInstance armature, ActorSnapshot actor, int tick, float amount)
     {
-        var breath = MathF.Sin(tick * 0.07f) * 0.04f * amount;
+        var breath = MathF.Sin(tick * 0.07f) * 0.03f * amount;
         var lie = amount;
-        // Same lying family as a knockdown, then curl into a side-sleep instead of a stiff corpse.
-        AddRotation(armature, "mixamorig:Hips", -1.42f * lie, 1.22f * lie, 0.18f * lie);
-        AddRotation(armature, "mixamorig:Spine", (0.10f + breath) * lie, 0.06f * lie, 0.12f * lie);
-        AddRotation(armature, "mixamorig:Spine1", 0.08f * lie, 0, 0.06f * lie);
-        AddRotation(armature, "mixamorig:Neck", 0.16f * lie, 0.20f * lie, 0);
-        AddRotation(armature, "mixamorig:Head", 0.22f * lie, 0.18f * lie, 0.08f * lie);
-        AddRotation(armature, "mixamorig:LeftArm", 0.15f * lie, 0.35f * lie, 0.25f * lie);
-        AddRotation(armature, "mixamorig:LeftForeArm", 0.85f * lie, 0, 0);
-        AddRotation(armature, "mixamorig:RightArm", 0.10f * lie, -0.05f * lie, -0.12f * lie);
-        AddRotation(armature, "mixamorig:RightForeArm", 0.25f * lie, 0, 0);
-        AddRotation(armature, "mixamorig:LeftUpLeg", -0.42f * lie, 0.10f * lie, 0.10f * lie);
-        AddRotation(armature, "mixamorig:RightUpLeg", -0.22f * lie, -0.06f * lie, -0.12f * lie);
-        AddRotation(armature, "mixamorig:LeftLeg", 0.70f * lie, 0, 0);
-        AddRotation(armature, "mixamorig:RightLeg", 0.40f * lie, 0, 0);
-        AddRotation(armature, "mixamorig:LeftFoot", -0.08f * lie, 0, 0);
-        AddRotation(armature, "mixamorig:RightFoot", -0.06f * lie, 0, 0);
+        // Pitch the hips onto the back so the bind-pose legs and arms stay on the ground plane.
+        AddRotation(armature, "mixamorig:Hips", 1.48f * lie, 0.06f * lie, 0.18f * lie);
+        AddRotation(armature, "mixamorig:Spine", (0.05f + breath) * lie, 0.04f * lie, 0.06f * lie);
+        AddRotation(armature, "mixamorig:Spine1", 0.04f * lie, 0, 0.03f * lie);
+        AddRotation(armature, "mixamorig:Neck", 0.10f * lie, 0.16f * lie, 0);
+        AddRotation(armature, "mixamorig:Head", 0.14f * lie, 0.22f * lie, 0.06f * lie);
+        AddRotation(armature, "mixamorig:LeftArm", 0.04f * lie, 0.02f * lie, -0.85f * lie);
+        AddRotation(armature, "mixamorig:LeftForeArm", 0.40f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:RightArm", 0.04f * lie, -0.02f * lie, 0.85f * lie);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.35f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:LeftUpLeg", -0.16f * lie, 0.04f * lie, 0.06f * lie);
+        AddRotation(armature, "mixamorig:RightUpLeg", -0.10f * lie, -0.03f * lie, -0.05f * lie);
+        AddRotation(armature, "mixamorig:LeftLeg", 0.28f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:RightLeg", 0.18f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:LeftFoot", -0.06f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:RightFoot", -0.04f * lie, 0, 0);
         if (actor.Kind == ActorKind.Hero && actor.Palette == 0x15)
             AddRotation(armature, "mixamorig:Spine", 0.08f * lie, 0, 0);
     }
@@ -459,24 +459,25 @@ internal static class MixamoAnimator
         AddRotation(armature, "mixamorig:RightUpLeg", -0.10f * wind - 0.28f * slash - 0.12f * follow, 0, -0.14f);
         AddRotation(armature, "mixamorig:LeftLeg", 0.28f * wind + 0.12f * slash, 0, 0);
         AddRotation(armature, "mixamorig:RightLeg", 0.18f * wind + 0.32f * slash, 0, 0);
-        AddRotation(armature, "mixamorig:Hips", 0.04f * slash, -0.18f * wind + 0.22f * slash + 0.10f * follow, 0);
+        AddRotation(armature, "mixamorig:Hips", 0.04f * slash, -0.28f * wind + 0.34f * slash + 0.12f * follow, 0);
     }
 
     private static void ApplyForehand(ArmatureInstance armature, float wind, float slash, float follow, ActorSnapshot actor)
     {
-        AddRotation(armature, "mixamorig:Spine", 0.08f * slash + 0.16f * follow, -0.55f * wind + 0.72f * slash + 0.28f * follow, 0.08f * wind);
-        AddRotation(armature, "mixamorig:Spine1", 0.04f * slash, -0.28f * wind + 0.38f * slash + 0.12f * follow, 0);
-        AddRotation(armature, "mixamorig:Spine2", 0.06f * slash + 0.10f * follow, -0.22f * wind + 0.30f * slash + 0.10f * follow, 0);
-        AddRotation(armature, "mixamorig:RightShoulder", 0.55f * wind - 0.85f * slash - 0.25f * follow, -0.45f * wind + 0.35f * slash, -0.55f * wind + 0.70f * slash);
+        AddRotation(armature, "mixamorig:Spine", 0.06f * slash + 0.10f * follow, -0.42f * wind + 0.50f * slash + 0.18f * follow, 0.04f * wind);
+        AddRotation(armature, "mixamorig:Spine1", 0.03f * slash, -0.20f * wind + 0.26f * slash, 0);
+        AddRotation(armature, "mixamorig:Spine2", 0.04f * slash + 0.06f * follow, -0.16f * wind + 0.22f * slash, 0);
+        // Keep the weapon arm on the hero's right / front. Large -X shoulder plus +Z arm folded the hand behind the head.
+        AddRotation(armature, "mixamorig:RightShoulder", 0.10f * wind - 0.18f * slash, -0.16f * wind + 0.50f * slash + 0.12f * follow, -0.22f * wind + 0.42f * slash + 0.08f * follow);
         AddRotation(armature, "mixamorig:RightArm",
-            0.95f * wind - 0.35f * slash - 0.15f * follow,
-            0.55f * wind - 0.25f * slash,
-            -1.15f * wind + 1.45f * slash + 0.35f * follow);
-        AddRotation(armature, "mixamorig:RightForeArm", 0.35f * wind + 0.55f * slash, 0, 0.15f * slash);
-        AddRotation(armature, "mixamorig:RightHand", 0.08f * slash, 0.10f * wind - 0.12f * slash, 0);
-        AddRotation(armature, "mixamorig:LeftArm", 0.45f * wind + 0.15f * slash, 0.35f * wind, 0.55f + 0.20f * wind);
-        AddRotation(armature, "mixamorig:LeftForeArm", 0.85f, 0, 0);
-        AddRotation(armature, "mixamorig:Head", -0.08f * wind + 0.10f * slash, -0.12f * wind + 0.16f * slash, 0);
+            0.22f * wind - 0.08f * slash,
+            0.10f * wind + 0.22f * slash,
+            -0.78f * wind + 0.55f * slash + 0.12f * follow);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.22f * wind + 0.28f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:RightHand", 0.06f * slash, 0.08f * wind, 0);
+        AddRotation(armature, "mixamorig:LeftArm", 0.28f * wind + 0.10f * slash, 0.22f * wind, 0.40f);
+        AddRotation(armature, "mixamorig:LeftForeArm", 0.70f, 0, 0);
+        AddRotation(armature, "mixamorig:Head", -0.04f * wind + 0.06f * slash, -0.08f * wind + 0.10f * slash, 0);
         if (actor.Kind is ActorKind.Skeleton or ActorKind.Knight)
             AddRotation(armature, "mixamorig:LeftForeArm", 0.25f, 0, 0);
     }
@@ -498,24 +499,25 @@ internal static class MixamoAnimator
 
     private static void ApplyOverhead(ArmatureInstance armature, float wind, float slash, float follow, bool twoHanded)
     {
-        AddRotation(armature, "mixamorig:Spine", -0.32f * wind + 0.22f * slash + 0.18f * follow, 0, 0);
-        AddRotation(armature, "mixamorig:Spine1", -0.18f * wind + 0.12f * slash, 0, 0);
-        AddRotation(armature, "mixamorig:Spine2", -0.14f * wind + 0.10f * slash + 0.08f * follow, 0, 0);
-        AddRotation(armature, "mixamorig:RightShoulder", 1.25f * wind - 0.95f * slash - 0.35f * follow, 0.08f * wind, -0.12f * slash);
+        AddRotation(armature, "mixamorig:Spine", -0.22f * wind + 0.16f * slash + 0.10f * follow, 0, 0);
+        AddRotation(armature, "mixamorig:Spine1", -0.10f * wind + 0.08f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:Spine2", -0.08f * wind + 0.06f * slash, 0, 0);
+        // Windup lifts the hammer overhead; the strike drives it forward in front of the chest.
+        AddRotation(armature, "mixamorig:RightShoulder", 1.15f * wind + 0.05f * slash - 0.30f * follow, 0.22f * wind + 0.32f * slash, -0.08f * slash);
         AddRotation(armature, "mixamorig:RightArm",
-            1.45f * wind - 0.95f * slash - 0.45f * follow,
-            0.18f * wind - 0.10f * slash,
-            -0.45f * wind + 0.35f * slash + 0.15f * follow);
-        AddRotation(armature, "mixamorig:RightForeArm", 0.35f * wind + 0.25f * slash, 0, 0);
-        AddRotation(armature, "mixamorig:RightHand", 0.06f, 0.08f, 0);
+            1.25f * wind + 0.12f * slash - 0.28f * follow,
+            0.12f * wind + 0.18f * slash,
+            -0.32f * wind + 0.30f * slash);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.20f * wind + 0.18f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:RightHand", 0.04f, 0.06f, 0);
         AddRotation(armature, "mixamorig:LeftArm",
-            twoHanded ? 1.25f * wind + 0.10f * slash - 0.90f * follow : 0.40f,
-            twoHanded ? -0.22f * wind : 0.18f,
-            twoHanded ? 0.50f * wind : 0.42f);
-        AddRotation(armature, "mixamorig:LeftForeArm", twoHanded ? 0.45f * wind + 0.20f * slash : 0.75f, 0, 0);
-        AddRotation(armature, "mixamorig:LeftShoulder", twoHanded ? 0.95f * wind - 0.25f * slash - 0.45f * follow : 0.10f, 0, 0);
-        AddRotation(armature, "mixamorig:Head", -0.28f * wind + 0.12f * slash + 0.10f * follow, 0, 0);
-        AddRotation(armature, "mixamorig:Hips", -0.10f * wind + 0.12f * slash, 0, 0);
+            twoHanded ? 0.95f * wind + 0.45f * slash - 0.10f * follow : 0.32f,
+            twoHanded ? -0.16f * wind : 0.12f,
+            twoHanded ? 0.32f * wind : 0.30f);
+        AddRotation(armature, "mixamorig:LeftForeArm", twoHanded ? 0.28f * wind + 0.16f * slash : 0.55f, 0, 0);
+        AddRotation(armature, "mixamorig:LeftShoulder", twoHanded ? 0.70f * wind + 0.20f * slash : 0.08f, 0, 0);
+        AddRotation(armature, "mixamorig:Head", -0.16f * wind + 0.08f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:Hips", -0.06f * wind + 0.08f * slash, 0, 0);
     }
 
     private static void ApplyJumpSlash(ArmatureInstance armature, float wind, float slash, float follow)
@@ -566,14 +568,14 @@ internal static class MixamoAnimator
     private static void ApplyHeavySweep(ArmatureInstance armature, float wind, float slash, float follow, AttackStyle style)
     {
         var reach = style == AttackStyle.ClubBash ? 1.05f : 1.15f;
-        AddRotation(armature, "mixamorig:Spine", 0.10f * slash + 0.18f * follow, -0.62f * wind + 0.88f * slash + 0.30f * follow, 0.10f * wind);
-        AddRotation(armature, "mixamorig:Spine1", 0.06f * slash, -0.32f * wind + 0.42f * slash, 0);
-        AddRotation(armature, "mixamorig:Spine2", 0.08f * follow, -0.26f * wind + 0.36f * slash, 0);
-        AddRotation(armature, "mixamorig:RightShoulder", 0.40f * wind - 0.55f * slash, -0.50f * wind + 0.28f * slash, -0.40f * wind + 0.75f * slash);
+        AddRotation(armature, "mixamorig:Spine", 0.08f * slash + 0.10f * follow, -0.40f * wind + 0.48f * slash + 0.16f * follow, 0.06f * wind);
+        AddRotation(armature, "mixamorig:Spine1", 0.04f * slash, -0.18f * wind + 0.24f * slash, 0);
+        AddRotation(armature, "mixamorig:Spine2", 0.05f * follow, -0.14f * wind + 0.20f * slash, 0);
+        AddRotation(armature, "mixamorig:RightShoulder", 0.22f * wind + 0.10f * slash, -0.28f * wind + 0.30f * slash, -0.28f * wind + 0.50f * slash);
         AddRotation(armature, "mixamorig:RightArm",
-            0.70f * wind - 0.20f * slash - 0.25f * follow,
-            0.40f * wind,
-            -1.25f * wind + reach * 1.35f * slash + 0.30f * follow);
+            0.40f * wind + 0.45f * slash,
+            0.16f * wind,
+            -0.90f * wind + reach * 0.85f * slash + 0.18f * follow);
         AddRotation(armature, "mixamorig:RightForeArm", 0.40f * wind + 0.35f * slash, 0, 0);
         AddRotation(armature, "mixamorig:LeftArm", 0.40f * wind, 0.25f, 0.50f);
         AddRotation(armature, "mixamorig:LeftForeArm", 0.70f, 0, 0);
