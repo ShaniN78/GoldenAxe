@@ -131,6 +131,9 @@ internal static class MixamoAnimator
                 ApplyPersonalityIdle(armature, actor, tick);
                 break;
         }
+
+        if (clip != Live3DClip.Sleep && actor.Kind is not (ActorKind.Thief or ActorKind.Chicken or ActorKind.Villager or ActorKind.King or ActorKind.Princess))
+            AddRotation(armature, "mixamorig:RightHand", 0.28f, 0.04f, 0);
     }
 
     private static void ApplyPersonalityIdle(ArmatureInstance armature, ActorSnapshot actor, int tick)
@@ -268,7 +271,7 @@ internal static class MixamoAnimator
         AddRotation(armature, "mixamorig:LeftArm", 0.16f, -0.08f, 0.28f);
         AddRotation(armature, "mixamorig:RightForeArm", 0.52f, 0.04f, 0);
         AddRotation(armature, "mixamorig:LeftForeArm", 0.28f, 0, 0);
-        AddRotation(armature, "mixamorig:RightHand", 0.10f, 0.12f, -0.06f);
+        AddRotation(armature, "mixamorig:RightHand", 0.32f, 0.08f, -0.04f);
         AddRotation(armature, "mixamorig:LeftUpLeg", -0.10f, 0, dwarf ? 0.16f : 0.10f);
         AddRotation(armature, "mixamorig:RightUpLeg", -0.06f, 0, dwarf ? -0.16f : -0.10f);
         AddRotation(armature, "mixamorig:Head", breath * 0.03f, 0, 0);
@@ -289,7 +292,7 @@ internal static class MixamoAnimator
         AddRotation(armature, "mixamorig:RightShoulder", 0.55f + heave * 0.10f, -0.18f, -0.22f);
         AddRotation(armature, "mixamorig:RightArm", 0.35f + heave * 0.08f, 0.55f, -0.85f);
         AddRotation(armature, "mixamorig:RightForeArm", 0.55f, 0, 0);
-        AddRotation(armature, "mixamorig:RightHand", 0.08f, 0.10f, 0);
+        AddRotation(armature, "mixamorig:RightHand", 0.32f, 0.08f, 0);
         AddRotation(armature, "mixamorig:LeftShoulder", 0.08f, 0.12f, 0.18f);
         AddRotation(armature, "mixamorig:LeftArm", 0.15f, -0.55f, 0.35f);
         AddRotation(armature, "mixamorig:LeftForeArm", 1.25f, 0, 0);
@@ -301,24 +304,24 @@ internal static class MixamoAnimator
 
     private static void ApplySleep(ArmatureInstance armature, ActorSnapshot actor, int tick, float amount)
     {
-        var breath = MathF.Sin(tick * 0.07f) * 0.03f * amount;
+        var breath = MathF.Sin(tick * 0.07f) * 0.025f * amount;
         var lie = amount;
-        // Pitch the hips onto the back so the bind-pose legs and arms stay on the ground plane.
-        AddRotation(armature, "mixamorig:Hips", 1.48f * lie, 0.06f * lie, 0.18f * lie);
-        AddRotation(armature, "mixamorig:Spine", (0.05f + breath) * lie, 0.04f * lie, 0.06f * lie);
-        AddRotation(armature, "mixamorig:Spine1", 0.04f * lie, 0, 0.03f * lie);
-        AddRotation(armature, "mixamorig:Neck", 0.10f * lie, 0.16f * lie, 0);
-        AddRotation(armature, "mixamorig:Head", 0.14f * lie, 0.22f * lie, 0.06f * lie);
-        AddRotation(armature, "mixamorig:LeftArm", 0.04f * lie, 0.02f * lie, -0.85f * lie);
-        AddRotation(armature, "mixamorig:LeftForeArm", 0.40f * lie, 0, 0);
-        AddRotation(armature, "mixamorig:RightArm", 0.04f * lie, -0.02f * lie, 0.85f * lie);
-        AddRotation(armature, "mixamorig:RightForeArm", 0.35f * lie, 0, 0);
-        AddRotation(armature, "mixamorig:LeftUpLeg", -0.16f * lie, 0.04f * lie, 0.06f * lie);
-        AddRotation(armature, "mixamorig:RightUpLeg", -0.10f * lie, -0.03f * lie, -0.05f * lie);
-        AddRotation(armature, "mixamorig:LeftLeg", 0.28f * lie, 0, 0);
-        AddRotation(armature, "mixamorig:RightLeg", 0.18f * lie, 0, 0);
-        AddRotation(armature, "mixamorig:LeftFoot", -0.06f * lie, 0, 0);
-        AddRotation(armature, "mixamorig:RightFoot", -0.04f * lie, 0, 0);
+        // Negative hip pitch lays the hero on his back, chest up, boots and head on the dirt.
+        AddRotation(armature, "mixamorig:Hips", -1.52f * lie, 0, 0.04f * lie);
+        AddRotation(armature, "mixamorig:Spine", (0.02f + breath) * lie, 0, 0);
+        AddRotation(armature, "mixamorig:Spine1", breath * 0.6f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:Neck", 0.06f * lie, 0.08f * lie, 0);
+        AddRotation(armature, "mixamorig:Head", 0.04f * lie, 0.10f * lie, 0);
+        AddRotation(armature, "mixamorig:LeftArm", -0.05f * lie, 1.20f * lie, 1.45f * lie);
+        AddRotation(armature, "mixamorig:LeftForeArm", 1.65f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:RightArm", -0.25f * lie, -1.15f * lie, -1.45f * lie);
+        AddRotation(armature, "mixamorig:RightForeArm", 1.70f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:LeftUpLeg", 0, 0, 0.02f * lie);
+        AddRotation(armature, "mixamorig:RightUpLeg", 0, 0, -0.02f * lie);
+        AddRotation(armature, "mixamorig:LeftLeg", 0.02f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:RightLeg", 0.02f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:LeftFoot", 0.02f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:RightFoot", 0.02f * lie, 0, 0);
         if (actor.Kind == ActorKind.Hero && actor.Palette == 0x15)
             AddRotation(armature, "mixamorig:Spine", 0.08f * lie, 0, 0);
     }
@@ -416,7 +419,7 @@ internal static class MixamoAnimator
         SlashPose(t, out var wind, out var slash, out var follow);
         AddRotation(armature, "mixamorig:RightArm", 0.22f, 0.10f, -0.32f);
         AddRotation(armature, "mixamorig:RightForeArm", 0.40f, 0, 0);
-        AddRotation(armature, "mixamorig:RightHand", 0.10f, 0.12f, -0.06f);
+        AddRotation(armature, "mixamorig:RightHand", 0.35f, 0.08f, -0.04f);
         AddRotation(armature, "mixamorig:LeftArm", 0.16f, 0, 0.28f);
         AddRotation(armature, "mixamorig:LeftForeArm", 0.30f, 0, 0);
         ApplyAttackStance(armature, wind, slash, follow);
@@ -509,7 +512,7 @@ internal static class MixamoAnimator
             0.12f * wind + 0.18f * slash,
             -0.32f * wind + 0.30f * slash);
         AddRotation(armature, "mixamorig:RightForeArm", 0.20f * wind + 0.18f * slash, 0, 0);
-        AddRotation(armature, "mixamorig:RightHand", 0.04f, 0.06f, 0);
+        AddRotation(armature, "mixamorig:RightHand", 0.34f, 0.06f, 0);
         AddRotation(armature, "mixamorig:LeftArm",
             twoHanded ? 0.95f * wind + 0.45f * slash - 0.10f * follow : 0.32f,
             twoHanded ? -0.16f * wind : 0.12f,

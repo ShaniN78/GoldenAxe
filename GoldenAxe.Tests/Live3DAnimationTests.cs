@@ -77,8 +77,20 @@ public class Live3DAnimationTests
             "the sleeper silhouette should be horizontal rather than upright");
 
         var joints = PoseJoints(model, sleeping, Live3DClip.Sleep, 0, game.TickCount);
-        Assert.That(MathF.Abs(joints.Head.Y - joints.Hips.Y), Is.LessThan(0.45f),
+        Assert.That(MathF.Abs(joints.Head.Y - joints.Hips.Y), Is.LessThan(0.20f),
             "head and hips must share the ground plane while sleeping");
+        Assert.That(MathF.Abs(joints.LeftFoot.Y - joints.Hips.Y), Is.LessThan(0.22f),
+            "boots must rest on the dirt, not float");
+        Assert.That(MathF.Abs(joints.RightFoot.Y - joints.Hips.Y), Is.LessThan(0.22f));
+        Assert.That(joints.LeftHand.Y, Is.LessThan(joints.Hips.Y + 0.28f),
+            "sleeping hands must rest across the chest, not prop the body up");
+        Assert.That(joints.RightHand.Y, Is.LessThan(joints.Hips.Y + 0.28f));
+        var chest = MixamoAnimator.JointWorld(model.Template.CreateInstance(), "mixamorig:Spine2");
+        var sleepInstance = model.Template.CreateInstance();
+        MixamoAnimator.Pose(sleepInstance, model, sleeping, Live3DClip.Sleep, 0, null, 0, game.TickCount);
+        var spine = MixamoAnimator.JointWorld(sleepInstance, "mixamorig:Spine2").Value;
+        Assert.That(spine.M32, Is.GreaterThan(0.7f), "the sleeper must lie on his back, chest facing up");
+        _ = chest;
 
         game.Hero.SetState(FighterState.GettingUp, Moves.Ax.GetUp);
         var waking = SceneExtractor.Extract(game, null).Actors.First(a => a.Kind == ActorKind.Hero);
@@ -205,7 +217,84 @@ public class Live3DAnimationTests
         return Math.Clamp(ticks / (float)Math.Max(1, actor.ScriptTicks), 0.18f, 0.92f);
     }
 
-    private readonly record struct Joints(Vector3 Hips, Vector3 Spine2, Vector3 Head, Vector3 HeadTop, Vector3 RightArm, Vector3 RightHand);
+    [Test]
+    public void HeldWeaponsStaySeatedInThePosedRightPalm()
+    {
+        AssertGrip(0, ActorKind.Hero, 0x13, "ax", Moves.Ax.Idle, Live3DClip.Idle, "ido idle");
+        var slash = new Game(new ArcadeData(ArcadeData.AssetDirectory, 0));
+        slash.Hero.SetState(FighterState.Attacking, Moves.Ax.Attacks[0], attack: true);
+        slash.TryGetAttack(Moves.Ax.Attacks[0], out var attack);
+        while (slash.Hero.Animation.Index < attack[2])
+            slash.Hero.Animation.Tick();
+        AssertGripActor(slash, slash.Hero, Live3DClip.Slash, "ido slash");
+
+        var smash = new Game(new ArcadeData(ArcadeData.AssetDirectory, 0));
+        var brother = smash.Add(ActorKind.BadBrother, Moves.Brother, 0x38, 32, smash.Hero.X + 52, smash.Hero.Z);
+        brother.SetState(FighterState.Attacking, Moves.Brother.Attacks[0], attack: true);
+        smash.TryGetAttack(Moves.Brother.Attacks[0], out var hammer);
+        while (brother.Animation.Index < hammer[2])
+            brother.Animation.Tick();
+        AssertGripActor(smash, brother, Live3DClip.Slash, "brother smash");
+    }
+
+    private static void AssertGrip(int character, ActorKind kind, int palette, string hero, int address, Live3DClip clip, string label)
+    {
+        var game = new Game(new ArcadeData(ArcadeData.AssetDirectory, 0), character);
+        game.Hero.SetState(FighterState.Idle, address);
+        AssertGripActor(game, game.Hero, clip, label);
+        _ = kind;
+        _ = palette;
+        _ = hero;
+    }
+
+    private static void AssertGripActor(Game game, Fighter actor, Live3DClip clip, string label)
+    {
+        var catalog = Catalog();
+        var models = new GltfModelCache(catalog);
+        var snap = SceneExtractor.Extract(game, null).Actors.First(a => a.Id == actor.Id);
+        var heroKey = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
+        var binding = catalog.TryBind(actor.Kind, actor.Palette, heroKey);
+        var model = models.TryLoad(binding.Model);
+        var draw = new Live3DActorDraw(models);
+        var posed = draw.Pose(model, binding, snap, clip, AnimationDriver.NormalizedTime(snap), null, 0, 0, false);
+        var instance = model.Template.CreateInstance();
+        MixamoAnimator.Pose(instance, model, snap, clip, AnimationDriver.NormalizedTime(snap), null, 0, 0);
+        var hand = MixamoAnimator.JointPosition(instance, "mixamorig:RightHand") * model.Scale;
+        var tip = MixamoAnimator.JointPosition(instance, "mixamorig:RightHandMiddle4") * model.Scale;
+        var palm = Vector3.Lerp(hand, tip, 0.42f);
+        var weapon = models.TryLoad(binding.Weapon);
+        var handle = HandleCentroid(weapon, posed[^1]);
+        Assert.That(Vector3.Distance(handle, palm), Is.LessThan(2.4f),
+            $"{label} handle must sit in the palm, dist={Vector3.Distance(handle, palm)}");
+    }
+
+    private static Vector3 HandleCentroid(GltfModel weapon, PosedPrimitive posed)
+    {
+        var src = weapon.Primitives[0];
+        var minY = float.PositiveInfinity;
+        var maxY = float.NegativeInfinity;
+        for (var i = 1; i < src.Positions.Length; i += 3)
+        {
+            minY = Math.Min(minY, src.Positions[i]);
+            maxY = Math.Max(maxY, src.Positions[i]);
+        }
+        var limit = minY + Math.Max(0.2f, maxY - minY) * 0.18f;
+        double x = 0, y = 0, z = 0;
+        var n = 0;
+        var count = Math.Min(src.Positions.Length, posed.Positions.Length) / 3;
+        for (var i = 0; i < count; i++)
+        {
+            if (src.Positions[i * 3 + 1] > limit)
+                continue;
+            x += posed.Positions[i * 3];
+            y += posed.Positions[i * 3 + 1];
+            z += posed.Positions[i * 3 + 2];
+            n++;
+        }
+        return n == 0 ? Vector3.Zero : new Vector3((float)(x / n), (float)(y / n), (float)(z / n));
+    }
+
+    private readonly record struct Joints(Vector3 Hips, Vector3 Spine2, Vector3 Head, Vector3 HeadTop, Vector3 RightArm, Vector3 RightHand, Vector3 LeftHand, Vector3 LeftFoot, Vector3 RightFoot);
 
     private static Joints PoseJoints(GltfModel model, ActorSnapshot actor, Live3DClip clip, float time, int tick)
     {
@@ -217,7 +306,10 @@ public class Live3DAnimationTests
             MixamoAnimator.JointPosition(instance, "mixamorig:Head"),
             MixamoAnimator.JointPosition(instance, "mixamorig:HeadTop_End"),
             MixamoAnimator.JointPosition(instance, "mixamorig:RightArm"),
-            MixamoAnimator.JointPosition(instance, "mixamorig:RightHand"));
+            MixamoAnimator.JointPosition(instance, "mixamorig:RightHand"),
+            MixamoAnimator.JointPosition(instance, "mixamorig:LeftHand"),
+            MixamoAnimator.JointPosition(instance, "mixamorig:LeftFoot"),
+            MixamoAnimator.JointPosition(instance, "mixamorig:RightFoot"));
     }
 
     private static (float MinY, float MaxY, float MinZ, float MaxZ) BodyBox(PosedPrimitive body)
