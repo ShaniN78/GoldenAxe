@@ -40,30 +40,38 @@ internal sealed class Live3DActorDraw
         }
 
         var lying = Live3DDefeat.IsLying(actor);
+        var sleeping = actor.State == FighterState.Sleeping || clip == Live3DClip.Sleep;
+        var grounded = lying || sleeping;
         if (!string.IsNullOrEmpty(binding?.Weapon))
         {
-            if (lying)
+            if (grounded)
                 Drop(posed, binding.Weapon, model.Scale, false, stone, actor.Facing);
             else
-                Attach(posed, binding.Weapon, MixamoAnimator.JointWorld(instance, "mixamorig:RightHand"), model.Scale, false, stone);
+                Attach(posed, binding.Weapon, MixamoAnimator.JointWorld(instance, "mixamorig:RightHand"),
+                    MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4"),
+                    MixamoAnimator.BladeDirection(instance, "mixamorig:RightForeArm", "mixamorig:RightHand", "mixamorig:RightHandMiddle4"),
+                    model.Scale, false, stone);
         }
         if (!string.IsNullOrEmpty(binding?.Shield))
         {
-            if (lying)
+            if (grounded)
                 Drop(posed, binding.Shield, model.Scale, true, stone, actor.Facing);
             else
             {
                 var socket = MixamoAnimator.JointWorld(instance, "mixamorig:LeftForeArm")
                     ?? MixamoAnimator.JointWorld(instance, "mixamorig:LeftHand");
-                Attach(posed, binding.Shield, socket, model.Scale, true, stone);
+                Attach(posed, binding.Shield, socket,
+                    MixamoAnimator.PalmWorld(model, instance, "mixamorig:LeftHand", "mixamorig:LeftHandMiddle4"),
+                    Vector3.UnitY, model.Scale, true, stone);
             }
         }
-        if (lying)
+        if (grounded)
             SettleOnGround(posed);
         return posed;
     }
 
-    private void Attach(List<PosedPrimitive> posed, string relative, Matrix4x4? socket, float scale, bool shield, bool stone)
+    private void Attach(List<PosedPrimitive> posed, string relative, Matrix4x4? socket, Vector3 palm, Vector3 bladeDir,
+        float scale, bool shield, bool stone)
     {
         if (socket == null)
             return;
@@ -74,7 +82,7 @@ internal sealed class Live3DActorDraw
         {
             var item = Scratch(primitive, weapon.Texture, primitive.BaseColor, stone);
             item.Metal = true;
-            WeaponBinder.Transform(primitive, socket.Value, scale, shield, item.Positions, item.Normals);
+            WeaponBinder.Transform(primitive, socket.Value, palm, bladeDir, scale, shield, item.Positions, item.Normals);
             posed.Add(item);
         }
     }

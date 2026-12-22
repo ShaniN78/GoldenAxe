@@ -42,6 +42,7 @@ internal static class MixamoAnimator
             }
             else
                 armature.SetAnimationFrame(Track(model, name), time, looped: true);
+            ApplyLocomotionFlavor(armature, actor, clip, tick);
         }
         else
         {
@@ -70,71 +71,726 @@ internal static class MixamoAnimator
         return null;
     }
 
+    public static Vector3 JointPosition(SceneInstance instance, string name)
+    {
+        var matrix = JointWorld(instance, name);
+        return matrix == null ? Vector3.Zero : new Vector3(matrix.Value.M41, matrix.Value.M42, matrix.Value.M43);
+    }
+
+    /// <summary>World-space centroid of the skinned palm vertices for a Mixamo hand.</summary>
+    public static Vector3 PalmWorld(GltfModel model, SceneInstance instance, string handName, string tipName)
+    {
+        var hand = JointPosition(instance, handName);
+        var tip = JointPosition(instance, tipName);
+        var mid = tip == Vector3.Zero ? hand : Vector3.Lerp(hand, tip, 0.5f);
+        var bones = SkinMatrices(instance);
+        if (model?.Primitives == null || bones.Count == 0)
+            return mid;
+
+        var bestJoint = -1;
+        var best = float.PositiveInfinity;
+        var bestCentroid = mid;
+        for (var joint = 0; joint < bones.Count; joint++)
+        {
+            var centroid = JointCentroid(model, bones, joint);
+            if (centroid == Vector3.Zero)
+                continue;
+            var dist = Vector3.Distance(centroid, mid);
+            if (dist >= best)
+                continue;
+            best = dist;
+            bestJoint = joint;
+            bestCentroid = centroid;
+        }
+        return bestJoint < 0 ? mid : bestCentroid;
+    }
+
+    /// <summary>
+    /// Blade / hammer axis: out through the knuckles, biased forward when the arm hangs
+    /// so idle weapons stay ready instead of stabbing the dirt.
+    /// </summary>
+    public static Vector3 BladeDirection(SceneInstance instance, string forearmName, string handName, string tipName)
+    {
+        var forearm = JointPosition(instance, forearmName);
+        var hand = JointPosition(instance, handName);
+        var tip = JointPosition(instance, tipName);
+        var along = tip != Vector3.Zero ? tip - forearm : hand - forearm;
+        if (along.LengthSquared() < 1e-8f)
+            along = Vector3.UnitZ;
+        along = Vector3.Normalize(along);
+        if (along.Y >= -0.12f)
+            return along;
+        // A hanging idle arm would otherwise aim the blade into the dirt.
+        var ready = Vector3.Normalize(new Vector3(along.X * 0.22f, 0.28f, 1f));
+        var hang = Math.Clamp((-along.Y - 0.12f) / 0.55f, 0f, 1f);
+        return Vector3.Normalize(Vector3.Lerp(along, ready, hang));
+    }
+
+    private static Vector3 JointCentroid(GltfModel model, IReadOnlyList<Matrix4x4> bones, int joint)
+    {
+        double x = 0, y = 0, z = 0;
+        var n = 0;
+        foreach (var prim in model.Primitives)
+        {
+            if (prim.Joints == null || prim.Weights == null)
+                continue;
+            var count = prim.Positions.Length / 3;
+            for (var i = 0; i < count; i++)
+            {
+                var influence = 0f;
+                for (var k = 0; k < 4; k++)
+                {
+                    if (prim.Joints[i * 4 + k] == joint)
+                        influence += prim.Weights[i * 4 + k];
+                }
+                if (influence < 0.45f)
+                    continue;
+                var src = new Vector3(prim.Positions[i * 3], prim.Positions[i * 3 + 1], prim.Positions[i * 3 + 2]);
+                var skinned = Vector3.Zero;
+                var wsum = 0f;
+                for (var k = 0; k < 4; k++)
+                {
+                    var w = prim.Weights[i * 4 + k];
+                    if (w <= 0)
+                        continue;
+                    var j = prim.Joints[i * 4 + k];
+                    var m = j >= 0 && j < bones.Count ? bones[j] : Matrix4x4.Identity;
+                    skinned += Vector3.Transform(src, m) * w;
+                    wsum += w;
+                }
+                if (wsum > 0)
+                    skinned /= wsum;
+                x += skinned.X;
+                y += skinned.Y;
+                z += skinned.Z;
+                n++;
+            }
+        }
+        return n == 0 ? Vector3.Zero : new Vector3((float)(x / n), (float)(y / n), (float)(z / n));
+    }
+
     private static void ApplyBiped(ArmatureInstance armature, ActorSnapshot actor, Live3DClip clip, float t, int tick)
     {
         var lying = Live3DDefeat.IsLying(actor) || clip == Live3DClip.Knockdown && actor.State is FighterState.Down or FighterState.Dying or FighterState.Petrified;
-        var breath = lying ? 0f : MathF.Sin(tick * 0.11f) * 0.035f;
-        AddRotation(armature, "mixamorig:Spine", breath, 0, 0);
-        AddRotation(armature, "mixamorig:Spine1", breath * 0.6f, 0, 0);
         if (actor.Mounted)
-            ApplyRide(armature, tick);
-        else
         {
-            AddRotation(armature, "mixamorig:RightArm", 0.22f, 0.08f, -0.28f);
-            AddRotation(armature, "mixamorig:LeftArm", 0.12f, 0, 0.18f);
-            AddRotation(armature, "mixamorig:RightForeArm", 0.42f, 0.06f, 0);
-            AddRotation(armature, "mixamorig:LeftForeArm", 0.18f, 0, 0);
-            AddRotation(armature, "mixamorig:RightHand", 0.12f, 0.18f, -0.08f);
+            ApplyRide(armature, tick);
+            if (clip == Live3DClip.Magic)
+                ApplyMagic(armature, actor, tick);
+            else if (clip == Live3DClip.Slash)
+                ApplyAttack(armature, actor, t, tick);
+            return;
+        }
+
+        if (clip == Live3DClip.Sleep || actor.State == FighterState.Sleeping)
+        {
+            ApplySleep(armature, actor, tick, 1f);
+            return;
+        }
+
+        if (clip == Live3DClip.GetUp)
+        {
+            ApplyGetUp(armature, actor, t, tick);
+            return;
+        }
+
+        if (lying || clip == Live3DClip.Knockdown)
+        {
+            ApplyKnockdown(armature);
+            return;
         }
 
         switch (clip)
         {
+            case Live3DClip.Laugh:
+                ApplyLaugh(armature, actor, tick);
+                break;
             case Live3DClip.Slash:
-                SlashPose(ContactAlignedTime(actor, t), out var wind, out var slash, out var follow);
-                AddRotation(armature, "mixamorig:Spine", 0.06f * slash, -0.28f * wind + 0.22f * slash + 0.10f * follow, 0);
-                AddRotation(armature, "mixamorig:Spine1", 0, -0.12f * wind + 0.10f * slash, 0);
-                AddRotation(armature, "mixamorig:Spine2", 0.04f * slash, -0.08f * wind + 0.08f * slash + 0.04f * follow, 0);
-                AddRotation(armature, "mixamorig:RightShoulder", -0.15f * wind, -0.20f * wind + 0.18f * slash, -0.12f * slash);
-                AddRotation(armature, "mixamorig:RightArm",
-                    -0.45f * wind + 0.05f * slash + 0.15f * follow,
-                    -0.35f * wind - 0.85f * slash + 0.10f * follow,
-                    -0.20f * wind - 0.55f * slash);
-                AddRotation(armature, "mixamorig:RightForeArm",
-                    -0.20f * wind + 0.15f * slash,
-                    -0.35f * slash,
-                    0);
-                AddRotation(armature, "mixamorig:RightHand", -0.20f * slash, -0.40f * slash, 0.10f * slash);
-                AddRotation(armature, "mixamorig:LeftArm", -0.35f, -0.20f, -0.15f);
-                AddRotation(armature, "mixamorig:LeftForeArm", 1.35f, 0, 0);
-                AddRotation(armature, "mixamorig:LeftHand", 0.10f, 0.12f, 0);
+                ApplyAttack(armature, actor, t, tick);
                 break;
             case Live3DClip.Jump:
-                AddRotation(armature, "mixamorig:LeftUpLeg", -0.55f, 0, 0);
-                AddRotation(armature, "mixamorig:RightUpLeg", -0.35f, 0, 0);
-                AddRotation(armature, "mixamorig:LeftLeg", 0.7f, 0, 0);
-                AddRotation(armature, "mixamorig:RightLeg", 0.45f, 0, 0);
-                AddRotation(armature, "mixamorig:LeftArm", -0.4f, 0, 0.4f);
-                AddRotation(armature, "mixamorig:RightArm", -0.5f, 0, -0.3f);
+                ApplyPersonalityIdle(armature, actor, tick);
+                ApplyJump(armature, actor, t);
                 break;
             case Live3DClip.Hurt:
-                AddRotation(armature, "mixamorig:Spine", -0.25f, 0.2f, 0);
-                AddRotation(armature, "mixamorig:Head", -0.2f, 0, 0);
-                AddRotation(armature, "mixamorig:RightArm", 0.4f, 0, -0.5f);
-                break;
-            case Live3DClip.Knockdown:
-                // Pitch onto the back, then yaw so the body lies left/right across the screen.
-                // Pitch alone aims the head at the camera; roll alone leaves the corpse on its side.
-                AddRotation(armature, "mixamorig:Hips", -1.57f, 1.57f, 0);
-                AddRotation(armature, "mixamorig:Spine", 0.02f, 0, 0);
-                AddRotation(armature, "mixamorig:LeftArm", 0.2f, 0, 0.15f);
-                AddRotation(armature, "mixamorig:RightArm", 0.2f, 0, -0.15f);
+                ApplyPersonalityIdle(armature, actor, tick);
+                ApplyHurt(armature, actor, tick);
                 break;
             case Live3DClip.Magic:
-                AddRotation(armature, "mixamorig:LeftArm", -1.3f, 0, 0.4f);
-                AddRotation(armature, "mixamorig:RightArm", -1.3f, 0, -0.4f);
-                AddRotation(armature, "mixamorig:LeftForeArm", -0.4f, 0, 0);
-                AddRotation(armature, "mixamorig:RightForeArm", -0.4f, 0, 0);
-                AddRotation(armature, "mixamorig:Head", -0.15f, 0, 0);
+                ApplyMagic(armature, actor, tick);
+                break;
+            default:
+                ApplyPersonalityIdle(armature, actor, tick);
+                break;
+        }
+
+        if (clip != Live3DClip.Sleep && actor.Kind is not (ActorKind.Thief or ActorKind.Chicken or ActorKind.Villager or ActorKind.King or ActorKind.Princess))
+            AddRotation(armature, "mixamorig:RightHand", 0.28f, 0.04f, 0);
+    }
+
+    private static void ApplyPersonalityIdle(ArmatureInstance armature, ActorSnapshot actor, int tick)
+    {
+        var breath = MathF.Sin(tick * 0.11f);
+        var sway = MathF.Sin(tick * 0.07f);
+        AddRotation(armature, "mixamorig:Spine", breath * 0.04f, sway * 0.03f, 0);
+        AddRotation(armature, "mixamorig:Spine1", breath * 0.03f, 0, 0);
+        AddRotation(armature, "mixamorig:Spine2", breath * 0.025f, 0, 0);
+
+        switch (actor.Kind)
+        {
+            case ActorKind.Hero:
+                ApplyHeroIdle(armature, actor, breath);
+                break;
+            case ActorKind.Heninger:
+            case ActorKind.Longmoan:
+                AddRotation(armature, "mixamorig:Spine", 0.10f, 0.08f * sway, 0.06f);
+                AddRotation(armature, "mixamorig:RightArm", 0.55f, 0.18f, -0.72f);
+                AddRotation(armature, "mixamorig:RightForeArm", 0.85f, 0, 0);
+                AddRotation(armature, "mixamorig:RightShoulder", 0.22f, 0, -0.18f);
+                AddRotation(armature, "mixamorig:LeftArm", 0.18f, -0.12f, 0.42f);
+                AddRotation(armature, "mixamorig:LeftForeArm", 0.55f, 0, 0);
+                AddRotation(armature, "mixamorig:Head", 0.08f, 0.10f * sway, 0);
+                AddRotation(armature, "mixamorig:LeftUpLeg", -0.12f, 0, 0.10f);
+                AddRotation(armature, "mixamorig:RightUpLeg", 0.08f, 0, -0.16f);
+                break;
+            case ActorKind.Amazon:
+                AddRotation(armature, "mixamorig:Spine", 0.08f, -0.06f, 0);
+                AddRotation(armature, "mixamorig:LeftUpLeg", -0.28f, 0, 0.16f);
+                AddRotation(armature, "mixamorig:RightUpLeg", -0.18f, 0, -0.12f);
+                AddRotation(armature, "mixamorig:LeftLeg", 0.32f, 0, 0);
+                AddRotation(armature, "mixamorig:RightLeg", 0.22f, 0, 0);
+                AddRotation(armature, "mixamorig:RightArm", 0.42f, 0.22f, -0.55f);
+                AddRotation(armature, "mixamorig:RightForeArm", 0.70f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftArm", 0.28f, 0.10f, 0.48f);
+                AddRotation(armature, "mixamorig:LeftForeArm", 0.82f, 0, 0);
+                AddRotation(armature, "mixamorig:Head", -0.04f, 0.08f, 0);
+                break;
+            case ActorKind.Skeleton:
+                var rattle = MathF.Sin(tick * 0.55f);
+                var snap = MathF.Sin(tick * 1.15f);
+                AddRotation(armature, "mixamorig:Spine", 0.06f + rattle * 0.05f, snap * 0.08f, rattle * 0.06f);
+                AddRotation(armature, "mixamorig:Head", snap * 0.10f, rattle * 0.12f, snap * 0.08f);
+                AddRotation(armature, "mixamorig:RightArm", 0.30f + rattle * 0.08f, 0.10f, -0.40f);
+                AddRotation(armature, "mixamorig:RightForeArm", 0.62f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftArm", 0.22f, 0, 0.55f);
+                AddRotation(armature, "mixamorig:LeftForeArm", 0.95f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftShoulder", 0.12f, 0.18f, 0);
+                break;
+            case ActorKind.Knight:
+                AddRotation(armature, "mixamorig:Spine", -0.04f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftUpLeg", -0.08f, 0, 0.18f);
+                AddRotation(armature, "mixamorig:RightUpLeg", -0.08f, 0, -0.18f);
+                AddRotation(armature, "mixamorig:RightArm", 0.18f, 0.06f, -0.22f);
+                AddRotation(armature, "mixamorig:RightForeArm", 0.38f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftArm", 0.10f, 0.22f, 0.62f);
+                AddRotation(armature, "mixamorig:LeftForeArm", 1.15f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftShoulder", 0.08f, 0.20f, 0.10f);
+                AddRotation(armature, "mixamorig:Head", 0.06f, 0, 0);
+                break;
+            case ActorKind.BadBrother:
+                AddRotation(armature, "mixamorig:Spine", -0.08f + breath * 0.05f, 0.04f * sway, 0);
+                AddRotation(armature, "mixamorig:Spine2", breath * 0.04f, 0, 0);
+                AddRotation(armature, "mixamorig:RightArm", 0.35f, 0.12f, -0.48f);
+                AddRotation(armature, "mixamorig:RightForeArm", 0.55f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftArm", 0.28f, -0.08f, 0.42f);
+                AddRotation(armature, "mixamorig:LeftForeArm", 0.48f, 0, 0);
+                AddRotation(armature, "mixamorig:Head", -0.10f, 0.06f * sway, 0);
+                AddRotation(armature, "mixamorig:LeftUpLeg", -0.06f, 0, 0.14f);
+                AddRotation(armature, "mixamorig:RightUpLeg", -0.06f, 0, -0.14f);
+                break;
+            case ActorKind.DeathAdder:
+                AddRotation(armature, "mixamorig:Spine", -0.12f, 0.04f * sway, 0);
+                AddRotation(armature, "mixamorig:Head", -0.16f, 0, 0);
+                AddRotation(armature, "mixamorig:Neck", -0.08f, 0, 0);
+                AddRotation(armature, "mixamorig:RightArm", 0.22f, 0.10f, -0.38f);
+                AddRotation(armature, "mixamorig:RightForeArm", 0.40f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftArm", 0.08f, -0.18f, 0.28f);
+                AddRotation(armature, "mixamorig:LeftForeArm", 0.32f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftUpLeg", -0.04f, 0, 0.12f);
+                AddRotation(armature, "mixamorig:RightUpLeg", -0.04f, 0, -0.12f);
+                break;
+            case ActorKind.Thief:
+                var sneak = MathF.Sin(tick * 0.22f);
+                AddRotation(armature, "mixamorig:Spine", 0.28f, 0.06f * sneak, 0);
+                AddRotation(armature, "mixamorig:Spine1", 0.12f, 0, 0);
+                AddRotation(armature, "mixamorig:Head", 0.18f, 0.16f * sneak, 0);
+                AddRotation(armature, "mixamorig:LeftUpLeg", -0.22f, 0, 0.08f);
+                AddRotation(armature, "mixamorig:RightUpLeg", -0.10f, 0, -0.08f);
+                AddRotation(armature, "mixamorig:LeftLeg", 0.28f, 0, 0);
+                AddRotation(armature, "mixamorig:RightFoot", -0.18f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftArm", 0.55f, 0.35f, 0.55f);
+                AddRotation(armature, "mixamorig:RightArm", 0.50f, -0.28f, -0.50f);
+                AddRotation(armature, "mixamorig:LeftForeArm", 1.05f, 0, 0);
+                AddRotation(armature, "mixamorig:RightForeArm", 1.00f, 0, 0);
+                break;
+            case ActorKind.Chicken:
+                var bob = MathF.Sin(tick * 0.20f);
+                AddRotation(armature, "mixamorig:Neck", 0.12f + bob * 0.10f, 0, 0);
+                AddRotation(armature, "mixamorig:Head", 0.08f + bob * 0.14f, MathF.Sin(tick * 0.13f) * 0.08f, 0);
+                AddRotation(armature, "mixamorig:Spine", breath * 0.05f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftArm", 0.15f, 0, 0.35f);
+                AddRotation(armature, "mixamorig:RightArm", 0.15f, 0, -0.35f);
+                break;
+            case ActorKind.King:
+                AddRotation(armature, "mixamorig:Spine", -0.06f, 0, 0);
+                AddRotation(armature, "mixamorig:Head", -0.08f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftArm", 0.12f, 0, 0.22f);
+                AddRotation(armature, "mixamorig:RightArm", 0.12f, 0, -0.22f);
+                break;
+            case ActorKind.Princess:
+                AddRotation(armature, "mixamorig:Spine", 0.04f, 0.04f * sway, 0);
+                AddRotation(armature, "mixamorig:Head", 0.06f, 0.08f * sway, 0);
+                AddRotation(armature, "mixamorig:LeftArm", 0.20f, 0.10f, 0.28f);
+                AddRotation(armature, "mixamorig:RightArm", 0.20f, -0.10f, -0.28f);
+                AddRotation(armature, "mixamorig:LeftForeArm", 0.45f, 0, 0);
+                AddRotation(armature, "mixamorig:RightForeArm", 0.45f, 0, 0);
+                break;
+            default:
+                AddRotation(armature, "mixamorig:RightArm", 0.22f, 0.08f, -0.28f);
+                AddRotation(armature, "mixamorig:LeftArm", 0.12f, 0, 0.18f);
+                AddRotation(armature, "mixamorig:RightForeArm", 0.42f, 0.06f, 0);
+                AddRotation(armature, "mixamorig:LeftForeArm", 0.18f, 0, 0);
+                AddRotation(armature, "mixamorig:RightHand", 0.12f, 0.18f, -0.08f);
+                break;
+        }
+    }
+
+    private static void ApplyHeroIdle(ArmatureInstance armature, ActorSnapshot actor, float breath)
+    {
+        var dwarf = actor.Palette == 0x15;
+        AddRotation(armature, "mixamorig:Spine", dwarf ? 0.08f : 0.04f, 0, 0);
+        AddRotation(armature, "mixamorig:RightArm", 0.28f, 0.12f, -0.38f);
+        AddRotation(armature, "mixamorig:LeftArm", 0.16f, -0.08f, 0.28f);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.52f, 0.04f, 0);
+        AddRotation(armature, "mixamorig:LeftForeArm", 0.28f, 0, 0);
+        AddRotation(armature, "mixamorig:RightHand", 0.32f, 0.08f, -0.04f);
+        AddRotation(armature, "mixamorig:LeftUpLeg", -0.10f, 0, dwarf ? 0.16f : 0.10f);
+        AddRotation(armature, "mixamorig:RightUpLeg", -0.06f, 0, dwarf ? -0.16f : -0.10f);
+        AddRotation(armature, "mixamorig:Head", breath * 0.03f, 0, 0);
+        if (actor.Palette == 0x14)
+            AddRotation(armature, "mixamorig:Spine1", 0.04f, -0.04f, 0);
+    }
+
+    private static void ApplyLaugh(ArmatureInstance armature, ActorSnapshot actor, int tick)
+    {
+        var heave = MathF.Sin(tick * 0.46f);
+        var rock = MathF.Sin(tick * 0.23f);
+        AddRotation(armature, "mixamorig:Hips", -0.10f + rock * 0.08f, rock * 0.06f, 0);
+        AddRotation(armature, "mixamorig:Spine", -0.38f + heave * 0.22f, rock * 0.10f, 0);
+        AddRotation(armature, "mixamorig:Spine1", -0.22f + heave * 0.20f, 0, 0);
+        AddRotation(armature, "mixamorig:Spine2", -0.16f + heave * 0.24f, 0, 0);
+        AddRotation(armature, "mixamorig:Neck", -0.48f + heave * 0.08f, 0, 0);
+        AddRotation(armature, "mixamorig:Head", -0.88f + heave * 0.10f, rock * 0.12f, 0);
+        AddRotation(armature, "mixamorig:RightShoulder", 0.55f + heave * 0.10f, -0.18f, -0.22f);
+        AddRotation(armature, "mixamorig:RightArm", 0.35f + heave * 0.08f, 0.55f, -0.85f);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.55f, 0, 0);
+        AddRotation(armature, "mixamorig:RightHand", 0.32f, 0.08f, 0);
+        AddRotation(armature, "mixamorig:LeftShoulder", 0.08f, 0.12f, 0.18f);
+        AddRotation(armature, "mixamorig:LeftArm", 0.15f, -0.55f, 0.35f);
+        AddRotation(armature, "mixamorig:LeftForeArm", 1.25f, 0, 0);
+        AddRotation(armature, "mixamorig:LeftHand", 0.20f, 0.15f, 0);
+        AddRotation(armature, "mixamorig:LeftUpLeg", -0.08f, 0, 0.18f);
+        AddRotation(armature, "mixamorig:RightUpLeg", -0.08f, 0, -0.18f);
+        _ = actor;
+    }
+
+    private static void ApplySleep(ArmatureInstance armature, ActorSnapshot actor, int tick, float amount)
+    {
+        var breath = MathF.Sin(tick * 0.07f) * 0.025f * amount;
+        var lie = amount;
+        // Negative hip pitch lays the hero on his back, chest up, boots and head on the dirt.
+        AddRotation(armature, "mixamorig:Hips", -1.52f * lie, 0, 0.04f * lie);
+        AddRotation(armature, "mixamorig:Spine", (0.02f + breath) * lie, 0, 0);
+        AddRotation(armature, "mixamorig:Spine1", breath * 0.6f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:Neck", 0.06f * lie, 0.08f * lie, 0);
+        AddRotation(armature, "mixamorig:Head", 0.04f * lie, 0.10f * lie, 0);
+        // Rest arms already hang; after the hip pitch the left arm lies along the side.
+        // The right rest pose stays high, so drop that arm onto the dirt beside the hip.
+        AddRotation(armature, "mixamorig:LeftArm", 0.02f * lie, 0.04f * lie, 0.06f * lie);
+        AddRotation(armature, "mixamorig:LeftForeArm", 0.10f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:RightShoulder", -0.08f * lie, 0.24f * lie, -0.16f * lie);
+        AddRotation(armature, "mixamorig:RightArm", -0.20f * lie, 0.60f * lie, -0.40f * lie);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.10f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:LeftUpLeg", 0, 0, 0.02f * lie);
+        AddRotation(armature, "mixamorig:RightUpLeg", 0, 0, -0.02f * lie);
+        AddRotation(armature, "mixamorig:LeftLeg", 0.02f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:RightLeg", 0.02f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:LeftFoot", 0.02f * lie, 0, 0);
+        AddRotation(armature, "mixamorig:RightFoot", 0.02f * lie, 0, 0);
+        if (actor.Kind == ActorKind.Hero && actor.Palette == 0x15)
+            AddRotation(armature, "mixamorig:Spine", 0.08f * lie, 0, 0);
+    }
+
+    private static void ApplyGetUp(ArmatureInstance armature, ActorSnapshot actor, float t, int tick)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        if (t < 0.55f)
+        {
+            ApplySleep(armature, actor, tick, 1f - t / 0.55f * 0.35f);
+            AddRotation(armature, "mixamorig:Hips", -0.55f * (t / 0.55f), 0, 0);
+            AddRotation(armature, "mixamorig:LeftUpLeg", -0.35f, 0, 0);
+            AddRotation(armature, "mixamorig:RightUpLeg", -0.25f, 0, 0);
+            return;
+        }
+
+        var rise = (t - 0.55f) / 0.45f;
+        ApplyPersonalityIdle(armature, actor, tick);
+        AddRotation(armature, "mixamorig:Hips", 0.35f * (1f - rise), 0, 0);
+        AddRotation(armature, "mixamorig:Spine", 0.28f * (1f - rise), 0, 0);
+        AddRotation(armature, "mixamorig:LeftUpLeg", -0.55f * (1f - rise), 0, 0.10f);
+        AddRotation(armature, "mixamorig:RightUpLeg", -0.45f * (1f - rise), 0, -0.10f);
+        AddRotation(armature, "mixamorig:LeftLeg", 0.70f * (1f - rise), 0, 0);
+        AddRotation(armature, "mixamorig:RightLeg", 0.60f * (1f - rise), 0, 0);
+    }
+
+    private static void ApplyKnockdown(ArmatureInstance armature)
+    {
+        AddRotation(armature, "mixamorig:Hips", -1.57f, 1.57f, 0);
+        AddRotation(armature, "mixamorig:Spine", 0.02f, 0, 0);
+        AddRotation(armature, "mixamorig:LeftArm", 0.2f, 0, 0.15f);
+        AddRotation(armature, "mixamorig:RightArm", 0.2f, 0, -0.15f);
+    }
+
+    private static void ApplyJump(ArmatureInstance armature, ActorSnapshot actor, float t)
+    {
+        var tuck = actor.State == FighterState.Crouching ? 0.55f : 1f;
+        AddRotation(armature, "mixamorig:LeftUpLeg", -0.75f * tuck, 0, 0.08f);
+        AddRotation(armature, "mixamorig:RightUpLeg", -0.55f * tuck, 0, -0.08f);
+        AddRotation(armature, "mixamorig:LeftLeg", 0.95f * tuck, 0, 0);
+        AddRotation(armature, "mixamorig:RightLeg", 0.70f * tuck, 0, 0);
+        AddRotation(armature, "mixamorig:LeftArm", -0.55f, 0, 0.55f);
+        AddRotation(armature, "mixamorig:RightArm", -0.35f, 0.15f, -0.45f);
+        AddRotation(armature, "mixamorig:Spine", 0.12f, 0, 0);
+        if (actor.Kind == ActorKind.Thief)
+        {
+            AddRotation(armature, "mixamorig:LeftArm", 0.35f, 0.25f, 0.40f);
+            AddRotation(armature, "mixamorig:RightArm", 0.35f, -0.25f, -0.40f);
+        }
+        _ = t;
+    }
+
+    private static void ApplyHurt(ArmatureInstance armature, ActorSnapshot actor, int tick)
+    {
+        var snap = actor.Kind == ActorKind.Skeleton ? MathF.Sin(tick * 0.8f) * 0.12f : 0f;
+        AddRotation(armature, "mixamorig:Spine", -0.38f, 0.28f + snap, 0.10f);
+        AddRotation(armature, "mixamorig:Spine1", -0.16f, 0.12f, 0);
+        AddRotation(armature, "mixamorig:Head", -0.28f, 0.18f, 0);
+        AddRotation(armature, "mixamorig:RightArm", 0.55f, 0.10f, -0.70f);
+        AddRotation(armature, "mixamorig:LeftArm", 0.45f, -0.08f, 0.62f);
+        AddRotation(armature, "mixamorig:Hips", -0.08f, 0.10f, 0);
+        if (actor.Kind is ActorKind.Knight or ActorKind.Skeleton)
+            AddRotation(armature, "mixamorig:LeftForeArm", 0.35f, 0, 0);
+        if (actor.State == FighterState.Held)
+        {
+            AddRotation(armature, "mixamorig:LeftArm", -0.40f, 0, 0.70f);
+            AddRotation(armature, "mixamorig:RightArm", -0.35f, 0, -0.70f);
+        }
+    }
+
+    private static void ApplyMagic(ArmatureInstance armature, ActorSnapshot actor, int tick)
+    {
+        var pulse = MathF.Sin(tick * 0.18f) * 0.06f;
+        AddRotation(armature, "mixamorig:Spine", -0.18f + pulse, 0, 0);
+        AddRotation(armature, "mixamorig:Head", -0.28f, 0, 0);
+        AddRotation(armature, "mixamorig:LeftShoulder", 0.45f, 0, 0.12f);
+        AddRotation(armature, "mixamorig:RightShoulder", 0.45f, 0, -0.12f);
+        AddRotation(armature, "mixamorig:LeftArm", 1.35f, 0.10f, 0.55f);
+        AddRotation(armature, "mixamorig:RightArm", 1.35f, -0.10f, -0.55f);
+        AddRotation(armature, "mixamorig:LeftForeArm", 0.25f, 0, 0);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.25f, 0, 0);
+        AddRotation(armature, "mixamorig:LeftUpLeg", -0.12f, 0, 0.14f);
+        AddRotation(armature, "mixamorig:RightUpLeg", -0.12f, 0, -0.14f);
+        if (actor.Kind is ActorKind.King or ActorKind.Princess)
+        {
+            AddRotation(armature, "mixamorig:LeftArm", 0.20f, 0, 0.15f);
+            AddRotation(armature, "mixamorig:RightArm", 0.85f, 0, -0.35f);
+        }
+    }
+
+    private static void ApplyAttack(ArmatureInstance armature, ActorSnapshot actor, float normalized, int tick)
+    {
+        var style = AttackStyleFor(actor);
+        var t = ContactAlignedTime(actor, normalized);
+        SlashPose(t, out var wind, out var slash, out var follow);
+        AddRotation(armature, "mixamorig:RightArm", 0.22f, 0.10f, -0.32f);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.40f, 0, 0);
+        AddRotation(armature, "mixamorig:RightHand", 0.35f, 0.08f, -0.04f);
+        AddRotation(armature, "mixamorig:LeftArm", 0.16f, 0, 0.28f);
+        AddRotation(armature, "mixamorig:LeftForeArm", 0.30f, 0, 0);
+        ApplyAttackStance(armature, wind, slash, follow);
+        switch (style)
+        {
+            case AttackStyle.Backhand:
+                ApplyBackhand(armature, wind, slash, follow);
+                break;
+            case AttackStyle.Overhead:
+            case AttackStyle.HammerSmash:
+                ApplyOverhead(armature, wind, slash, follow, style == AttackStyle.HammerSmash);
+                break;
+            case AttackStyle.JumpSlash:
+                ApplyJumpSlash(armature, wind, slash, follow);
+                break;
+            case AttackStyle.DashLunge:
+                ApplyDashLunge(armature, wind, slash, follow);
+                break;
+            case AttackStyle.Kick:
+                ApplyKick(armature, wind, slash, follow);
+                break;
+            case AttackStyle.Throw:
+                ApplyThrow(armature, wind, slash, follow);
+                break;
+            case AttackStyle.HammerSweep:
+            case AttackStyle.AxeCleave:
+            case AttackStyle.ClubBash:
+                ApplyHeavySweep(armature, wind, slash, follow, style);
+                break;
+            default:
+                ApplyForehand(armature, wind, slash, follow, actor);
+                break;
+        }
+        _ = tick;
+    }
+
+    private static void ApplyAttackStance(ArmatureInstance armature, float wind, float slash, float follow)
+    {
+        AddRotation(armature, "mixamorig:LeftUpLeg", -0.22f * wind - 0.08f * slash, 0, 0.16f + 0.08f * wind);
+        AddRotation(armature, "mixamorig:RightUpLeg", -0.10f * wind - 0.28f * slash - 0.12f * follow, 0, -0.14f);
+        AddRotation(armature, "mixamorig:LeftLeg", 0.28f * wind + 0.12f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:RightLeg", 0.18f * wind + 0.32f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:Hips", 0.04f * slash, -0.28f * wind + 0.34f * slash + 0.12f * follow, 0);
+    }
+
+    private static void ApplyForehand(ArmatureInstance armature, float wind, float slash, float follow, ActorSnapshot actor)
+    {
+        AddRotation(armature, "mixamorig:Spine", 0.06f * slash + 0.10f * follow, -0.42f * wind + 0.50f * slash + 0.18f * follow, 0.04f * wind);
+        AddRotation(armature, "mixamorig:Spine1", 0.03f * slash, -0.20f * wind + 0.26f * slash, 0);
+        AddRotation(armature, "mixamorig:Spine2", 0.04f * slash + 0.06f * follow, -0.16f * wind + 0.22f * slash, 0);
+        // Keep the weapon arm on the hero's right / front. Large -X shoulder plus +Z arm folded the hand behind the head.
+        AddRotation(armature, "mixamorig:RightShoulder", 0.10f * wind - 0.18f * slash, -0.16f * wind + 0.50f * slash + 0.12f * follow, -0.22f * wind + 0.42f * slash + 0.08f * follow);
+        AddRotation(armature, "mixamorig:RightArm",
+            0.22f * wind - 0.08f * slash,
+            0.10f * wind + 0.22f * slash,
+            -0.78f * wind + 0.55f * slash + 0.12f * follow);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.22f * wind + 0.28f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:RightHand", 0.06f * slash, 0.08f * wind, 0);
+        AddRotation(armature, "mixamorig:LeftArm", 0.28f * wind + 0.10f * slash, 0.22f * wind, 0.40f);
+        AddRotation(armature, "mixamorig:LeftForeArm", 0.70f, 0, 0);
+        AddRotation(armature, "mixamorig:Head", -0.04f * wind + 0.06f * slash, -0.08f * wind + 0.10f * slash, 0);
+        if (actor.Kind is ActorKind.Skeleton or ActorKind.Knight)
+            AddRotation(armature, "mixamorig:LeftForeArm", 0.25f, 0, 0);
+    }
+
+    private static void ApplyBackhand(ArmatureInstance armature, float wind, float slash, float follow)
+    {
+        AddRotation(armature, "mixamorig:Spine", 0.06f * slash + 0.12f * follow, 0.62f * wind - 0.85f * slash - 0.22f * follow, -0.08f * wind);
+        AddRotation(armature, "mixamorig:Spine1", 0, 0.30f * wind - 0.40f * slash, 0);
+        AddRotation(armature, "mixamorig:Spine2", 0.04f * follow, 0.24f * wind - 0.34f * slash, 0);
+        AddRotation(armature, "mixamorig:RightShoulder", -0.25f * wind + 0.15f * slash, 0.40f * wind - 0.55f * slash, 0.65f * wind - 0.90f * slash);
+        AddRotation(armature, "mixamorig:RightArm",
+            -0.35f * wind + 0.55f * slash,
+            -0.45f * wind + 0.20f * slash,
+            1.05f * wind - 1.55f * slash - 0.25f * follow);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.25f * wind + 0.45f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:LeftArm", -0.25f * wind, -0.20f, 0.35f);
+        AddRotation(armature, "mixamorig:Head", 0, 0.16f * wind - 0.20f * slash, 0);
+    }
+
+    private static void ApplyOverhead(ArmatureInstance armature, float wind, float slash, float follow, bool twoHanded)
+    {
+        AddRotation(armature, "mixamorig:Spine", -0.22f * wind + 0.16f * slash + 0.10f * follow, 0, 0);
+        AddRotation(armature, "mixamorig:Spine1", -0.10f * wind + 0.08f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:Spine2", -0.08f * wind + 0.06f * slash, 0, 0);
+        // Windup lifts the hammer overhead; the strike drives it forward in front of the chest.
+        AddRotation(armature, "mixamorig:RightShoulder", 1.15f * wind + 0.05f * slash - 0.30f * follow, 0.22f * wind + 0.32f * slash, -0.08f * slash);
+        AddRotation(armature, "mixamorig:RightArm",
+            1.25f * wind + 0.12f * slash - 0.28f * follow,
+            0.12f * wind + 0.18f * slash,
+            -0.32f * wind + 0.30f * slash);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.20f * wind + 0.18f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:RightHand", 0.34f, 0.06f, 0);
+        AddRotation(armature, "mixamorig:LeftArm",
+            twoHanded ? 0.95f * wind + 0.45f * slash - 0.10f * follow : 0.32f,
+            twoHanded ? -0.16f * wind : 0.12f,
+            twoHanded ? 0.32f * wind : 0.30f);
+        AddRotation(armature, "mixamorig:LeftForeArm", twoHanded ? 0.28f * wind + 0.16f * slash : 0.55f, 0, 0);
+        AddRotation(armature, "mixamorig:LeftShoulder", twoHanded ? 0.70f * wind + 0.20f * slash : 0.08f, 0, 0);
+        AddRotation(armature, "mixamorig:Head", -0.16f * wind + 0.08f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:Hips", -0.06f * wind + 0.08f * slash, 0, 0);
+    }
+
+    private static void ApplyJumpSlash(ArmatureInstance armature, float wind, float slash, float follow)
+    {
+        AddRotation(armature, "mixamorig:LeftUpLeg", -0.65f, 0, 0.10f);
+        AddRotation(armature, "mixamorig:RightUpLeg", -0.45f, 0, -0.10f);
+        AddRotation(armature, "mixamorig:LeftLeg", 0.80f, 0, 0);
+        AddRotation(armature, "mixamorig:RightLeg", 0.55f, 0, 0);
+        ApplyOverhead(armature, Math.Max(wind, 0.35f), slash, follow, false);
+        AddRotation(armature, "mixamorig:Spine", 0.18f * slash, 0, 0);
+    }
+
+    private static void ApplyDashLunge(ArmatureInstance armature, float wind, float slash, float follow)
+    {
+        AddRotation(armature, "mixamorig:Spine", 0.32f + 0.10f * slash, -0.12f * wind + 0.18f * slash, 0);
+        AddRotation(armature, "mixamorig:Hips", 0.12f, 0, 0);
+        AddRotation(armature, "mixamorig:RightArm", 0.55f + 0.35f * slash, 0.25f, -0.85f - 0.25f * slash);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.20f, 0, 0);
+        AddRotation(armature, "mixamorig:LeftArm", 0.25f, -0.35f, 0.55f);
+        AddRotation(armature, "mixamorig:LeftUpLeg", -0.55f, 0, 0.08f);
+        AddRotation(armature, "mixamorig:RightUpLeg", 0.35f, 0, -0.08f);
+        AddRotation(armature, "mixamorig:LeftLeg", 0.40f, 0, 0);
+        AddRotation(armature, "mixamorig:Head", 0.12f, 0, 0);
+        _ = follow;
+    }
+
+    private static void ApplyKick(ArmatureInstance armature, float wind, float slash, float follow)
+    {
+        AddRotation(armature, "mixamorig:Spine", -0.10f * wind + 0.18f * slash, 0.12f, 0);
+        AddRotation(armature, "mixamorig:RightUpLeg", -0.35f * wind - 1.15f * slash - 0.40f * follow, 0, -0.10f);
+        AddRotation(armature, "mixamorig:RightLeg", 0.85f * wind - 0.55f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:LeftArm", 0.35f, 0, 0.45f);
+        AddRotation(armature, "mixamorig:RightArm", 0.25f, 0, -0.35f);
+        AddRotation(armature, "mixamorig:LeftUpLeg", -0.12f, 0, 0.12f);
+    }
+
+    private static void ApplyThrow(ArmatureInstance armature, float wind, float slash, float follow)
+    {
+        AddRotation(armature, "mixamorig:Spine", -0.12f * wind + 0.28f * slash, -0.35f * wind + 0.55f * slash, 0);
+        AddRotation(armature, "mixamorig:RightArm", 0.85f * wind + 0.25f * slash, 0.35f * wind, -0.55f * wind + 0.40f * slash);
+        AddRotation(armature, "mixamorig:LeftArm", 0.75f * wind + 0.20f * slash, -0.30f * wind, 0.50f);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.55f * wind, 0, 0);
+        AddRotation(armature, "mixamorig:LeftForeArm", 0.55f * wind, 0, 0);
+        AddRotation(armature, "mixamorig:Hips", 0.08f * slash, 0.20f * slash, 0);
+        _ = follow;
+    }
+
+    private static void ApplyHeavySweep(ArmatureInstance armature, float wind, float slash, float follow, AttackStyle style)
+    {
+        var reach = style == AttackStyle.ClubBash ? 1.05f : 1.15f;
+        AddRotation(armature, "mixamorig:Spine", 0.08f * slash + 0.10f * follow, -0.40f * wind + 0.48f * slash + 0.16f * follow, 0.06f * wind);
+        AddRotation(armature, "mixamorig:Spine1", 0.04f * slash, -0.18f * wind + 0.24f * slash, 0);
+        AddRotation(armature, "mixamorig:Spine2", 0.05f * follow, -0.14f * wind + 0.20f * slash, 0);
+        AddRotation(armature, "mixamorig:RightShoulder", 0.22f * wind + 0.10f * slash, -0.28f * wind + 0.30f * slash, -0.28f * wind + 0.50f * slash);
+        AddRotation(armature, "mixamorig:RightArm",
+            0.40f * wind + 0.45f * slash,
+            0.16f * wind,
+            -0.90f * wind + reach * 0.85f * slash + 0.18f * follow);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.40f * wind + 0.35f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:LeftArm", 0.40f * wind, 0.25f, 0.50f);
+        AddRotation(armature, "mixamorig:LeftForeArm", 0.70f, 0, 0);
+        AddRotation(armature, "mixamorig:Head", -0.06f * wind + 0.12f * slash, -0.10f * wind + 0.14f * slash, 0);
+        if (style == AttackStyle.AxeCleave)
+            AddRotation(armature, "mixamorig:RightShoulder", 0.25f * wind, 0, 0);
+    }
+
+    private static AttackStyle AttackStyleFor(ActorSnapshot actor)
+    {
+        if (actor.State == FighterState.Dashing || actor.AnimationAddress is Moves.BrotherAttackRun or Moves.BrotherChargeImpact)
+            return AttackStyle.DashLunge;
+        if (actor.State == FighterState.Grabbing)
+            return AttackStyle.Kick;
+        if (actor.State == FighterState.Throwing || actor.AnimationAddress == Moves.KnightThrow)
+            return AttackStyle.Throw;
+        if (actor.Kind == ActorKind.Hero)
+        {
+            var hero = HeroFor(actor.Palette);
+            if (hero != null)
+            {
+                if (actor.AnimationAddress == hero.Plunge || actor.AnimationAddress == hero.Moves.JumpAttack)
+                    return AttackStyle.JumpSlash;
+                if (actor.AnimationAddress == hero.Dash)
+                    return AttackStyle.DashLunge;
+                if (actor.AnimationAddress == hero.Knee)
+                    return AttackStyle.Kick;
+                if (actor.AnimationAddress == hero.Throw)
+                    return AttackStyle.Throw;
+                if (actor.AnimationAddress == hero.Back)
+                    return AttackStyle.Backhand;
+                var combo = Array.IndexOf(hero.Moves.Attacks ?? [], actor.AnimationAddress);
+                return combo switch
+                {
+                    1 => AttackStyle.Backhand,
+                    2 => AttackStyle.Overhead,
+                    3 => AttackStyle.Overhead,
+                    _ => AttackStyle.Forehand
+                };
+            }
+        }
+
+        if (actor.Kind == ActorKind.BadBrother)
+        {
+            var swing = Array.IndexOf(Moves.Brother.Attacks, actor.AnimationAddress);
+            return swing == 1 ? AttackStyle.HammerSweep : AttackStyle.HammerSmash;
+        }
+        if (actor.Kind == ActorKind.DeathAdder)
+            return AttackStyle.AxeCleave;
+        if (actor.Kind is ActorKind.Heninger or ActorKind.Longmoan)
+            return AttackStyle.ClubBash;
+        if (actor.Kind == ActorKind.Knight && actor.AnimationAddress == Moves.KnightOverheadSwing)
+            return AttackStyle.Overhead;
+        if (actor.AnimationAddress != 0 && (actor.Kind is ActorKind.Amazon or ActorKind.Skeleton or ActorKind.Knight or ActorKind.Longmoan))
+            return AttackStyle.Forehand;
+        return AttackStyle.Forehand;
+    }
+
+    private static HeroDefinition HeroFor(int palette)
+    {
+        foreach (var hero in HeroDefinition.All)
+        {
+            if (hero.Palette == palette)
+                return hero;
+        }
+        return null;
+    }
+
+    private static void ApplyLocomotionFlavor(ArmatureInstance armature, ActorSnapshot actor, Live3DClip clip, int tick)
+    {
+        var run = clip == Live3DClip.Run;
+        switch (actor.Kind)
+        {
+            case ActorKind.Heninger:
+            case ActorKind.Longmoan:
+                AddRotation(armature, "mixamorig:Spine", 0.08f, MathF.Sin(tick * 0.16f) * 0.08f, 0.06f);
+                AddRotation(armature, "mixamorig:RightArm", 0.22f, 0.08f, -0.28f);
+                AddRotation(armature, "mixamorig:RightForeArm", 0.35f, 0, 0);
+                break;
+            case ActorKind.Skeleton:
+                var rattle = MathF.Sin(tick * (run ? 0.7f : 0.45f));
+                AddRotation(armature, "mixamorig:Spine", rattle * 0.06f, rattle * 0.08f, 0);
+                AddRotation(armature, "mixamorig:Head", rattle * 0.10f, 0, rattle * 0.06f);
+                break;
+            case ActorKind.Amazon:
+                AddRotation(armature, "mixamorig:Spine", 0.06f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftForeArm", 0.25f, 0, 0);
+                break;
+            case ActorKind.Knight:
+                AddRotation(armature, "mixamorig:Spine", -0.04f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftForeArm", 0.45f, 0, 0);
+                AddRotation(armature, "mixamorig:LeftArm", 0.08f, 0.10f, 0.22f);
+                break;
+            case ActorKind.BadBrother:
+                AddRotation(armature, "mixamorig:Spine", -0.06f, MathF.Sin(tick * 0.12f) * 0.05f, 0);
+                AddRotation(armature, "mixamorig:Head", -0.08f, 0, 0);
+                break;
+            case ActorKind.DeathAdder:
+                AddRotation(armature, "mixamorig:Spine", -0.08f, 0, 0);
+                AddRotation(armature, "mixamorig:Head", -0.10f, 0, 0);
+                break;
+            case ActorKind.Thief:
+                AddRotation(armature, "mixamorig:Spine", run ? 0.38f : 0.26f, 0, 0);
+                AddRotation(armature, "mixamorig:Head", 0.16f, MathF.Sin(tick * 0.3f) * 0.10f, 0);
+                AddRotation(armature, "mixamorig:LeftArm", 0.35f, 0.20f, 0.30f);
+                AddRotation(armature, "mixamorig:RightArm", 0.35f, -0.20f, -0.30f);
+                AddRotation(armature, "mixamorig:LeftForeArm", 0.70f, 0, 0);
+                AddRotation(armature, "mixamorig:RightForeArm", 0.70f, 0, 0);
+                break;
+            case ActorKind.Chicken:
+                var bob = MathF.Sin(tick * (run ? 0.32f : 0.22f));
+                AddRotation(armature, "mixamorig:Neck", 0.10f + bob * 0.12f, 0, 0);
+                AddRotation(armature, "mixamorig:Head", bob * 0.16f, 0, 0);
+                AddRotation(armature, "mixamorig:Spine", MathF.Sin(tick * 0.11f) * 0.04f, 0, 0);
+                break;
+            case ActorKind.Hero when actor.Palette == 0x15:
+                AddRotation(armature, "mixamorig:Spine", 0.06f, 0, 0);
                 break;
         }
     }
@@ -168,7 +824,7 @@ internal static class MixamoAnimator
             contactTicks += actor.StepDurations[i];
         var duration = Math.Max(1, actor.ScriptTicks);
         var contactT = Math.Clamp(contactTicks / (float)duration, 0.18f, 0.92f);
-        var t = Math.Clamp(AnimationDriver.ClipTicks(actor) / (float)duration, 0, 1);
+        var t = Math.Clamp(normalized, 0, 1);
         if (t <= contactT)
             return 0.5f * (t / contactT);
         return 0.5f + 0.5f * ((t - contactT) / Math.Max(0.001f, 1f - contactT));
@@ -259,5 +915,11 @@ internal static class MixamoAnimator
         if (duration > 0)
             time %= duration;
         return time;
+    }
+
+    private enum AttackStyle
+    {
+        Forehand, Backhand, Overhead, JumpSlash, DashLunge, Kick, Throw,
+        HammerSmash, HammerSweep, ClubBash, AxeCleave
     }
 }

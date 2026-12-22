@@ -6,11 +6,10 @@ namespace GoldenAxe;
 /// <summary>Places a static weapon or shield mesh into a Mixamo hand / forearm socket.</summary>
 internal static class WeaponBinder
 {
-    public static void Transform(GltfPrimitive primitive, Matrix4x4 socket, float characterScale, bool shield,
-        Span<float> positions, Span<float> normals)
+    public static void Transform(GltfPrimitive primitive, Matrix4x4 socket, Vector3 palmWorld, Vector3 bladeDir,
+        float characterScale, bool shield, Span<float> positions, Span<float> normals)
     {
-        var grip = shield ? ShieldGrip() : WeaponGrip(primitive);
-        var world = grip * socket;
+        var world = shield ? ShieldGrip(socket, palmWorld) : WeaponGrip(primitive, palmWorld, bladeDir);
         var count = primitive.Positions.Length / 3;
         for (var i = 0; i < count; i++)
         {
@@ -31,9 +30,9 @@ internal static class WeaponBinder
 
     /// <summary>
     /// Meshy weapons are centred on the mesh origin and run along +Y, with the handle at -Y.
-    /// Shift the handle into the palm, then rotate the blade/head out of the fist.
+    /// Seat the handle centroid in the palm and aim +Y out through the knuckles.
     /// </summary>
-    private static Matrix4x4 WeaponGrip(GltfPrimitive primitive)
+    private static Matrix4x4 WeaponGrip(GltfPrimitive primitive, Vector3 palmWorld, Vector3 bladeDir)
     {
         float minY = float.PositiveInfinity, maxY = float.NegativeInfinity;
         for (var i = 1; i < primitive.Positions.Length; i += 3)
@@ -43,13 +42,10 @@ internal static class WeaponBinder
             if (y > maxY) maxY = y;
         }
         var length = Math.Max(0.2f, maxY - minY);
-        var handleY = minY + length * 0.16f;
-        return Matrix4x4.CreateTranslation(0f, -handleY, 0f) *
-               Matrix4x4.CreateScale(0.70f) *
-               Matrix4x4.CreateRotationX(MathF.PI * 0.5f) *
-               Matrix4x4.CreateRotationZ(-1.05f) *
-               Matrix4x4.CreateRotationY(0.18f) *
-               Matrix4x4.CreateTranslation(0.01f, 0.06f, 0.03f);
+        var handle = HandleCentroid(primitive, minY, length);
+        var oriented = Matrix4x4.CreateScale(0.70f) * AlignY(bladeDir, Vector3.UnitY);
+        var handleLocal = Vector3.Transform(handle, oriented);
+        return oriented * Matrix4x4.CreateTranslation(palmWorld - handleLocal);
     }
 
     /// <summary>Lay a dropped weapon on the dirt beside a frozen corpse.</summary>
@@ -79,8 +75,51 @@ internal static class WeaponBinder
         }
     }
 
-    private static Matrix4x4 ShieldGrip() =>
-        Matrix4x4.CreateScale(0.36f) *
-        Matrix4x4.CreateRotationY(MathF.PI * 0.5f) *
-        Matrix4x4.CreateTranslation(0.05f, 0.02f, 0.10f);
+    private static Matrix4x4 ShieldGrip(Matrix4x4 socket, Vector3 palmWorld)
+    {
+        var oriented = Matrix4x4.CreateScale(0.36f) *
+                       Matrix4x4.CreateRotationY(MathF.PI * 0.5f) *
+                       socket;
+        return SeatAt(oriented, Vector3.Zero, palmWorld);
+    }
+
+    private static Matrix4x4 SeatAt(Matrix4x4 oriented, Vector3 handlePoint, Vector3 palmWorld)
+    {
+        var handleLocal = Vector3.Transform(handlePoint, oriented);
+        return oriented * Matrix4x4.CreateTranslation(palmWorld - handleLocal);
+    }
+
+    private static Matrix4x4 AlignY(Vector3 bladeDir, Vector3 twistHint)
+    {
+        var y = bladeDir.LengthSquared() < 1e-8f ? Vector3.UnitZ : Vector3.Normalize(bladeDir);
+        var hint = twistHint.LengthSquared() < 1e-8f ? Vector3.UnitY : Vector3.Normalize(twistHint);
+        var x = Vector3.Cross(hint, y);
+        if (x.LengthSquared() < 1e-6f)
+            x = Vector3.Cross(Vector3.UnitX, y);
+        x = Vector3.Normalize(x);
+        var z = Vector3.Normalize(Vector3.Cross(x, y));
+        x = Vector3.Normalize(Vector3.Cross(y, z));
+        return new Matrix4x4(
+            x.X, x.Y, x.Z, 0,
+            y.X, y.Y, y.Z, 0,
+            z.X, z.Y, z.Z, 0,
+            0, 0, 0, 1);
+    }
+
+    private static Vector3 HandleCentroid(GltfPrimitive primitive, float minY, float length)
+    {
+        double x = 0, y = 0, z = 0;
+        var n = 0;
+        var limit = minY + length * 0.18f;
+        for (var i = 0; i < primitive.Positions.Length; i += 3)
+        {
+            if (primitive.Positions[i + 1] > limit)
+                continue;
+            x += primitive.Positions[i];
+            y += primitive.Positions[i + 1];
+            z += primitive.Positions[i + 2];
+            n++;
+        }
+        return n == 0 ? new Vector3(0f, minY, 0f) : new Vector3((float)(x / n), (float)(y / n), (float)(z / n));
+    }
 }

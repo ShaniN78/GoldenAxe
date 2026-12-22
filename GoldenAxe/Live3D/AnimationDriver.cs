@@ -5,7 +5,7 @@ namespace GoldenAxe;
 
 internal enum Live3DClip
 {
-    Idle, Walk, Run, Slash, Jump, Hurt, Knockdown, Magic, Ride
+    Idle, Walk, Run, Slash, Jump, Hurt, Knockdown, Magic, Ride, Laugh, Sleep, GetUp
 }
 
 /// <summary>
@@ -49,12 +49,24 @@ internal sealed class AnimationDriver
                 return Live3DClip.Knockdown;
             return Live3DClip.Ride;
         }
+        if (actor.State == FighterState.Sleeping)
+            return Live3DClip.Sleep;
+        if (actor.State is FighterState.GettingUp or FighterState.Emerging)
+            return Live3DClip.GetUp;
+        if (actor.State == FighterState.Chuckling)
+            return Live3DClip.Laugh;
         if (actor.State is FighterState.Down or FighterState.Dying or FighterState.Collapsing or FighterState.Flying or FighterState.StruckByOwnAxe or FighterState.Petrified)
             return Live3DClip.Knockdown;
-        if (actor.State == FighterState.Hurt)
+        if (actor.State is FighterState.Hurt or FighterState.Held)
             return Live3DClip.Hurt;
-        if (actor.State is FighterState.Jumping or FighterState.Falling)
+        if (actor.AnimationAddress == Moves.DeathAdderCast)
+            return Live3DClip.Magic;
+        if (actor.State is FighterState.Jumping or FighterState.Falling or FighterState.Crouching)
+        {
+            if (moves != null && (actor.AnimationAddress == moves.JumpAttack || IsHeroPlunge(actor)))
+                return Live3DClip.Slash;
             return Live3DClip.Jump;
+        }
         if (actor.State == FighterState.Magic)
             return Live3DClip.Magic;
         if (actor.State is FighterState.Attacking or FighterState.Dashing or FighterState.Grabbing or FighterState.Throwing)
@@ -106,8 +118,23 @@ internal sealed class AnimationDriver
         Live3DClip.Knockdown => "knockdown",
         Live3DClip.Magic => "magic",
         Live3DClip.Ride => "ride",
+        Live3DClip.Laugh => "laugh",
+        Live3DClip.Sleep => "sleep",
+        Live3DClip.GetUp => "getup",
         _ => "idle"
     };
+
+    private static bool IsHeroPlunge(ActorSnapshot actor)
+    {
+        if (actor.Kind != ActorKind.Hero)
+            return false;
+        foreach (var hero in HeroDefinition.All)
+        {
+            if (hero.Palette == actor.Palette)
+                return actor.AnimationAddress == hero.Plunge;
+        }
+        return false;
+    }
 
     public (Live3DClip Clip, float WeightFromPrevious) Drive(ActorSnapshot actor, Moves moves)
     {
