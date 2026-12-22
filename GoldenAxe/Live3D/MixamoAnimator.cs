@@ -519,7 +519,7 @@ internal static class MixamoAnimator
         AddRotation(armature, "mixamorig:RightHand", 0.35f, 0.08f, -0.04f);
         AddRotation(armature, "mixamorig:LeftArm", 0.16f, 0, 0.28f);
         AddRotation(armature, "mixamorig:LeftForeArm", 0.30f, 0, 0);
-        ApplyAttackStance(armature, wind, slash, follow);
+        ApplyAttackStance(armature, actor, wind, slash, follow);
         switch (style)
         {
             case AttackStyle.Backhand:
@@ -553,8 +553,20 @@ internal static class MixamoAnimator
         _ = tick;
     }
 
-    private static void ApplyAttackStance(ArmatureInstance armature, float wind, float slash, float follow)
+    private static void ApplyAttackStance(ArmatureInstance armature, ActorSnapshot actor, float wind, float slash, float follow)
     {
+        if (actor.Kind == ActorKind.Hero)
+        {
+            // Wide grounded warrior stance: dropped pelvis, bent knees, strike lunge.
+            AddRotation(armature, "mixamorig:LeftUpLeg", -0.48f - 0.22f * slash - 0.10f * follow, 0.12f * slash, 0.82f);
+            AddRotation(armature, "mixamorig:RightUpLeg", -0.32f - 0.42f * slash - 0.16f * follow, -0.10f * slash, -0.78f);
+            AddRotation(armature, "mixamorig:LeftLeg", 0.62f + 0.18f * slash, 0, 0);
+            AddRotation(armature, "mixamorig:RightLeg", 0.50f + 0.30f * slash + 0.10f * follow, 0, 0);
+            AddRotation(armature, "mixamorig:Hips", 0.10f + 0.12f * slash + 0.06f * follow, -0.44f * wind + 0.10f * slash + 0.05f * follow, 0);
+            AddTranslation(armature, "mixamorig:Hips", 0, -0.045f - 0.025f * slash, 0.03f * slash);
+            return;
+        }
+
         AddRotation(armature, "mixamorig:LeftUpLeg", -0.22f * wind - 0.08f * slash, 0, 0.16f + 0.08f * wind);
         AddRotation(armature, "mixamorig:RightUpLeg", -0.10f * wind - 0.28f * slash - 0.12f * follow, 0, -0.14f);
         AddRotation(armature, "mixamorig:LeftLeg", 0.28f * wind + 0.12f * slash, 0, 0);
@@ -564,24 +576,30 @@ internal static class MixamoAnimator
 
     private static void ApplyForehand(ArmatureInstance armature, float wind, float mid, float slash, float follow, ActorSnapshot actor)
     {
+        // Keep the pelvis in a 3/4 profile. Twist lives in the chest: ~40° back on the
+        // wind-up, then ~30° past neutral on the follow-through.
         AddRotation(armature, "mixamorig:Spine",
             0.06f * slash + 0.10f * follow,
-            -0.58f * wind - 0.12f * mid + 0.50f * slash + 0.18f * follow,
+            -0.64f * wind - 0.12f * mid + 0.32f * slash + 0.16f * follow,
             0.04f * wind);
-        AddRotation(armature, "mixamorig:Spine1", 0.03f * slash, -0.28f * wind + 0.26f * slash, 0);
-        AddRotation(armature, "mixamorig:Spine2", 0.04f * slash + 0.06f * follow, -0.22f * wind + 0.22f * slash, 0);
+        AddRotation(armature, "mixamorig:Spine1", 0.03f * slash, -0.28f * wind + 0.14f * slash, 0);
+        AddRotation(armature, "mixamorig:Spine2", 0.04f * slash + 0.06f * follow, -0.22f * wind + 0.12f * slash, 0);
         AddRotation(armature, "mixamorig:RightShoulder",
-            0.38f * wind + 0.78f * mid - 0.28f * slash - 0.12f * follow,
-            -0.42f * wind - 0.08f * mid + 0.55f * slash + 0.14f * follow,
-            -0.42f * wind + 0.48f * slash + 0.10f * follow);
+            0.38f * wind + 0.22f * mid + 0.06f * slash,
+            -0.42f * wind - 0.08f * mid + 0.38f * slash + 0.10f * follow,
+            -0.42f * wind + 0.22f * slash);
         AddRotation(armature, "mixamorig:RightArm",
-            0.72f * wind + 1.15f * mid - 0.28f * slash - 0.22f * follow,
-            -0.48f * wind - 0.10f * mid + 0.18f * slash + 0.08f * follow,
-            -1.20f * wind - 0.18f * mid + 0.70f * slash + 0.16f * follow);
-        AddRotation(armature, "mixamorig:RightForeArm", 0.22f * wind + 0.10f * mid + 0.18f * slash, 0, 0);
-        AddRotation(armature, "mixamorig:RightHand", -0.28f * wind + 0.06f * slash, 0.08f * wind, -0.70f * wind);
-        AddRotation(armature, "mixamorig:LeftArm", 0.28f * wind + 0.10f * slash, 0.22f * wind, 0.40f);
-        AddRotation(armature, "mixamorig:LeftForeArm", 0.70f, 0, 0);
+            0.72f * wind + 0.48f * mid + 0.26f * slash + 0.18f * follow,
+            -0.48f * wind - 0.10f * mid + 0.18f * slash + 0.06f * follow,
+            -1.20f * wind - 0.16f * mid + 0.88f * slash + 0.18f * follow);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.22f * wind + 0.08f * mid - 0.18f * slash - 0.08f * follow, 0, 0);
+        AddRotation(armature, "mixamorig:RightHand", -0.28f * wind - 0.38f * slash - 0.18f * follow, 0.08f * wind, -0.70f * wind + 0.04f * slash);
+        AddRotation(armature, "mixamorig:LeftArm",
+            0.22f * wind + 0.58f * mid + 0.72f * slash + 0.44f * follow,
+            -0.78f * wind - 0.52f * mid - 0.62f * slash - 0.32f * follow,
+            -0.95f * wind - 0.62f * mid - 0.70f * slash - 0.34f * follow);
+        AddRotation(armature, "mixamorig:LeftForeArm", 1.05f * wind + 0.38f * mid + 0.32f * slash, 0, 0);
+        AddRotation(armature, "mixamorig:LeftShoulder", 0.10f * wind + 0.18f * slash, -0.12f * wind - 0.16f * slash, -0.08f * wind);
         AddRotation(armature, "mixamorig:Head", -0.04f * wind + 0.06f * slash, -0.08f * wind + 0.10f * slash, 0);
         if (actor.Kind is ActorKind.Skeleton or ActorKind.Knight)
             AddRotation(armature, "mixamorig:LeftForeArm", 0.25f, 0, 0);
@@ -919,19 +937,29 @@ internal static class MixamoAnimator
 
     private static void AddRotation(ArmatureInstance armature, string name, float x, float y, float z)
     {
-        NodeInstance node = null;
-        foreach (var candidate in armature.LogicalNodes)
-        {
-            if (string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase))
-            {
-                node = candidate;
-                break;
-            }
-        }
+        var node = FindNode(armature, name);
         if (node == null)
             return;
         var extra = Matrix4x4.CreateFromYawPitchRoll(y, x, z);
         node.LocalMatrix = extra * node.LocalMatrix;
+    }
+
+    private static void AddTranslation(ArmatureInstance armature, string name, float x, float y, float z)
+    {
+        var node = FindNode(armature, name);
+        if (node == null)
+            return;
+        node.LocalMatrix = Matrix4x4.CreateTranslation(x, y, z) * node.LocalMatrix;
+    }
+
+    private static NodeInstance FindNode(ArmatureInstance armature, string name)
+    {
+        foreach (var candidate in armature.LogicalNodes)
+        {
+            if (string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase))
+                return candidate;
+        }
+        return null;
     }
 
     private static string Resolve(GltfModel model, string preferred, string fallback) =>

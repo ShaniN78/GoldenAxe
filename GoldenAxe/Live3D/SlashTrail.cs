@@ -70,8 +70,8 @@ internal static class SlashTrail
         }
 
         var color = gold
-            ? new Vector4(1.00f, 0.86f, 0.38f, 0.92f)
-            : new Vector4(0.96f, 0.98f, 1.00f, 0.94f);
+            ? new Vector4(1.00f, 0.90f, 0.50f, 0.80f)
+            : new Vector4(0.88f, 0.93f, 1.00f, 0.78f);
         return new PosedPrimitive
         {
             Source = new GltfPrimitive

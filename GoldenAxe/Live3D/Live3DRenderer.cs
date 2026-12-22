@@ -538,9 +538,9 @@ internal sealed class Live3DRenderer : IDisposable
                 return;
             }
             if (uTrail > 0.5) {
-                float fade = mix(0.18, 1.0, clamp(vUv.y, 0.0, 1.0));
-                float edge = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.72, vUv.x);
-                fragColor = vec4(uBaseColor.rgb, uBaseColor.a * fade * max(edge, 0.35));
+                float fade = mix(0.06, 0.94, clamp(vUv.y, 0.0, 1.0));
+                float edge = smoothstep(0.0, 0.32, vUv.x) * smoothstep(1.0, 0.58, vUv.x);
+                fragColor = vec4(uBaseColor.rgb, uBaseColor.a * fade * max(edge, 0.10));
                 return;
             }
             vec3 n = normalize(vNrm);

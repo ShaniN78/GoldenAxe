@@ -94,8 +94,8 @@ internal sealed class Live3DActorDraw
             var palm = MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4") * model.Scale;
             var dir = MixamoAnimator.BladeDirection(instance, "mixamorig:RightForeArm", "mixamorig:RightHand",
                 "mixamorig:RightHandMiddle4", true);
-            inners[i] = palm + dir * (length * 0.82f);
-            tips[i] = palm + dir * (length * 1.10f);
+            inners[i] = palm + dir * (length * 0.72f);
+            tips[i] = palm + dir * (length * 1.08f);
         }
         MixamoAnimator.Pose(instance, model, actor, clip, time, previous, previousWeight, tick);
         var trail = SlashTrail.Build(inners, tips, actor.Kind == ActorKind.Hero && actor.Palette == 0x15);

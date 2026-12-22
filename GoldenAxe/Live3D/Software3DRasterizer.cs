@@ -174,9 +174,9 @@ internal sealed class Software3DRasterizer
                 var v = a.V * w0 + b.V * w1 + c.V * w2;
                 if (primitive.Trail)
                 {
-                    var fade = 0.18f + 0.82f * Math.Clamp(v, 0f, 1f);
-                    var edge = Math.Clamp(u / 0.18f, 0f, 1f) * Math.Clamp((1f - u) / 0.28f, 0f, 1f);
-                    var alpha = (int)Math.Clamp(255f * primitive.BaseColor.W * fade * Math.Max(edge, 0.35f), 0, 255);
+                    var fade = 0.06f + 0.88f * Math.Clamp(v, 0f, 1f);
+                    var edge = Math.Clamp(u / 0.32f, 0f, 1f) * Math.Clamp((1f - u) / 0.42f, 0f, 1f);
+                    var alpha = (int)Math.Clamp(255f * primitive.BaseColor.W * fade * Math.Max(edge, 0.12f), 0, 255);
                     if (alpha <= 8)
                         continue;
                     m_depth[i] = depth;
