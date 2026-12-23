@@ -110,6 +110,14 @@ internal sealed class LightingRig
             albedoR, albedoG, albedoB, flash, metal, out litR, out litG, out litB);
     }
 
+    public void Shade(float nx, float ny, float nz, float wx, float wy, float wz,
+        float albedoR, float albedoG, float albedoB, bool flash, float metallic, float roughness,
+        out float litR, out float litG, out float litB)
+    {
+        Live3DShading.Shade(Stage, m_lights, m_count, nx, ny, nz, wx, wy, wz,
+            albedoR, albedoG, albedoB, flash, metallic, roughness, out litR, out litG, out litB);
+    }
+
     public float PointContribution(float wx, float wy, float wz)
     {
         var sum = 0f;

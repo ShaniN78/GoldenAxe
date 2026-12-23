@@ -10,6 +10,10 @@ internal sealed class GltfTexture
     public int Height;
     public byte[] Rgba;
 
+    public static GltfTexture White { get; } = Solid(255, 255, 255, 255);
+    public static GltfTexture FlatNormal { get; } = Solid(128, 128, 255, 255);
+    public static GltfTexture DefaultMetalRough { get; } = Solid(0, 255, 255, 255);
+
     public static GltfTexture TryDecode(ReadOnlySpan<byte> encoded)
     {
         if (encoded.Length < 8)
@@ -55,6 +59,9 @@ internal sealed class GltfTexture
         g = Rgba[i + 1] / 255f;
         b = Rgba[i + 2] / 255f;
     }
+
+    private static GltfTexture Solid(byte r, byte g, byte b, byte a) =>
+        new() { Width = 1, Height = 1, Rgba = [r, g, b, a] };
 
     private static float Lerp(float a, float b, float t) => a + (b - a) * t;
 }

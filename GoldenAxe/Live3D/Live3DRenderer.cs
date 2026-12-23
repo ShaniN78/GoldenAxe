@@ -5,7 +5,7 @@ using Silk.NET.OpenGL;
 
 namespace GoldenAxe;
 
-/// <summary>GPU Live 3D pass: textured PBR baseColor, sun lighting, rim light, contact blob and a directional shadow map.</summary>
+/// <summary>GPU Live 3D pass: glTF PBR maps, Cook-Torrance lighting, self-shadowing and MSAA resolve.</summary>
 internal sealed class Live3DRenderer : IDisposable
 {
     private readonly GlDevice m_device;
@@ -20,6 +20,8 @@ internal sealed class Live3DRenderer : IDisposable
     private readonly uint m_vbo;
     private readonly uint m_ebo;
     private readonly uint m_white;
+    private readonly uint m_flatNormal;
+    private readonly uint m_defaultMr;
     private readonly int[] m_readback;
     private readonly int[] m_pointPos = new int[LightingRig.MaxPointLights];
     private readonly int[] m_pointColor = new int[LightingRig.MaxPointLights];
@@ -43,7 +45,9 @@ internal sealed class Live3DRenderer : IDisposable
         m_vao = gl.GenVertexArray();
         m_vbo = gl.GenBuffer();
         m_ebo = gl.GenBuffer();
-        m_white = CreateWhite(gl);
+        m_white = CreateSolid(gl, 255, 255, 255, 255);
+        m_flatNormal = CreateSolid(gl, 128, 128, 255, 255);
+        m_defaultMr = CreateSolid(gl, 0, 255, 255, 255);
         m_sunDir = gl.GetUniformLocation(m_program, "uSunDir");
         m_sunColor = gl.GetUniformLocation(m_program, "uSunColor");
         m_ambient = gl.GetUniformLocation(m_program, "uAmbient");
@@ -62,6 +66,8 @@ internal sealed class Live3DRenderer : IDisposable
     public int[] Readback => m_readback;
 
     public int OpaquePixels { get; private set; }
+
+    internal static string FragmentSource => FragmentShader;
 
     private LightingRig m_lighting;
 
@@ -124,7 +130,7 @@ internal sealed class Live3DRenderer : IDisposable
         if (m_device.ShadowFramebuffer != 0)
             DrawShadowMap(gl, draws, snapshot);
 
-        gl.BindFramebuffer(FramebufferTarget.Framebuffer, m_device.Framebuffer);
+        gl.BindFramebuffer(FramebufferTarget.Framebuffer, m_device.DrawFramebuffer);
         gl.Viewport(0, 0, GlDevice.Width, GlDevice.Height);
         gl.ClearColor(0, 0, 0, 0);
         gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
@@ -133,6 +139,8 @@ internal sealed class Live3DRenderer : IDisposable
         gl.DepthMask(true);
         gl.Disable(EnableCap.Blend);
         gl.Disable(EnableCap.CullFace);
+        if (m_device.SampleCount > 1)
+            gl.Enable(EnableCap.Multisample);
 
         gl.UseProgram(m_program);
         SetCommonUniforms(gl, snapshot);
@@ -140,17 +148,6 @@ internal sealed class Live3DRenderer : IDisposable
             DrawActor(gl, draw, snapshot, shadowPass: false);
 
         m_device.ReadBgra(m_readback);
-        SnapOpaqueAlpha(m_readback);
-    }
-
-    internal static void SnapOpaqueAlpha(Span<int> pixels)
-    {
-        for (var i = 0; i < pixels.Length; i++)
-        {
-            var alpha = (pixels[i] >> 24) & 255;
-            if (alpha >= 250)
-                pixels[i] |= unchecked((int)0xff000000);
-        }
     }
 
     private void DrawShadowMap(GL gl, List<DrawItem> draws, SceneSnapshot snapshot)
@@ -162,6 +159,7 @@ internal sealed class Live3DRenderer : IDisposable
         gl.DepthFunc(DepthFunction.Lequal);
         gl.Disable(EnableCap.CullFace);
         gl.UseProgram(m_shadowProgram);
+        gl.Uniform1(gl.GetUniformLocation(m_shadowProgram, "uScale"), Live3DCameraTuner.Scale);
         foreach (var draw in draws)
             DrawActor(gl, draw, snapshot, shadowPass: true);
     }
@@ -174,7 +172,6 @@ internal sealed class Live3DRenderer : IDisposable
             + Live3DMount.ExtraYaw(draw.Actor, snapshot);
         var program = shadowPass ? m_shadowProgram : m_program;
         gl.Uniform3(gl.GetUniformLocation(program, "uActor"), (float)draw.Actor.X, (float)draw.Actor.Z, (float)draw.Actor.Y);
-        gl.Uniform1(gl.GetUniformLocation(program, "uFacing"), draw.Actor.Facing < 0 ? -1f : 1f);
         gl.Uniform1(gl.GetUniformLocation(program, "uYaw"), yaw);
         gl.Uniform1(gl.GetUniformLocation(program, "uGround"), (float)draw.Actor.Ground);
         if (!shadowPass)
@@ -218,9 +215,22 @@ internal sealed class Live3DRenderer : IDisposable
                 gl.Uniform1(gl.GetUniformLocation(program, "uHasTexture"), primitive.Texture != null ? 1f : 0f);
                 gl.Uniform1(gl.GetUniformLocation(program, "uMetal"), primitive.Metal ? 1f : 0f);
                 gl.Uniform1(gl.GetUniformLocation(program, "uTrail"), primitive.Trail ? 1f : 0f);
+                gl.Uniform1(gl.GetUniformLocation(program, "uNormalScale"), primitive.NormalScale);
+                gl.Uniform1(gl.GetUniformLocation(program, "uMetallicFactor"), primitive.MetallicFactor);
+                gl.Uniform1(gl.GetUniformLocation(program, "uRoughnessFactor"), primitive.RoughnessFactor);
                 gl.ActiveTexture(TextureUnit.Texture0);
-                gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.Texture));
+                gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.Texture, m_white));
                 gl.Uniform1(gl.GetUniformLocation(program, "uAlbedo"), 0);
+                gl.ActiveTexture(TextureUnit.Texture1);
+                gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.NormalTexture, m_flatNormal));
+                gl.Uniform1(gl.GetUniformLocation(program, "uNormalMap"), 1);
+                gl.ActiveTexture(TextureUnit.Texture2);
+                gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.MetallicRoughnessTexture, m_defaultMr));
+                gl.Uniform1(gl.GetUniformLocation(program, "uMetalRough"), 2);
+                gl.ActiveTexture(TextureUnit.Texture3);
+                gl.BindTexture(TextureTarget.Texture2D, m_device.ShadowTexture);
+                gl.Uniform1(gl.GetUniformLocation(program, "uShadowMap"), 3);
+                gl.Uniform1(gl.GetUniformLocation(program, "uHasShadow"), m_device.ShadowFramebuffer != 0 ? 1f : 0f);
             }
             gl.BindBuffer(BufferTargetARB.ArrayBuffer, m_vbo);
             unsafe
@@ -279,7 +289,7 @@ internal sealed class Live3DRenderer : IDisposable
             verts[o + 4] = 1;
         }
         gl.Enable(EnableCap.Blend);
-        gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+        gl.BlendFunc(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha);
         gl.DepthMask(false);
         gl.Uniform1(gl.GetUniformLocation(m_program, "uBlob"), 1f);
         gl.Uniform1(gl.GetUniformLocation(m_program, "uBandFar"), band.FarNdc);
@@ -323,6 +333,7 @@ internal sealed class Live3DRenderer : IDisposable
         gl.Uniform1(gl.GetUniformLocation(m_program, "uPitch"), Live3DCameraTuner.PitchRadians);
         gl.Uniform1(gl.GetUniformLocation(m_program, "uScale"), Live3DCameraTuner.Scale);
         gl.Uniform1(gl.GetUniformLocation(m_program, "uFootY"), Live3DCameraTuner.FootY);
+        gl.Uniform1(gl.GetUniformLocation(m_program, "uCameraX"), (float)snapshot.CameraX);
         if (m_lighting != null)
         {
             var stage = m_lighting.Stage;
@@ -354,10 +365,10 @@ internal sealed class Live3DRenderer : IDisposable
         gl.Uniform1(gl.GetUniformLocation(m_shadowProgram, "uCameraX"), (float)snapshot.CameraX);
     }
 
-    private uint Texture(GL gl, GltfTexture texture)
+    private uint Texture(GL gl, GltfTexture texture, uint fallback)
     {
         if (texture == null)
-            return m_white;
+            return fallback;
         if (m_textures.TryGetValue(texture, out var id))
             return id;
         id = gl.GenTexture();
@@ -376,11 +387,11 @@ internal sealed class Live3DRenderer : IDisposable
         return id;
     }
 
-    private static uint CreateWhite(GL gl)
+    private static uint CreateSolid(GL gl, byte r, byte g, byte b, byte a)
     {
         var id = gl.GenTexture();
         gl.BindTexture(TextureTarget.Texture2D, id);
-        Span<byte> pixel = [255, 255, 255, 255];
+        Span<byte> pixel = [r, g, b, a];
         unsafe
         {
             fixed (byte* ptr = pixel)
@@ -434,6 +445,8 @@ internal sealed class Live3DRenderer : IDisposable
             foreach (var id in m_textures.Values)
                 m_device.Gl.DeleteTexture(id);
             m_device.Gl.DeleteTexture(m_white);
+            m_device.Gl.DeleteTexture(m_flatNormal);
+            m_device.Gl.DeleteTexture(m_defaultMr);
             m_device.Gl.DeleteBuffer(m_vbo);
             m_device.Gl.DeleteBuffer(m_ebo);
             m_device.Gl.DeleteProgram(m_program);
@@ -456,7 +469,6 @@ internal sealed class Live3DRenderer : IDisposable
         layout(location = 1) in vec3 aNrm;
         layout(location = 2) in vec2 aUv;
         uniform vec3 uActor;
-        uniform float uFacing;
         uniform float uYaw;
         uniform float uGround;
         uniform vec2 uCamera;
@@ -467,9 +479,12 @@ internal sealed class Live3DRenderer : IDisposable
         uniform float uFootY;
         uniform float uBandFar;
         uniform float uBandNear;
+        uniform float uCameraX;
         out vec3 vNrm;
         out vec3 vWorld;
+        out vec3 vLocal;
         out vec2 vUv;
+        out vec4 vShadow;
         void main() {
             vUv = aUv;
             if (uBlob > 0.5) {
@@ -478,6 +493,8 @@ internal sealed class Live3DRenderer : IDisposable
                 gl_Position = vec4(sx / 160.0 - 1.0, 1.0 - sy / 112.0, uBandFar, 1.0);
                 vNrm = vec3(0.0, 1.0, 0.0);
                 vWorld = aPos;
+                vLocal = aPos;
+                vShadow = vec4(0.0);
                 return;
             }
             float c = cos(uYaw);
@@ -489,28 +506,35 @@ internal sealed class Live3DRenderer : IDisposable
             float sp = sin(uPitch);
             float ry = p.y * cp - z1 * sp;
             float rz = p.y * sp + z1 * cp;
-            float wx = uActor.x + x1 * uFacing;
+            float wx = uActor.x + x1;
             float wz = uActor.y + rz;
-            float wy = uActor.z - ry + uFootY;
-            float dz = wz - 4096.0;
-            float sx = wx - 4096.0 + uCamera.x + 8.0 + uShake.x;
-            float sy = dz - floor(dz / 4.0) + wy - 4096.0 + uCamera.y + uShake.y;
+            float dz0 = uActor.y - 4096.0;
+            float footX = uActor.x - 4096.0 + uCamera.x + 8.0;
+            float footY = dz0 - floor(dz0 / 4.0) + (uActor.z + uFootY) - 4096.0 + uCamera.y;
+            float sx = footX + x1 + uShake.x;
+            float sy = footY - ry + uShake.y;
             float local = clamp((wz - uActor.y) / 56.0, -1.0, 1.0);
             float t = (local + 1.0) * 0.5;
             float ndcZ = mix(uBandFar, uBandNear, t);
             gl_Position = vec4(sx / 160.0 - 1.0, 1.0 - sy / 112.0, ndcZ, 1.0);
             vec3 n1 = vec3(aNrm.x * c + aNrm.z * s, aNrm.y, -aNrm.x * s + aNrm.z * c);
             vec3 n = vec3(n1.x, n1.y * cp - n1.z * sp, n1.y * sp + n1.z * cp);
-            n.x *= uFacing;
             vNrm = n;
             vWorld = vec3(wx, ry, wz);
+            vLocal = vec3(x1, ry, rz);
+            float shadowX = (uActor.x + (aPos.x * c + aPos.z * s) * uScale - 4096.0 + uCameraX) / 180.0;
+            float shadowY = ((uActor.y + (-aPos.x * s + aPos.z * c) * uScale) - 4096.0) / 80.0;
+            float shadowZ = 1.0 - (aPos.y * uScale) / 60.0;
+            vShadow = vec4(shadowX * 0.5 + 0.5, shadowY * 0.5 + 0.5, shadowZ * 0.5 + 0.5, 1.0);
         }
         """;
 
-    private const string FragmentSource = """
+    private const string FragmentShader = """
         in vec3 vNrm;
         in vec3 vWorld;
+        in vec3 vLocal;
         in vec2 vUv;
+        in vec4 vShadow;
         uniform vec4 uBaseColor;
         uniform vec3 uTint;
         uniform vec3 uActor;
@@ -531,17 +555,85 @@ internal sealed class Live3DRenderer : IDisposable
         uniform float uStone;
         uniform float uMetal;
         uniform float uTrail;
+        uniform float uNormalScale;
+        uniform float uMetallicFactor;
+        uniform float uRoughnessFactor;
+        uniform float uHasShadow;
         uniform sampler2D uAlbedo;
+        uniform sampler2D uNormalMap;
+        uniform sampler2D uMetalRough;
+        uniform sampler2D uShadowMap;
         out vec4 fragColor;
+
+        vec3 PerturbNormal(vec3 N, vec3 p, vec2 uv, vec3 mapSample, float scale) {
+            vec3 dp1 = dFdx(p);
+            vec3 dp2 = dFdy(p);
+            vec2 duv1 = dFdx(uv);
+            vec2 duv2 = dFdy(uv);
+            vec3 dp2perp = cross(dp2, N);
+            vec3 dp1perp = cross(N, dp1);
+            vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+            vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+            float invmax = inversesqrt(max(dot(T, T), dot(B, B)));
+            mat3 TBN = mat3(T * invmax, B * invmax, N);
+            vec3 n = mapSample * 2.0 - 1.0;
+            n.xy *= scale;
+            return normalize(TBN * n);
+        }
+
+        float DistributionGGX(float ndoth, float roughness) {
+            float a = roughness * roughness;
+            float a2 = a * a;
+            float d = ndoth * ndoth * (a2 - 1.0) + 1.0;
+            return a2 / max(3.14159265 * d * d, 1e-5);
+        }
+
+        float GeometrySchlickGGX(float ndotx, float roughness) {
+            float r = roughness + 1.0;
+            float k = (r * r) / 8.0;
+            return ndotx / (ndotx * (1.0 - k) + k);
+        }
+
+        vec3 FresnelSchlick(float vdoth, vec3 f0) {
+            return f0 + (1.0 - f0) * pow(1.0 - vdoth, 5.0);
+        }
+
+        vec3 Aces(vec3 x) {
+            const float a = 2.51;
+            const float b = 0.03;
+            const float c = 2.43;
+            const float d = 0.59;
+            const float e = 0.14;
+            return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+        }
+
+        float ShadowPCF(vec4 coord, float ndotl) {
+            if (uHasShadow < 0.5) return 1.0;
+            vec3 proj = coord.xyz;
+            if (proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0) return 1.0;
+            float bias = max(0.0045 * (1.0 - ndotl), 0.0018);
+            float shadow = 0.0;
+            vec2 texel = vec2(1.0 / 1024.0);
+            for (int y = -1; y <= 1; y++) {
+                for (int x = -1; x <= 1; x++) {
+                    float depth = texture(uShadowMap, proj.xy + vec2(float(x), float(y)) * texel).r;
+                    shadow += (proj.z - bias) > depth ? 0.0 : 1.0;
+                }
+            }
+            return mix(0.38, 1.0, shadow / 9.0);
+        }
+
         void main() {
             if (uBlob > 0.5) {
-                fragColor = vec4(0.01, 0.008, 0.006, uBlobAlpha);
+                float a = uBlobAlpha;
+                fragColor = vec4(vec3(0.01, 0.008, 0.006) * a, a);
                 return;
             }
             if (uTrail > 0.5) {
                 float fade = mix(0.06, 0.94, clamp(vUv.y, 0.0, 1.0));
                 float edge = smoothstep(0.0, 0.32, vUv.x) * smoothstep(1.0, 0.58, vUv.x);
-                fragColor = vec4(uBaseColor.rgb, uBaseColor.a * fade * max(edge, 0.10));
+                float a = uBaseColor.a * fade * max(edge, 0.10);
+                fragColor = vec4(uBaseColor.rgb * a, a);
                 return;
             }
             vec3 n = normalize(vNrm);
@@ -552,18 +644,40 @@ internal sealed class Live3DRenderer : IDisposable
                 vec3 stone = mix(vec3(g), vec3(0.26, 0.24, 0.20), 0.45);
                 albedo = mix(albedo, stone, clamp(uStone, 0.0, 1.0));
             }
+            vec3 nmap = texture(uNormalMap, vUv).rgb;
+            n = PerturbNormal(n, vLocal, vUv, nmap, max(uNormalScale, 0.0));
+            vec3 mr = texture(uMetalRough, vUv).rgb;
+            float roughness = clamp(mr.g * uRoughnessFactor, 0.045, 1.0);
+            float metallic = clamp(mr.b * uMetallicFactor, 0.0, 1.0);
+            if (uMetal > 0.5) {
+                metallic = max(metallic, 0.72);
+                roughness = min(roughness, 0.38);
+            }
             float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
-            vec3 ambient = mix(uAmbient * vec3(0.42, 0.38, 0.48), uAmbient * vec3(1.18, 1.12, 1.05) + vec3(0.10, 0.08, 0.10), hemi);
+            vec3 sky = uAmbient * vec3(0.72, 0.78, 0.92) + vec3(0.10, 0.12, 0.16);
+            vec3 ground = uAmbient * vec3(0.38, 0.30, 0.24) + vec3(0.06, 0.04, 0.03);
+            vec3 irradiance = mix(ground, sky, hemi);
             vec3 l = normalize(uSunDir);
+            vec3 view = normalize(vec3(0.0, 0.18, 1.0));
             float ndotl = max(dot(n, l), 0.0);
-            float wrap = max(ndotl, 0.08 * (1.0 - ndotl));
-            vec3 view = normalize(vec3(0.0, 0.28, 1.0));
-            float ndotv = max(dot(n, view), 0.0);
-            float rim = pow(1.0 - ndotv, 2.4) * uRimStrength;
+            float ndotv = max(dot(n, view), 0.001);
             vec3 h = normalize(l + view);
-            float specPower = uMetal > 0.5 ? 48.0 : 18.0;
-            float spec = pow(max(dot(n, h), 0.0), specPower) * (uMetal > 0.5 ? 0.85 : 0.22) * ndotl;
-            vec3 lit = albedo * (ambient + uSunColor * wrap) + uRimColor * rim + vec3(spec, spec, spec * 0.92);
+            float ndoth = max(dot(n, h), 0.0);
+            float vdoth = max(dot(view, h), 0.0);
+            float D = DistributionGGX(ndoth, roughness);
+            float G = GeometrySchlickGGX(ndotv, roughness) * GeometrySchlickGGX(ndotl, roughness);
+            vec3 f0 = mix(vec3(0.04), albedo, metallic);
+            vec3 F = FresnelSchlick(vdoth, f0);
+            vec3 spec = (D * G * F) / max(4.0 * ndotv * ndotl, 0.001);
+            vec3 kd = (1.0 - F) * (1.0 - metallic);
+            vec3 diffuse = kd * albedo / 3.14159265;
+            float shadow = ShadowPCF(vShadow, ndotl);
+            vec3 sun = uSunColor * vec3(0.92, 0.82, 0.68);
+            vec3 lit = albedo * irradiance * (1.0 - metallic) + irradiance * 0.04 * (1.0 - roughness) * metallic;
+            lit += (diffuse + spec) * sun * ndotl * shadow;
+            float ndotvRim = max(dot(n, view), 0.0);
+            float rim = pow(1.0 - ndotvRim, 3.1) * uRimStrength * 0.28;
+            lit += uRimColor * rim;
             vec3 fragArcade = vec3(vWorld.x, uActor.z - vWorld.y, vWorld.z);
             for (int i = 0; i < 8; i++) {
                 if (i >= uPointCount) break;
@@ -572,15 +686,20 @@ internal sealed class Live3DRenderer : IDisposable
                 float radius = max(uPointRadius[i], 1.0);
                 if (dist >= radius) continue;
                 float atten = 1.0 - dist / radius;
-                atten *= atten * uPointIntensity[i];
+                atten *= atten * uPointIntensity[i] * 0.55;
                 vec3 L = dist > 0.0001 ? -delta / dist : vec3(0.0, -1.0, 0.0);
-                float ndot = max(dot(n, vec3(L.x, -L.y, L.z)), 0.12);
-                lit += albedo * uPointColor[i] * (atten * ndot);
+                vec3 Lp = vec3(L.x, -L.y, L.z);
+                float pNdotL = max(dot(n, Lp), 0.0);
+                vec3 pH = normalize(Lp + view);
+                float pD = DistributionGGX(max(dot(n, pH), 0.0), roughness);
+                float pG = GeometrySchlickGGX(ndotv, roughness) * GeometrySchlickGGX(pNdotL, roughness);
+                vec3 pF = FresnelSchlick(max(dot(view, pH), 0.0), f0);
+                vec3 pSpec = (pD * pG * pF) / max(4.0 * ndotv * pNdotL, 0.001);
+                vec3 pDiff = (1.0 - pF) * (1.0 - metallic) * albedo / 3.14159265;
+                lit += (pDiff + pSpec) * uPointColor[i] * atten * pNdotL;
             }
-            lit = clamp((lit - 0.18) * 1.12 + 0.18, 0.0, 1.4);
-            float luma = dot(lit, vec3(0.30, 0.50, 0.20));
-            lit = mix(vec3(luma), lit, 1.16);
             if (uFlash > 0.5) lit = mix(lit, vec3(1.0), 0.65);
+            lit = Aces(max(lit, vec3(0.0)) * 0.92);
             lit = pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2));
             fragColor = vec4(lit, 1.0);
         }
@@ -591,18 +710,19 @@ internal sealed class Live3DRenderer : IDisposable
         layout(location = 1) in vec3 aNrm;
         layout(location = 2) in vec2 aUv;
         uniform vec3 uActor;
-        uniform float uFacing;
         uniform float uYaw;
         uniform float uCameraX;
+        uniform float uScale;
         void main() {
             float c = cos(uYaw);
             float s = sin(uYaw);
-            float rx = aPos.x * c + aPos.z * s;
-            float rz = -aPos.x * s + aPos.z * c;
-            float wx = uActor.x + rx * uFacing;
+            vec3 p = aPos * uScale;
+            float rx = p.x * c + p.z * s;
+            float rz = -p.x * s + p.z * c;
+            float wx = uActor.x + rx;
             float wz = uActor.y + rz;
             float sx = wx - 4096.0 + uCameraX;
-            float sy = aPos.y;
+            float sy = p.y;
             gl_Position = vec4(sx / 180.0, (wz - 4096.0) / 80.0, 1.0 - sy / 60.0, 1.0);
         }
         """;
