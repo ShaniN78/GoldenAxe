@@ -215,15 +215,10 @@ internal sealed class Live3DActorDraw
         item.Metal = false;
         item.Trail = false;
         item.GpuSkin = !cpuSkin;
-        if (cpuSkin)
-        {
-            EnsureBuffers(item, primitive);
-        }
-        else
-        {
-            item.Positions = primitive.Positions;
-            item.Normals = primitive.Normals;
-        }
+        // Always keep a private scratch copy. Aliasing the cached bind-pose arrays
+        // lets a later grounded CPU skin overwrite the shared mesh, which drops
+        // weapons, collapses standing twins, and hides 3D corpses.
+        EnsureBuffers(item, primitive);
         return item;
     }
 
