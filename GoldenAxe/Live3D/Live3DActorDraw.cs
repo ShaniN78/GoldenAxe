@@ -9,10 +9,15 @@ internal sealed class PosedPrimitive
 {
     public GltfPrimitive Source;
     public GltfTexture Texture;
+    public GltfTexture NormalTexture;
+    public GltfTexture MetallicRoughnessTexture;
     public float[] Positions;
     public float[] Normals;
     public float[] Uvs;
     public Vector4 BaseColor;
+    public float NormalScale = 1f;
+    public float MetallicFactor = 1f;
+    public float RoughnessFactor = 1f;
     public bool Stone;
     public bool Metal;
     public bool Trail;
@@ -35,7 +40,7 @@ internal sealed class Live3DActorDraw
         var bones = MixamoAnimator.SkinMatrices(instance);
         foreach (var primitive in model.Primitives)
         {
-            var item = Scratch(primitive, model.Texture, primitive.BaseColor, stone);
+            var item = Scratch(primitive, stone);
             GltfModelCache.Skin(primitive, bones, item.Positions, item.Normals, model.Scale);
             posed.Add(item);
         }
@@ -115,7 +120,7 @@ internal sealed class Live3DActorDraw
             return;
         foreach (var primitive in weapon.Primitives)
         {
-            var item = Scratch(primitive, weapon.Texture, primitive.BaseColor, stone);
+            var item = Scratch(primitive, stone);
             item.Metal = true;
             WeaponBinder.Transform(primitive, socket.Value, palm, bladeDir, scale, shield, item.Positions, item.Normals, handLocal);
             posed.Add(item);
@@ -129,7 +134,7 @@ internal sealed class Live3DActorDraw
             return;
         foreach (var primitive in weapon.Primitives)
         {
-            var item = Scratch(primitive, weapon.Texture, primitive.BaseColor, stone);
+            var item = Scratch(primitive, stone);
             item.Metal = true;
             WeaponBinder.DropBeside(primitive, scale, shield, facing, item.Positions, item.Normals);
             posed.Add(item);
@@ -162,16 +167,21 @@ internal sealed class Live3DActorDraw
         return created;
     }
 
-    private static PosedPrimitive Scratch(GltfPrimitive primitive, GltfTexture texture, Vector4 color, bool stone)
+    private static PosedPrimitive Scratch(GltfPrimitive primitive, bool stone)
     {
         return new PosedPrimitive
         {
             Source = primitive,
-            Texture = texture,
+            Texture = primitive.BaseColorTexture ?? GltfTexture.White,
+            NormalTexture = primitive.NormalTexture ?? GltfTexture.FlatNormal,
+            MetallicRoughnessTexture = primitive.MetallicRoughnessTexture ?? GltfTexture.DefaultMetalRough,
             Positions = new float[primitive.Positions.Length],
             Normals = new float[primitive.Normals.Length],
             Uvs = primitive.Uvs,
-            BaseColor = color,
+            BaseColor = primitive.BaseColor,
+            NormalScale = primitive.NormalScale,
+            MetallicFactor = primitive.MetallicFactor,
+            RoughnessFactor = primitive.RoughnessFactor,
             Stone = stone
         };
     }

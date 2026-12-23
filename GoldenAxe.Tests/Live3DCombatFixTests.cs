@@ -15,12 +15,12 @@ public class Live3DCombatFixTests
     [Test]
     public void Live3DCameraDefaultsMatchTheDialedInWindowsTunerValues()
     {
-        Assert.That(Live3DCameraTuner.DefaultPitchDegrees, Is.EqualTo(0f));
-        Assert.That(Live3DCameraTuner.DefaultYawDegrees, Is.EqualTo(60f));
+        Assert.That(Live3DCameraTuner.DefaultPitchDegrees, Is.EqualTo(9f));
+        Assert.That(Live3DCameraTuner.DefaultYawDegrees, Is.EqualTo(25f));
         Assert.That(Live3DCameraTuner.DefaultScale, Is.EqualTo(1.55f));
         Assert.That(Live3DCameraTuner.DefaultFootY, Is.EqualTo(0f));
-        Assert.That(Live3DCameraTuner.PitchDegrees, Is.EqualTo(0f));
-        Assert.That(Live3DCameraTuner.YawDegrees, Is.EqualTo(60f));
+        Assert.That(Live3DCameraTuner.PitchDegrees, Is.EqualTo(9f));
+        Assert.That(Live3DCameraTuner.YawDegrees, Is.EqualTo(25f));
         Assert.That(Live3DCameraTuner.Scale, Is.EqualTo(1.55f));
         Assert.That(Live3DCameraTuner.FootY, Is.EqualTo(0f));
 
@@ -29,10 +29,10 @@ public class Live3DCombatFixTests
         Live3DCameraTuner.TryHandle(Avalonia.Input.Key.J);
         Live3DCameraTuner.TryHandle(Avalonia.Input.Key.U);
         Live3DCameraTuner.TryHandle(Avalonia.Input.Key.Y);
-        Assert.That(Live3DCameraTuner.PitchDegrees, Is.Not.EqualTo(0f));
+        Assert.That(Live3DCameraTuner.PitchDegrees, Is.Not.EqualTo(9f));
         Live3DCameraTuner.TryHandle(Avalonia.Input.Key.R);
-        Assert.That(Live3DCameraTuner.PitchDegrees, Is.EqualTo(0f));
-        Assert.That(Live3DCameraTuner.YawDegrees, Is.EqualTo(60f));
+        Assert.That(Live3DCameraTuner.PitchDegrees, Is.EqualTo(9f));
+        Assert.That(Live3DCameraTuner.YawDegrees, Is.EqualTo(25f));
         Assert.That(Live3DCameraTuner.Scale, Is.EqualTo(1.55f));
         Assert.That(Live3DCameraTuner.FootY, Is.EqualTo(0f));
         Live3DCameraTuner.Visible = false;
@@ -48,10 +48,14 @@ public class Live3DCombatFixTests
         const float pitch = 18f * MathF.PI / 180f;
         ObliqueCamera.TransformModel(0, 0, 8, yaw, pitch, 1f, out _, out _, out var nearZ);
         ObliqueCamera.TransformModel(0, 0, -8, yaw, pitch, 1f, out _, out _, out var farZ);
-        var near = ObliqueCamera.Project(game.Hero.X, game.Hero.Z + nearZ, ground, game.ViewCamera.X, game.ViewCamera.Y);
-        var far = ObliqueCamera.Project(game.Hero.X, game.Hero.Z + farZ, ground, game.ViewCamera.X, game.ViewCamera.Y);
-        Assert.That(near.Y, Is.GreaterThan(far.Y),
-            "with a positive downward pitch the camera-facing ground point must still land lower on screen");
+        Assert.That(nearZ, Is.GreaterThan(farZ),
+            "with a positive downward pitch the camera-facing body point must stay closer in depth");
+        var near = ObliqueCamera.ProjectHero(game.Hero.X, game.Hero.Z, ground, 1, 0, 0, 8, yaw,
+            game.ViewCamera.X, game.ViewCamera.Y, 0, 0);
+        var far = ObliqueCamera.ProjectHero(game.Hero.X, game.Hero.Z, ground, 1, 0, 0, -8, yaw,
+            game.ViewCamera.X, game.ViewCamera.Y, 0, 0);
+        Assert.That(Math.Abs(near.Y - far.Y), Is.LessThan(4),
+            "hero body projection must not apply the arcade ground-lane shear");
     }
 
     [Test]

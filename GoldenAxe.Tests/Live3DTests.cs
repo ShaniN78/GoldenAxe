@@ -55,7 +55,8 @@ public class Live3DTests
             var model = GltfModelCache.Decode(name, gltf);
             Assert.That(model.Primitives, Is.Not.Empty, name);
             Assert.That(model.Texture, Is.Not.Null, name + " missing baseColorTexture");
-            Assert.That(model.Texture.Width, Is.EqualTo(512));
+            Assert.That(model.Texture.Width, Is.EqualTo(name.Contains("ido") ? 2048 : 1024), name);
+            Assert.That(model.Texture.Height, Is.EqualTo(name.Contains("ido") ? 2048 : 1024), name);
             Assert.That(model.JointCount, Is.GreaterThanOrEqualTo(name.Contains("dragon") ? 75 : 28), name);
             if (!name.Contains("dragon"))
             {

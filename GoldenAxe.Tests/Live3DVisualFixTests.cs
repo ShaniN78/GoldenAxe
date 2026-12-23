@@ -20,21 +20,18 @@ public class Live3DVisualFixTests
 
         var yaw = ObliqueCamera.ArtisticYaw(1, true);
         var pitch = 18f * MathF.PI / 180f;
-        ObliqueCamera.TransformModel(0, 0, 8, yaw, pitch, 1f, out _, out _, out var cpuNearZ);
-        ObliqueCamera.TransformModel(0, 0, -8, yaw, pitch, 1f, out _, out _, out var cpuFarZ);
-        var cpuNear = ObliqueCamera.Project(game.Hero.X, game.Hero.Z + cpuNearZ, ground, game.ViewCamera.X, game.ViewCamera.Y);
-        var cpuFar = ObliqueCamera.Project(game.Hero.X, game.Hero.Z + cpuFarZ, ground, game.ViewCamera.X, game.ViewCamera.Y);
-        Assert.That(cpuNear.Y, Is.GreaterThan(cpuFar.Y),
-            "CPU projection: the camera-facing ground point must land lower on screen");
+        var cpuNear = ObliqueCamera.ProjectHero(game.Hero.X, game.Hero.Z, ground, 1, 0, 0, 8, yaw,
+            game.ViewCamera.X, game.ViewCamera.Y, 0, 0);
+        var cpuFar = ObliqueCamera.ProjectHero(game.Hero.X, game.Hero.Z, ground, 1, 0, 0, -8, yaw,
+            game.ViewCamera.X, game.ViewCamera.Y, 0, 0);
+        Assert.That(Math.Abs(cpuNear.Y - cpuFar.Y), Is.LessThan(4),
+            "CPU hero projection keeps local body depth from shearing down the arcade lane");
 
         GpuGroundZ(0, 0, 8, yaw, pitch, out var gpuNearZ);
         GpuGroundZ(0, 0, -8, yaw, pitch, out var gpuFarZ);
-        var gpuNear = ObliqueCamera.Project(game.Hero.X, game.Hero.Z + gpuNearZ, ground, game.ViewCamera.X, game.ViewCamera.Y);
-        var gpuFar = ObliqueCamera.Project(game.Hero.X, game.Hero.Z + gpuFarZ, ground, game.ViewCamera.X, game.ViewCamera.Y);
-        Assert.That(gpuNear.Y, Is.GreaterThan(gpuFar.Y),
-            "GPU projection: the camera-facing ground point must land lower on screen");
-        Assert.That(gpuNearZ, Is.EqualTo(cpuNearZ).Within(1e-4f));
-        Assert.That(gpuFarZ, Is.EqualTo(cpuFarZ).Within(1e-4f));
+        Assert.That(gpuNearZ, Is.GreaterThan(gpuFarZ),
+            "GPU projection: the camera-facing body point stays closer in depth");
+        Assert.That(gpuNearZ, Is.Not.EqualTo(gpuFarZ));
     }
 
     /// <summary>Same yaw/pitch/project steps as the OpenGL vertex shader.</summary>
@@ -65,8 +62,8 @@ public class Live3DVisualFixTests
         }
 
         Assert.That(ObliqueCamera.ArtisticYaw(1, mixamoOrDragon: true),
-            Is.EqualTo(ObliqueCamera.ArtisticYaw(-1, mixamoOrDragon: true)),
-            "left/right facing share one model yaw; X mirroring creates the opposite heading");
+            Is.EqualTo(-ObliqueCamera.ArtisticYaw(-1, mixamoOrDragon: true)).Within(1e-5f),
+            "left/right facing use opposite yaw turns so the mesh is never mirrored on X");
     }
 
     [Test]

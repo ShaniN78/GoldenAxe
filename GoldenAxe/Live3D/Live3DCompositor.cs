@@ -14,8 +14,7 @@ internal sealed class Live3DCompositor
             var alpha = (source >> 24) & 255;
             if (alpha <= 0)
                 continue;
-            // Character coverage must land fully opaque. Only contact-shadow texels keep partial alpha.
-            destination[i] = alpha >= 250 ? source | unchecked((int)0xff000000) : Blend(destination[i], source);
+            destination[i] = alpha >= 255 ? source | unchecked((int)0xff000000) : BlendPremultiplied(destination[i], source);
         }
     }
 
@@ -95,6 +94,21 @@ internal sealed class Live3DCompositor
         var b = ((source & 255) * alpha + (destination & 255) * inverse) / 255;
         var g = (((source >> 8) & 255) * alpha + ((destination >> 8) & 255) * inverse) / 255;
         var r = (((source >> 16) & 255) * alpha + ((destination >> 16) & 255) * inverse) / 255;
+        return b | (g << 8) | (r << 16) | unchecked((int)0xff000000);
+    }
+
+    /// <summary>MSAA resolve stores coverage-weighted RGB, so Live 3D edges composite as premultiplied over.</summary>
+    private static int BlendPremultiplied(int destination, int source)
+    {
+        var alpha = (source >> 24) & 255;
+        if (alpha <= 0)
+            return destination;
+        if (alpha >= 255)
+            return source | unchecked((int)0xff000000);
+        var inverse = 255 - alpha;
+        var b = Math.Min(255, (source & 255) + (destination & 255) * inverse / 255);
+        var g = Math.Min(255, ((source >> 8) & 255) + ((destination >> 8) & 255) * inverse / 255);
+        var r = Math.Min(255, ((source >> 16) & 255) + ((destination >> 16) & 255) * inverse / 255);
         return b | (g << 8) | (r << 16) | unchecked((int)0xff000000);
     }
 

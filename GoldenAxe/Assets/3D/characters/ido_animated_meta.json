@@ -1,6 +1,21 @@
 {
-  "model": "ido_animated.glb",
+  "model": "ido_uncrossed.glb",
   "source_rig": "ido_fists.glb",
+  "texture_source": "/cursor/stores/store-15772372-635f-44a4-8a5b-71e3b26f2671/goldenaxe-3d-ready/highres_pbr/ido.glb",
+  "textures": {
+    "baseColor": {
+      "mimeType": "image/png",
+      "bytes": 5386027
+    },
+    "metallicRoughness": {
+      "mimeType": "image/png",
+      "bytes": 2207044
+    },
+    "normal": {
+      "mimeType": "image/png",
+      "bytes": 4532526
+    }
+  },
   "weapon_model": "ido_sword.glb",
   "fps": 24,
   "clips": [
@@ -78,18 +93,24 @@
   "sword_attachment": {
     "bone": "mixamorig:RightHand",
     "weapon_scale": 0.7,
-    "upper_grip_z_unscaled": -0.53,
-    "lower_grip_z_unscaled": -0.69,
+    "right_hand_grip_z_unscaled": -0.685,
+    "left_hand_grip_z_unscaled": -0.525,
+    "grip_order": "right_hand_lower_left_hand_upper_uncrossed",
     "right_hand_fist_center_bone_local": [
       -0.036,
       0.095,
       0.002
     ],
+    "left_hand_fist_center_bone_local": [
+      -0.01,
+      0.082,
+      0.0
+    ],
     "blender_bone_head_local": {
       "translation": [
         -0.036,
-        0.17471,
-        0.36434
+        0.19803,
+        0.4703
       ],
       "quaternion_wxyz": [
         0.70297,
@@ -124,13 +145,13 @@
           0.683651,
           0.0,
           0.150403,
-          0.174714
+          0.198026
         ],
         [
           -0.150403,
           0.0,
           0.683651,
-          0.364335
+          0.470301
         ],
         [
           0.0,
@@ -140,6 +161,6 @@
         ]
       ]
     },
-    "note": "Sword is NOT merged into ido_animated.glb. Parent ido_sword.glb to mixamorig:RightHand using weapon_scale=0.70, gripping upper leather handle (unscaled Y=-0.53 in glTF / Z=-0.53 in Blender) directly below crossguard with knuckles facing outward."
+    "note": "Uncrossed two-handed grip: RightHand (camera-side) grips LOWER leather handle (unscaled Z=-0.685, cleanly above pommel -0.793) and LeftHand grips UPPER leather handle (unscaled Z=-0.525, right below crossguard -0.476) with knuckles facing outward and zero forearm/hand intersection."
   }
 }

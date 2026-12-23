@@ -5,7 +5,7 @@ namespace GoldenAxe;
 
 /// <summary>
 /// CPU skinned-mesh rasterizer used when the GPU OpenGL path is missing or draws an empty frame.
-/// Samples each GLB baseColorTexture and applies the same oblique camera, lighting and contact blobs.
+/// Samples baseColor, normal and metallic-roughness maps and applies the same hero camera and PBR lighting.
 /// </summary>
 internal sealed class Software3DRasterizer
 {
@@ -93,7 +93,6 @@ internal sealed class Software3DRasterizer
         var posed = m_draw.Pose(model, binding, actor, clip, time, previous, previousWeight, snapshot.TickCount, stoneAmount > 0.5f);
         var yaw = ObliqueCamera.ArtisticYaw(actor.Facing, model.Mixamo || model.Dragon)
             + Live3DMount.ExtraYaw(actor, snapshot);
-        var facing = actor.Facing < 0 ? -1f : 1f;
         foreach (var primitive in posed)
         {
             var step = primitive.Trail ? 3 : 3 * stride;
@@ -102,9 +101,9 @@ internal sealed class Software3DRasterizer
                 var i0 = (int)primitive.Source.Indices[i];
                 var i1 = (int)primitive.Source.Indices[i + 1];
                 var i2 = (int)primitive.Source.Indices[i + 2];
-                var v0 = Project(actor, snapshot, primitive, i0, yaw, facing, band);
-                var v1 = Project(actor, snapshot, primitive, i1, yaw, facing, band);
-                var v2 = Project(actor, snapshot, primitive, i2, yaw, facing, band);
+                var v0 = Project(actor, snapshot, primitive, i0, yaw, band);
+                var v1 = Project(actor, snapshot, primitive, i1, yaw, band);
+                var v2 = Project(actor, snapshot, primitive, i2, yaw, band);
                 Rasterize(v0, v1, v2, primitive, tint, stoneAmount, actor.Flash > 0);
             }
         }
@@ -114,7 +113,7 @@ internal sealed class Software3DRasterizer
     }
 
     private static Vertex Project(ActorSnapshot actor, SceneSnapshot snapshot, PosedPrimitive primitive, int index,
-        float yaw, float facing, Live3DDepthBand band)
+        float yaw, Live3DDepthBand band)
     {
         var px = primitive.Positions[index * 3];
         var py = primitive.Positions[index * 3 + 1];
@@ -126,16 +125,15 @@ internal sealed class Software3DRasterizer
         var v = primitive.Uvs != null && primitive.Uvs.Length > index * 2 + 1 ? primitive.Uvs[index * 2 + 1] : 0;
         ObliqueCamera.TransformModel(px, py, pz, yaw, Live3DCameraTuner.PitchRadians, Live3DCameraTuner.Scale,
             out var rx, out var ryUp, out var rz);
-        var wx = (float)actor.X + rx * facing;
+        var wx = (float)actor.X + rx;
         var wz = (float)actor.Z + rz;
         var wy = (float)actor.Y - ryUp + Live3DCameraTuner.FootY;
-        var dz = wz - 4096f;
-        var sx = wx - 4096f + (float)snapshot.CameraX + 8f + snapshot.SceneShake.X;
-        var sy = dz - MathF.Floor(dz / 4f) + wy - 4096f + (float)snapshot.CameraY + snapshot.SceneShake.Y;
+        var (sx, sy) = ObliqueCamera.ProjectHero(actor.X, actor.Z, actor.Y, actor.Facing, px, py, pz, yaw,
+            snapshot.CameraX, snapshot.CameraY, snapshot.SceneShake.X, snapshot.SceneShake.Y);
         var depth = Live3DDepth.CpuDepth(band, wz, (float)actor.Z);
-        ObliqueCamera.TransformNormal(nx, ny, nz, yaw, Live3DCameraTuner.PitchRadians, facing,
+        ObliqueCamera.TransformNormal(nx, ny, nz, yaw, Live3DCameraTuner.PitchRadians, actor.Facing,
             out var nnx, out var nny, out var nnz);
-        return new Vertex(sx * HdAssetKeys.Scale, sy * HdAssetKeys.Scale, depth, nnx, nny, nnz, wx, wy, wz, u, v);
+        return new Vertex((float)sx * HdAssetKeys.Scale, (float)sy * HdAssetKeys.Scale, depth, nnx, nny, nnz, wx, wy, wz, rx, ryUp, rz, u, v);
     }
 
     private void Rasterize(Vertex a, Vertex b, Vertex c, PosedPrimitive primitive, float[] tint, float stoneAmount, bool flash)
@@ -186,7 +184,17 @@ internal sealed class Software3DRasterizer
                     continue;
                 }
                 SampleAlbedo(primitive, u, v, tint, stoneAmount, out var albedoR, out var albedoG, out var albedoB);
-                Shade(nx, ny, nz, wx, wy, wz, albedoR, albedoG, albedoB, flash, primitive.Metal, out var r, out var g, out var bcol);
+                SampleMetalRough(primitive, u, v, out var metallic, out var roughness);
+                if (primitive.NormalTexture != null)
+                {
+                    primitive.NormalTexture.Sample(u, v, out var nr, out var ng, out var nb);
+                    Live3DShading.PerturbNormal(nx, ny, nz,
+                        a.Lx, a.Ly, a.Lz, b.Lx, b.Ly, b.Lz, c.Lx, c.Ly, c.Lz,
+                        a.U, a.V, b.U, b.V, c.U, c.V,
+                        nr, ng, nb, primitive.NormalScale,
+                        out nx, out ny, out nz);
+                }
+                Shade(nx, ny, nz, wx, wy, wz, albedoR, albedoG, albedoB, flash, metallic, roughness, out var r, out var g, out var bcol);
                 m_depth[i] = depth;
                 m_readback[i] = Pack(r, g, bcol, 255);
             }
@@ -216,6 +224,22 @@ internal sealed class Software3DRasterizer
         r += (stoneR - r) * stoneAmount;
         g += (stoneG - g) * stoneAmount;
         b += (stoneB - b) * stoneAmount;
+    }
+
+    private static void SampleMetalRough(PosedPrimitive primitive, float u, float v, out float metallic, out float roughness)
+    {
+        metallic = primitive.MetallicFactor;
+        roughness = primitive.RoughnessFactor;
+        if (primitive.MetallicRoughnessTexture == null)
+            return;
+        primitive.MetallicRoughnessTexture.Sample(u, v, out _, out var g, out var b);
+        roughness *= g;
+        metallic *= b;
+        if (primitive.Metal)
+        {
+            metallic = Math.Max(metallic, 0.72f);
+            roughness = Math.Min(roughness, 0.38f);
+        }
     }
 
     private void DrawContactBlob(ActorSnapshot actor, SceneSnapshot snapshot)
@@ -248,21 +272,22 @@ internal sealed class Software3DRasterizer
                 var fade = (int)Math.Clamp(alpha * (1.0 - r2) * (1.0 - r2), 0, 255);
                 if (fade <= 0)
                     continue;
-                m_readback[i] = Pack(4, 3, 2, fade);
+                m_readback[i] = Pack(4 * fade / 255, 3 * fade / 255, 2 * fade / 255, fade);
             }
         }
     }
 
     private void Shade(float nx, float ny, float nz, float wx, float wy, float wz,
-        float albedoR, float albedoG, float albedoB, bool flash, bool metal,
+        float albedoR, float albedoG, float albedoB, bool flash, float metallic, float roughness,
         out int r, out int g, out int b)
     {
         float litR, litG, litB;
         if (m_lighting != null)
-            m_lighting.Shade(nx, ny, nz, wx, wy, wz, albedoR, albedoG, albedoB, flash, out litR, out litG, out litB, metal);
+            m_lighting.Shade(nx, ny, nz, wx, wy, wz, albedoR, albedoG, albedoB, flash, metallic, roughness,
+                out litR, out litG, out litB);
         else
             Live3DShading.Shade(Live3DShading.Fallback, null, 0, nx, ny, nz, wx, wy, wz,
-                albedoR, albedoG, albedoB, flash, metal, out litR, out litG, out litB);
+                albedoR, albedoG, albedoB, flash, metallic, roughness, out litR, out litG, out litB);
         r = ToByte(litR);
         g = ToByte(litG);
         b = ToByte(litB);
@@ -278,7 +303,7 @@ internal sealed class Software3DRasterizer
     {
         var dstA = (destination >> 24) & 255;
         if (dstA <= 0)
-            return Pack(r, g, b, alpha);
+            return Pack(r * alpha / 255, g * alpha / 255, b * alpha / 255, alpha);
         var inv = 255 - alpha;
         var db = destination & 255;
         var dg = (destination >> 8) & 255;
@@ -287,5 +312,6 @@ internal sealed class Software3DRasterizer
             Math.Max(dstA, alpha));
     }
 
-    private readonly record struct Vertex(float X, float Y, float Z, float Nx, float Ny, float Nz, float Wx, float Wy, float Wz, float U, float V);
+    private readonly record struct Vertex(float X, float Y, float Z, float Nx, float Ny, float Nz,
+        float Wx, float Wy, float Wz, float Lx, float Ly, float Lz, float U, float V);
 }

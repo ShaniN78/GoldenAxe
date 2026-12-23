@@ -17,6 +17,12 @@ internal sealed class GltfPrimitive
     public float[] Weights;
     public uint[] Indices;
     public Vector4 BaseColor;
+    public GltfTexture BaseColorTexture;
+    public GltfTexture NormalTexture;
+    public GltfTexture MetallicRoughnessTexture;
+    public float NormalScale = 1f;
+    public float MetallicFactor = 1f;
+    public float RoughnessFactor = 1f;
 }
 
 internal sealed class GltfModel
@@ -103,10 +109,16 @@ internal sealed class GltfModelCache
                     Uvs = new float[positions.Count * 2],
                     Joints = new int[positions.Count * 4],
                     Weights = new float[positions.Count * 4],
-                    BaseColor = ReadColor(primitive.Material)
+                    BaseColor = ReadColor(primitive.Material),
+                    BaseColorTexture = ReadTexture(primitive.Material, "BaseColor") ?? GltfTexture.White,
+                    NormalTexture = ReadTexture(primitive.Material, "Normal") ?? GltfTexture.FlatNormal,
+                    MetallicRoughnessTexture = ReadTexture(primitive.Material, "MetallicRoughness") ?? GltfTexture.DefaultMetalRough,
+                    NormalScale = ReadFactor(primitive.Material, "Normal", "NormalScale", 1f),
+                    MetallicFactor = ReadFactor(primitive.Material, "MetallicRoughness", "MetallicFactor", 1f),
+                    RoughnessFactor = ReadFactor(primitive.Material, "MetallicRoughness", "RoughnessFactor", 1f)
                 };
-                if (model.Texture == null)
-                    model.Texture = ReadTexture(primitive.Material);
+                if (model.Texture == null && decoded.BaseColorTexture != GltfTexture.White)
+                    model.Texture = decoded.BaseColorTexture;
                 for (var i = 0; i < positions.Count; i++)
                 {
                     decoded.Positions[i * 3] = positions[i].X;
@@ -231,12 +243,27 @@ internal sealed class GltfModelCache
         return parameters[0].Value is Vector4 color ? color : Vector4.One;
     }
 
-    private static GltfTexture ReadTexture(SharpGLTF.Schema2.Material material)
+    private static GltfTexture ReadTexture(SharpGLTF.Schema2.Material material, string channelName)
     {
-        var channel = material?.FindChannel("BaseColor");
+        var channel = material?.FindChannel(channelName);
         var image = channel?.Texture?.PrimaryImage;
         if (image == null)
             return null;
         return GltfTexture.TryDecode(image.Content.Content.Span);
+    }
+
+    private static float ReadFactor(SharpGLTF.Schema2.Material material, string channelName, string parameter, float fallback)
+    {
+        var channel = material?.FindChannel(channelName);
+        if (channel == null)
+            return fallback;
+        try
+        {
+            return channel.Value.GetFactor(parameter);
+        }
+        catch
+        {
+            return fallback;
+        }
     }
 }

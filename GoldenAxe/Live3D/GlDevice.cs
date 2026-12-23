@@ -21,12 +21,20 @@ internal sealed class GlDevice : IDisposable
     public uint Framebuffer { get; }
     public uint ColorTexture { get; }
     public uint DepthBuffer { get; }
+    public uint MsaaFramebuffer { get; }
+    public uint MsaaColor { get; }
+    public uint MsaaDepth { get; }
     public uint ShadowFramebuffer { get; }
     public uint ShadowTexture { get; }
+    public int SampleCount { get; }
+    public int MaxSamples { get; }
+    public uint DrawFramebuffer => SampleCount > 1 && MsaaFramebuffer != 0 ? MsaaFramebuffer : Framebuffer;
     public const int ShadowSize = 1024;
     public string ApiName => IsGles ? "OpenGL ES 3.0" : "OpenGL 3.3";
 
-    private GlDevice(IWindow window, GL gl, bool gles, uint fbo, uint color, uint depth, uint shadowFbo, uint shadowTex)
+    private GlDevice(IWindow window, GL gl, bool gles, uint fbo, uint color, uint depth,
+        uint msaaFbo, uint msaaColor, uint msaaDepth, int samples, int maxSamples,
+        uint shadowFbo, uint shadowTex)
     {
         m_window = window;
         Gl = gl;
@@ -34,6 +42,11 @@ internal sealed class GlDevice : IDisposable
         Framebuffer = fbo;
         ColorTexture = color;
         DepthBuffer = depth;
+        MsaaFramebuffer = msaaFbo;
+        MsaaColor = msaaColor;
+        MsaaDepth = msaaDepth;
+        SampleCount = samples;
+        MaxSamples = maxSamples;
         ShadowFramebuffer = shadowFbo;
         ShadowTexture = shadowTex;
     }
@@ -155,12 +168,62 @@ internal sealed class GlDevice : IDisposable
             shadowFbo = 0;
         }
 
-        gl.BindFramebuffer(FramebufferTarget.Framebuffer, fbo);
+        gl.GetInteger((GetPName)0x8D57, out int maxSamples);
+        var samples = 1;
+        uint msaaFbo = 0, msaaColor = 0, msaaDepth = 0;
+        if (maxSamples >= 4)
+        {
+            msaaColor = gl.GenRenderbuffer();
+            gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, msaaColor);
+            gl.RenderbufferStorageMultisample(RenderbufferTarget.Renderbuffer, 4, InternalFormat.Rgba8, Width, Height);
+            msaaDepth = gl.GenRenderbuffer();
+            gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, msaaDepth);
+            gl.RenderbufferStorageMultisample(RenderbufferTarget.Renderbuffer, 4,
+                packedDepth ? InternalFormat.Depth24Stencil8 : InternalFormat.DepthComponent24, Width, Height);
+            msaaFbo = gl.GenFramebuffer();
+            gl.BindFramebuffer(FramebufferTarget.Framebuffer, msaaFbo);
+            gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
+                RenderbufferTarget.Renderbuffer, msaaColor);
+            if (packedDepth)
+                gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment,
+                    RenderbufferTarget.Renderbuffer, msaaDepth);
+            else
+                gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment,
+                    RenderbufferTarget.Renderbuffer, msaaDepth);
+            if (gl.CheckFramebufferStatus(FramebufferTarget.Framebuffer) == GLEnum.FramebufferComplete)
+            {
+                samples = 4;
+                gl.Enable(EnableCap.Multisample);
+            }
+            else
+            {
+                gl.DeleteFramebuffer(msaaFbo);
+                gl.DeleteRenderbuffer(msaaColor);
+                gl.DeleteRenderbuffer(msaaDepth);
+                msaaFbo = msaaColor = msaaDepth = 0;
+            }
+        }
+
+        gl.BindFramebuffer(FramebufferTarget.Framebuffer, samples > 1 ? msaaFbo : fbo);
         gl.ReadBuffer(ReadBufferMode.ColorAttachment0);
         if (!gles)
             gl.DrawBuffer(DrawBufferMode.ColorAttachment0);
-        _ = packedDepth;
-        return new GlDevice(window, gl, gles, fbo, color, depth, shadowFbo, shadowTex);
+        return new GlDevice(window, gl, gles, fbo, color, depth, msaaFbo, msaaColor, msaaDepth, samples, Math.Max(1, maxSamples),
+            shadowFbo, shadowTex);
+    }
+
+    public void ResolveMsaa()
+    {
+        if (SampleCount <= 1 || MsaaFramebuffer == 0)
+            return;
+        MakeCurrent();
+        Gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, MsaaFramebuffer);
+        Gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, Framebuffer);
+        Gl.BlitFramebuffer(0, 0, Width, Height, 0, 0, Width, Height, ClearBufferMask.ColorBufferBit, BlitFramebufferFilter.Nearest);
+        Gl.BindFramebuffer(FramebufferTarget.Framebuffer, Framebuffer);
+        Gl.ReadBuffer(ReadBufferMode.ColorAttachment0);
+        if (!IsGles)
+            Gl.DrawBuffer(DrawBufferMode.ColorAttachment0);
     }
 
     public void MakeCurrent() => m_window.MakeCurrent();
@@ -168,6 +231,7 @@ internal sealed class GlDevice : IDisposable
     public unsafe void ReadBgra(Span<int> destination)
     {
         MakeCurrent();
+        ResolveMsaa();
         Gl.BindFramebuffer(FramebufferTarget.Framebuffer, Framebuffer);
         Gl.ReadBuffer(ReadBufferMode.ColorAttachment0);
         Gl.Finish();
@@ -235,6 +299,12 @@ internal sealed class GlDevice : IDisposable
             Gl.DeleteFramebuffer(Framebuffer);
             Gl.DeleteTexture(ColorTexture);
             Gl.DeleteRenderbuffer(DepthBuffer);
+            if (MsaaFramebuffer != 0)
+                Gl.DeleteFramebuffer(MsaaFramebuffer);
+            if (MsaaColor != 0)
+                Gl.DeleteRenderbuffer(MsaaColor);
+            if (MsaaDepth != 0)
+                Gl.DeleteRenderbuffer(MsaaDepth);
             if (ShadowFramebuffer != 0)
                 Gl.DeleteFramebuffer(ShadowFramebuffer);
             Gl.DeleteTexture(ShadowTexture);

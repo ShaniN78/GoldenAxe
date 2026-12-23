@@ -29,7 +29,7 @@ public class Live3DBatch2Tests
     ];
 
     [Test]
-    public void Batch2GlbsLoadWithMeshes512Textures28BoneRigsAndWalkRunClips()
+    public void Batch2GlbsLoadWithMeshes1024Textures28BoneRigsAndWalkRunClips()
     {
         var catalog = Catalog();
         foreach (var name in Batch2Files)
@@ -41,8 +41,8 @@ public class Live3DBatch2Tests
             var model = GltfModelCache.Decode(name, gltf);
             Assert.That(model.Primitives, Is.Not.Empty, name);
             Assert.That(model.Texture, Is.Not.Null, name + " missing baseColorTexture");
-            Assert.That(model.Texture.Width, Is.EqualTo(512), name);
-            Assert.That(model.Texture.Height, Is.EqualTo(512), name);
+            Assert.That(model.Texture.Width, Is.EqualTo(1024), name);
+            Assert.That(model.Texture.Height, Is.EqualTo(1024), name);
             Assert.That(model.JointCount, Is.EqualTo(28), name);
             Assert.That(model.ClipIndex.ContainsKey("Walking"), Is.True, name + " missing Walking");
             Assert.That(model.ClipIndex.ContainsKey("Running"), Is.True, name + " missing Running");
@@ -140,8 +140,8 @@ public class Live3DBatch2Tests
     [Test]
     public void Batch2ActorsUseMainCameraDefaultsAndLaneDepthBands()
     {
-        Assert.That(Live3DCameraTuner.DefaultPitchDegrees, Is.EqualTo(0f));
-        Assert.That(Live3DCameraTuner.DefaultYawDegrees, Is.EqualTo(60f));
+        Assert.That(Live3DCameraTuner.DefaultPitchDegrees, Is.EqualTo(9f));
+        Assert.That(Live3DCameraTuner.DefaultYawDegrees, Is.EqualTo(25f));
         Assert.That(Live3DCameraTuner.DefaultScale, Is.EqualTo(1.55f));
         Assert.That(Live3DCameraTuner.DefaultFootY, Is.EqualTo(0f));
 

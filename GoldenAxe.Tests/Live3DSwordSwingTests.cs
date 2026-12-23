@@ -311,7 +311,7 @@ public class Live3DSwordSwingTests
         MixamoAnimator.Pose(instance, model, snap, Live3DClip.Slash, time, null, 0, 0);
         return new BladePose(
             Tip(weapon, mesh),
-            HandleCentroid(weapon, mesh),
+            IdoHandleCentroid(weapon, mesh),
             MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4") * model.Scale,
             MixamoAnimator.JointPosition(instance, "mixamorig:Spine2") * model.Scale,
             MixamoAnimator.JointPosition(instance, "mixamorig:Hips") * model.Scale);
@@ -344,6 +344,13 @@ public class Live3DSwordSwingTests
         _ = minY;
         _ = maxY;
         var grip = WeaponBinder.RightGripPoint(src);
+        return Centroid(src, posed, y => MathF.Abs(y - grip.Y) <= 0.05f);
+    }
+
+    private static Vector3 IdoHandleCentroid(GltfModel weapon, PosedPrimitive posed)
+    {
+        var src = weapon.Primitives[0];
+        var grip = WeaponBinder.IdoRightGripPoint(src);
         return Centroid(src, posed, y => MathF.Abs(y - grip.Y) <= 0.05f);
     }
 

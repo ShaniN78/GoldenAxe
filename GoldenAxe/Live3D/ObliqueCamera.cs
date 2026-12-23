@@ -3,8 +3,8 @@ using System;
 namespace GoldenAxe;
 
 /// <summary>
-/// Oblique orthographic camera that reproduces <see cref="Game.Project"/> so 3D feet land on the arcade sprite anchor.
-/// Arcade Y increases downward; model space is Y-up with the pivot at the feet.
+/// Arcade ground projection plus a decoupled eye-level hero camera for character bodies.
+/// Feet stay on <see cref="Game.Project"/>; local mesh vertices use yaw/pitch without the 37° lane shear.
 /// </summary>
 internal static class ObliqueCamera
 {
@@ -27,19 +27,35 @@ internal static class ObliqueCamera
     public static (double X, double Y) ProjectView(Game game, double x, double z, double y) =>
         Project(x, z, y, game.ViewCamera.X, game.ViewCamera.Y);
 
-    /// <summary>Converts a Y-up model vertex into arcade world (X, Z, Y-down).</summary>
+    /// <summary>Converts a Y-up model vertex into arcade world (X, Z, Y-down) without mirroring X.</summary>
     public static (double X, double Z, double Y) ModelToArcade(
         double actorX, double actorZ, double actorY, int facing, float mx, float myUp, float mz, float yawRadians)
     {
-        TransformModel(mx, myUp, mz, (float)yawRadians, Live3DCameraTuner.PitchRadians, Live3DCameraTuner.Scale,
+        _ = facing;
+        TransformModel(mx, myUp, mz, yawRadians, Live3DCameraTuner.PitchRadians, Live3DCameraTuner.Scale,
             out var rx, out var ryUp, out var rz);
-        var face = facing < 0 ? -1 : 1;
-        return (actorX + rx * face, actorZ + rz, actorY - ryUp + Live3DCameraTuner.FootY);
+        return (actorX + rx, actorZ + rz, actorY - ryUp + Live3DCameraTuner.FootY);
     }
 
     /// <summary>
-    /// Yaw the mesh onto the arcade plane, then pitch the camera down from the foreground (+Z).
-    /// Positive pitch looks onto the tops of boots and heads. Larger arcade Z is closer and lower on screen.
+    /// Places the actor feet on the oblique arcade lane, then draws local body geometry from a
+    /// near-eye-level hero camera so torso depth no longer shears 37° down the screen.
+    /// </summary>
+    public static (double X, double Y) ProjectHero(
+        double actorX, double actorZ, double actorY, int facing,
+        float mx, float myUp, float mz, float yawRadians,
+        double cameraX, double cameraY, float shakeX, float shakeY)
+    {
+        _ = facing;
+        var (footX, footY) = Project(actorX, actorZ, actorY + Live3DCameraTuner.FootY, cameraX, cameraY);
+        TransformModel(mx, myUp, mz, yawRadians, Live3DCameraTuner.PitchRadians, Live3DCameraTuner.Scale,
+            out var rx, out var ryUp, out _);
+        return (footX + rx + shakeX, footY - ryUp + shakeY);
+    }
+
+    /// <summary>
+    /// Yaw the mesh onto the arcade plane, then pitch the hero camera down from the foreground (+Z).
+    /// Positive pitch looks slightly onto the tops of boots and heads.
     /// </summary>
     public static void TransformModel(float mx, float myUp, float mz, float yaw, float pitch, float scale,
         out float rx, out float ryUp, out float rz)
@@ -54,7 +70,6 @@ internal static class ObliqueCamera
         var cp = MathF.Cos(pitch);
         var sp = MathF.Sin(pitch);
         rx = x1;
-        // pitch is stored as a downward look, so the head leans toward the foreground camera.
         ryUp = myUp * cp - z1 * sp;
         rz = myUp * sp + z1 * cp;
     }
@@ -62,6 +77,7 @@ internal static class ObliqueCamera
     public static void TransformNormal(float nx, float ny, float nz, float yaw, float pitch, float facing,
         out float ox, out float oy, out float oz)
     {
+        _ = facing;
         var cy = MathF.Cos(yaw);
         var sy = MathF.Sin(yaw);
         var x1 = nx * cy + nz * sy;
@@ -69,7 +85,7 @@ internal static class ObliqueCamera
         var z1 = -nx * sy + nz * cy;
         var cp = MathF.Cos(pitch);
         var sp = MathF.Sin(pitch);
-        ox = x1 * facing;
+        ox = x1;
         oy = y1 * cp - z1 * sp;
         oz = y1 * sp + z1 * cp;
         var len = MathF.Sqrt(ox * ox + oy * oy + oz * oz);
@@ -93,37 +109,34 @@ internal static class ObliqueCamera
         ndcZ = Math.Clamp((depth - zMin) / span, 0f, 1f) * 2f - 1f;
     }
 
-    /// <summary>~30° turn so the chest faces the camera in a 2.5D beat-em-up 3/4 view.</summary>
+    /// <summary>Hero 3/4 yaw magnitude. Facing left uses the negative turn so the mesh is never mirrored.</summary>
     public static float ThreeQuarterYaw => Live3DCameraTuner.YawRadians;
 
-    public static float ArtisticYaw(int facing) => facing < 0 ? ThreeQuarterYaw : -ThreeQuarterYaw;
+    public static float ArtisticYaw(int facing) => facing < 0 ? -ThreeQuarterYaw : ThreeQuarterYaw;
 
     /// <summary>
-    /// Mixamo / Meshy / dragon meshes face +Z. A ~30° yaw keeps the chest toward arcade +Z,
-    /// which is closer to the foreground camera and lower on screen, while the body still
-    /// reads along screen-right. Facing left then mirrors X, so both directions keep a camera-side 3/4.
+    /// Mixamo / Meshy / dragon meshes face +Z. A signed 3/4 yaw turns the chest toward arcade left or right
+    /// while keeping a camera-side front so the anatomical weapon arm stays on the correct side.
     /// </summary>
     public static float ArtisticYaw(int facing, bool mixamoOrDragon)
     {
-        if (!mixamoOrDragon)
-            return ArtisticYaw(facing);
-        return ThreeQuarterYaw;
+        _ = mixamoOrDragon;
+        return ArtisticYaw(facing);
     }
 
-    /// <summary>Arcade-space facing vector of the model front (+Z) after yaw and left/right mirror.</summary>
+    /// <summary>Arcade-space facing vector of the model front (+Z) after the signed hero yaw.</summary>
     public static (float X, float Z) ArcadeForward(int facing, bool mixamoOrDragon = true)
     {
         var yaw = ArtisticYaw(facing, mixamoOrDragon);
         TransformModel(0, 0, 1, yaw, Live3DCameraTuner.PitchRadians, 1f, out var rx, out _, out var rz);
-        var face = facing < 0 ? -1f : 1f;
-        return (rx * face, rz);
+        return (rx, rz);
     }
 
     /// <summary>
     /// Arcade foreground is +Z: larger Z sits lower on screen and closer to the camera.
     /// The view direction points from the character toward that foreground camera.
     /// </summary>
-    public static (float X, float Y, float Z) TowardCamera => (0f, 0.28f, 1f);
+    public static (float X, float Y, float Z) TowardCamera => (0f, 0.18f, 1f);
 
     /// <summary>Projects a ground-plane point. Closer (+Z) must land lower on screen.</summary>
     public static (double X, double Y) ProjectGround(double x, double z, double groundY, double cameraX, double cameraY) =>
