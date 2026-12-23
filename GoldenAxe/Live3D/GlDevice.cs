@@ -239,20 +239,20 @@ internal sealed class GlDevice : IDisposable
         ResolveMsaa();
         Gl.BindFramebuffer(FramebufferTarget.Framebuffer, Framebuffer);
         Gl.ReadBuffer(ReadBufferMode.ColorAttachment0);
-        Gl.Finish();
         fixed (byte* ptr = m_pixels)
             Gl.ReadPixels(0, 0, Width, Height, PixelFormat.Rgba, PixelType.UnsignedByte, ptr);
-        for (var y = 0; y < Height; y++)
+        fixed (byte* src = m_pixels)
+        fixed (int* dst = destination)
         {
-            var srcY = Height - 1 - y;
-            for (var x = 0; x < Width; x++)
+            for (var y = 0; y < Height; y++)
             {
-                var s = (srcY * Width + x) * 4;
-                var r = m_pixels[s];
-                var g = m_pixels[s + 1];
-                var b = m_pixels[s + 2];
-                var a = m_pixels[s + 3];
-                destination[y * Width + x] = b | (g << 8) | (r << 16) | (a << 24);
+                var srcRow = (Height - 1 - y) * Width;
+                var dstRow = y * Width;
+                for (var x = 0; x < Width; x++)
+                {
+                    var s = (srcRow + x) * 4;
+                    dst[dstRow + x] = src[s + 2] | (src[s + 1] << 8) | (src[s] << 16) | (src[s + 3] << 24);
+                }
             }
         }
     }

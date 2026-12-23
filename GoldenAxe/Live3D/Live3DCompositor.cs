@@ -5,18 +5,40 @@ namespace GoldenAxe;
 /// <summary>Composites the HD background, 3D actors, then foreground-priority tiles and HUD.</summary>
 internal sealed class Live3DCompositor
 {
-    public void OverlayActors(Span<int> destination, ReadOnlySpan<int> live3D, int width, int height)
+    public unsafe void OverlayActors(Span<int> destination, ReadOnlySpan<int> live3D, int width, int height)
     {
         var length = Math.Min(destination.Length, Math.Min(live3D.Length, width * height));
-        for (var i = 0; i < length; i++)
+        if (length <= 0 || width <= 0)
+            return;
+        fixed (int* dst = destination)
+        fixed (int* src = live3D)
         {
-            var source = live3D[i];
-            var alpha = (source >> 24) & 255;
-            if (alpha <= 0)
-                continue;
-            // Fully covered actor interiors must stay opaque even if MSAA resolve
-            // writes 250–254. Partial edge coverage still blends with the stage.
-            destination[i] = alpha >= 250 ? (source & 0x00ffffff) | unchecked((int)0xff000000) : BlendPremultiplied(destination[i], source);
+            var rows = length / width;
+            for (var y = 0; y < rows; y++)
+            {
+                var row = y * width;
+                var any = false;
+                for (var x = 0; x < width; x++)
+                {
+                    if ((src[row + x] >> 24) != 0)
+                    {
+                        any = true;
+                        break;
+                    }
+                }
+                if (!any)
+                    continue;
+                for (var x = 0; x < width; x++)
+                {
+                    var source = src[row + x];
+                    var alpha = (source >> 24) & 255;
+                    if (alpha <= 0)
+                        continue;
+                    // Fully covered actor interiors must stay opaque even if MSAA resolve
+                    // writes 250–254. Partial edge coverage still blends with the stage.
+                    dst[row + x] = alpha >= 250 ? (source & 0x00ffffff) | unchecked((int)0xff000000) : BlendPremultiplied(dst[row + x], source);
+                }
+            }
         }
     }
 

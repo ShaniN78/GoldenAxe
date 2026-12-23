@@ -40,6 +40,8 @@ internal sealed class GltfModel
     public bool Dragon;
     public bool Skinned;
     public bool FacesPlusZ => Mixamo || Dragon || Skinned;
+    /// <summary>Vertices whose skin weight on each joint is at least 0.45, packed as (primitiveIndex, vertexIndex).</summary>
+    public int[][] JointPalmVerts = [];
 }
 
 /// <summary>Loads rigged GLB files once and keeps CPU mesh + runtime templates in memory.</summary>
@@ -49,6 +51,8 @@ internal sealed class GltfModelCache
     private readonly Dictionary<string, GltfModel> m_models = new(StringComparer.OrdinalIgnoreCase);
 
     public GltfModelCache(Assets3DCatalog catalog) => m_catalog = catalog;
+
+    internal IEnumerable<GltfModel> Loaded => m_models.Values;
 
     public GltfModel TryLoad(string relative)
     {
@@ -167,7 +171,41 @@ internal sealed class GltfModelCache
         }
         if (maxY > minY)
             model.Height = maxY - Math.Min(0, minY);
+        BuildPalmCache(model);
         return model;
+    }
+
+    internal static void BuildPalmCache(GltfModel model)
+    {
+        var buckets = new List<int>[Math.Max(1, model.JointCount)];
+        for (var j = 0; j < buckets.Length; j++)
+            buckets[j] = [];
+        for (var p = 0; p < model.Primitives.Count; p++)
+        {
+            var prim = model.Primitives[p];
+            if (prim.Joints == null || prim.Weights == null)
+                continue;
+            var count = prim.Positions.Length / 3;
+            for (var i = 0; i < count; i++)
+            {
+                for (var joint = 0; joint < buckets.Length; joint++)
+                {
+                    var influence = 0f;
+                    for (var k = 0; k < 4; k++)
+                    {
+                        if (prim.Joints[i * 4 + k] == joint)
+                            influence += prim.Weights[i * 4 + k];
+                    }
+                    if (influence < 0.45f)
+                        continue;
+                    buckets[joint].Add(p);
+                    buckets[joint].Add(i);
+                }
+            }
+        }
+        model.JointPalmVerts = new int[buckets.Length][];
+        for (var j = 0; j < buckets.Length; j++)
+            model.JointPalmVerts[j] = buckets[j].ToArray();
     }
 
     public static void Pose(SceneInstance instance, GltfModel model, string clip, float normalized, string previous, float previousWeight)

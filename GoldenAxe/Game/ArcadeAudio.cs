@@ -11,6 +11,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using Raylib_cs;
 
 namespace GoldenAxe;
@@ -29,8 +30,14 @@ internal sealed class ArcadeAudio : IDisposable
     private bool m_closed;
     private bool m_resumeMusic;
     private readonly List<Sound> m_pausedSounds = [];
+    private readonly Thread m_pump;
+    private bool m_paused;
 
-    private ArcadeAudio() { }
+    private ArcadeAudio()
+    {
+        m_pump = new Thread(Pump) { IsBackground = true, Name = "GoldenAxeAudio" };
+        m_pump.Start();
+    }
 
     public static ArcadeAudio TryOpen()
     {
@@ -112,6 +119,7 @@ internal sealed class ArcadeAudio : IDisposable
         {
             if (m_closed)
                 return;
+            m_paused = paused;
             if (paused)
             {
                 m_resumeMusic = Raylib.IsMusicValid(m_music) && Raylib.IsMusicStreamPlaying(m_music);
@@ -136,6 +144,21 @@ internal sealed class ArcadeAudio : IDisposable
         }
     }
 
+    private void Pump()
+    {
+        while (true)
+        {
+            lock (m_lock)
+            {
+                if (m_closed)
+                    return;
+                if (!m_paused && Raylib.IsMusicValid(m_music))
+                    Raylib.UpdateMusicStream(m_music);
+            }
+            Thread.Sleep(8);
+        }
+    }
+
     public void Dispose()
     {
         lock (m_lock)
@@ -143,6 +166,11 @@ internal sealed class ArcadeAudio : IDisposable
             if (m_closed)
                 return;
             m_closed = true;
+        }
+        if (m_pump != null && m_pump.IsAlive)
+            m_pump.Join(250);
+        lock (m_lock)
+        {
             if (Raylib.IsMusicValid(m_music))
                 Raylib.UnloadMusicStream(m_music);
             foreach (var sound in m_effects.Values)

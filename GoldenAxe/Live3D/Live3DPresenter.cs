@@ -68,6 +68,13 @@ internal sealed class Live3DPresenter : IDisposable
                 if (m_models.TryLoad(name) != null)
                     LoadedRigCount++;
             }
+            foreach (var name in new[]
+                     {
+                         "weapons/ido_sword.glb", "weapons/tyris_sword.glb", "weapons/gilius_axe.glb",
+                         "weapons/heninger_club.glb", "weapons/enemy_sword.glb", "weapons/enemy_shield.glb",
+                         "weapons/bad_brother_hammer.glb", "weapons/death_adder_axe.glb"
+                     })
+                m_models.TryLoad(name);
             m_software = new Software3DRasterizer(m_catalog, m_models);
             TryStartGpu();
             Available = m_software != null;
@@ -236,6 +243,7 @@ internal sealed class Live3DPresenter : IDisposable
                 return;
             }
             m_renderer = new Live3DRenderer(m_device, m_catalog, m_models);
+            m_renderer.WarmLoadedModels();
         }
         catch (Exception ex)
         {
