@@ -63,12 +63,12 @@ internal static class Live3DShading
         var sunR = stage.SunR * 0.92f;
         var sunG = stage.SunG * 0.82f;
         var sunB = stage.SunB * 0.68f;
-        var litR0 = albedoR * irrR * (1f - metallic) + irrR * 0.04f * (1f - roughness) * metallic
-                    + (dR + sR) * sunR * ndotl;
-        var litG0 = albedoG * irrG * (1f - metallic) + irrG * 0.04f * (1f - roughness) * metallic
-                    + (dG + sG) * sunG * ndotl;
-        var litB0 = albedoB * irrB * (1f - metallic) + irrB * 0.04f * (1f - roughness) * metallic
-                    + (dB + sB) * sunB * ndotl;
+        SpecularIbl(nx, ny, nz, viewX, viewY, viewZ, albedoR, albedoG, albedoB, metallic, roughness,
+            skyR, skyG, skyB, gndR, gndG, gndB, irrR, irrG, irrB,
+            out var iblR, out var iblG, out var iblB);
+        var litR0 = albedoR * irrR * (1f - metallic) + iblR + (dR + sR) * sunR * ndotl;
+        var litG0 = albedoG * irrG * (1f - metallic) + iblG + (dG + sG) * sunG * ndotl;
+        var litB0 = albedoB * irrB * (1f - metallic) + iblB + (dB + sB) * sunB * ndotl;
 
         var ndotv = Math.Max(nx * viewX + ny * viewY + nz * viewZ, 0f);
         var rim = MathF.Pow(1f - ndotv, 3.1f) * stage.RimStrength * 0.28f;
@@ -164,6 +164,65 @@ internal static class Live3DShading
         var nlen = MathF.Sqrt(ox * ox + oy * oy + oz * oz);
         if (nlen > 1e-6f) { ox /= nlen; oy /= nlen; oz /= nlen; }
         else { ox = nx; oy = ny; oz = nz; }
+    }
+
+    private static void SpecularIbl(
+        float nx, float ny, float nz, float vx, float vy, float vz,
+        float albedoR, float albedoG, float albedoB, float metallic, float roughness,
+        float skyR, float skyG, float skyB, float gndR, float gndG, float gndB,
+        float irrR, float irrG, float irrB,
+        out float outR, out float outG, out float outB)
+    {
+        var ndotv = Math.Max(nx * vx + ny * vy + nz * vz, 0f);
+        var rx = -vx + 2f * ndotv * nx;
+        var ry = -vy + 2f * ndotv * ny;
+        var rz = -vz + 2f * ndotv * nz;
+        SampleEnv(rx, ry, rz, skyR, skyG, skyB, gndR, gndG, gndB, out var envR, out var envG, out var envB);
+        envR = Lerp(envR, irrR, roughness);
+        envG = Lerp(envG, irrG, roughness);
+        envB = Lerp(envB, irrB, roughness);
+        var f0R = Lerp(0.04f, albedoR, metallic);
+        var f0G = Lerp(0.04f, albedoG, metallic);
+        var f0B = Lerp(0.04f, albedoB, metallic);
+        var fR = FresnelRoughness(ndotv, f0R, roughness);
+        var fG = FresnelRoughness(ndotv, f0G, roughness);
+        var fB = FresnelRoughness(ndotv, f0B, roughness);
+        outR = envR * fR;
+        outG = envG * fG;
+        outB = envB * fB;
+    }
+
+    private static void SampleEnv(float rx, float ry, float rz,
+        float skyR, float skyG, float skyB, float gndR, float gndG, float gndB,
+        out float outR, out float outG, out float outB)
+    {
+        _ = rx;
+        _ = rz;
+        var specSkyR = skyR * 1.32f + 0.20f;
+        var specSkyG = skyG * 1.32f + 0.22f;
+        var specSkyB = skyB * 1.38f + 0.26f;
+        var horizonR = Lerp(gndR, specSkyR, 0.52f) * 1.12f + 0.10f;
+        var horizonG = Lerp(gndG, specSkyG, 0.52f) * 1.12f + 0.11f;
+        var horizonB = Lerp(gndB, specSkyB, 0.52f) * 1.12f + 0.13f;
+        var up = Math.Clamp(ry, -1f, 1f);
+        if (up >= 0f)
+        {
+            outR = Lerp(horizonR, specSkyR, up);
+            outG = Lerp(horizonG, specSkyG, up);
+            outB = Lerp(horizonB, specSkyB, up);
+        }
+        else
+        {
+            outR = Lerp(horizonR, gndR * 0.92f, -up);
+            outG = Lerp(horizonG, gndG * 0.92f, -up);
+            outB = Lerp(horizonB, gndB * 0.92f, -up);
+        }
+    }
+
+    private static float FresnelRoughness(float ndotv, float f0, float roughness)
+    {
+        var grazing = Math.Max(1f - roughness, f0);
+        return f0 + (grazing - f0) * MathF.Pow(1f - Math.Clamp(ndotv, 0f, 1f), 5f);
     }
 
     private static void EvalBrdf(

@@ -137,18 +137,18 @@ public class Live3DIdoAnatomyTests
         var posed = draw.Pose(model, binding, actor, clip, time, null, 0, 1, false);
         var weapon = models.TryLoad(binding.Weapon);
         var mesh = posed.Last(p => !p.Trail);
-        var grip = Landmark(weapon, mesh, new Vector3(0f, -0.53f, 0f));
-        var lower = Landmark(weapon, mesh, new Vector3(0f, -0.69f, 0f));
+        var lower = Landmark(weapon, mesh, new Vector3(0f, -0.685f, 0f));
+        var upper = Landmark(weapon, mesh, new Vector3(0f, -0.525f, 0f));
         var instance = model.Template.CreateInstance();
         MixamoAnimator.Pose(instance, model, actor, clip, time, null, 0, 1);
         var rightPalm = MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4");
         var leftPalm = MixamoAnimator.PalmWorld(model, instance, "mixamorig:LeftHand", "mixamorig:LeftHandMiddle4");
-        Assert.That(Vector3.Distance(grip / model.Scale, rightPalm), Is.LessThan(0.03f),
-            $"{label} leather grip center must sit in the right fist, dist={Vector3.Distance(grip / model.Scale, rightPalm)}");
+        Assert.That(Vector3.Distance(lower / model.Scale, rightPalm), Is.LessThan(0.03f),
+            $"{label} lower leather grip must sit in the right fist, dist={Vector3.Distance(lower / model.Scale, rightPalm)}");
         if (twoHanded)
         {
-            Assert.That(Vector3.Distance(lower / model.Scale, leftPalm), Is.LessThan(0.09f),
-                $"{label} left fist must lock on the lower leather handle, dist={Vector3.Distance(lower / model.Scale, leftPalm)}");
+            Assert.That(Vector3.Distance(upper / model.Scale, leftPalm), Is.LessThan(0.11f),
+                $"{label} left fist must lock on the upper leather handle, dist={Vector3.Distance(upper / model.Scale, leftPalm)}");
         }
     }
 

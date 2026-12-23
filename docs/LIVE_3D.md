@@ -39,7 +39,7 @@ Defeated bodies freeze on the ground, drop their weapon beside them, follow the 
 
 Weapons attach to the posed `mixamorig:RightHand` palm. Each Meshy weapon is centred on its mesh origin with the handle at -Y, so the binder seats the handle centroid on the skinned palm vertex centroid and aims the blade or hammer head out through the knuckles. Skeleton, Armoured Skeleton and Knight also carry `enemy_shield.glb` on the left forearm.
 
-Live 3D shading uses Cook-Torrance GGX with a warm key sun, cool sky/ground hemisphere fill, a controlled rim, ACES filmic tone mapping and linear-to-sRGB encoding. The 1024×1024 shadow map is sampled with slope-scaled PCF so characters self-shadow under the chin, chest and arms. The GPU path draws into a 4× MSAA framebuffer when the driver allows it, then resolves for compositing. Character interiors stay opaque; anti-aliased edges and the elliptical contact shadow keep partial alpha.
+Live 3D shading uses Cook-Torrance GGX with a warm key sun, cool sky/ground hemisphere fill, a controlled rim, ACES filmic tone mapping and linear-to-sRGB encoding. Metallic steel also samples a procedural sky/horizon/ground specular environment along the reflected view vector, scaled by roughness and Fresnel, so blades and buckles read as polished silver while matte skin stays warm. The 1024×1024 shadow map is sampled with slope-scaled PCF so characters self-shadow under the chin, chest and arms. The GPU path draws into a 4× MSAA framebuffer when the driver allows it, then resolves for compositing. Character interiors stay opaque; anti-aliased edges and the elliptical contact shadow keep partial alpha.
 
 Feet use the same `Game.Project` formula as the arcade sprites. `foreground-priority` tiles still cover 3D characters.
 

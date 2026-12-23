@@ -598,6 +598,24 @@ internal sealed class Live3DRenderer : IDisposable
             return f0 + (1.0 - f0) * pow(1.0 - vdoth, 5.0);
         }
 
+        vec3 FresnelSchlickRoughness(float ndotv, vec3 f0, float roughness) {
+            return f0 + (max(vec3(1.0 - roughness), f0) - f0) * pow(1.0 - clamp(ndotv, 0.0, 1.0), 5.0);
+        }
+
+        vec3 SampleEnv(vec3 R, vec3 sky, vec3 ground) {
+            vec3 specSky = sky * 1.32 + vec3(0.20, 0.22, 0.26);
+            vec3 horizon = mix(ground, specSky, 0.52) * 1.12 + vec3(0.10, 0.11, 0.13);
+            float up = clamp(R.y, -1.0, 1.0);
+            if (up >= 0.0) return mix(horizon, specSky, up);
+            return mix(horizon, ground * 0.92, -up);
+        }
+
+        vec3 SpecularIbl(vec3 n, vec3 view, vec3 f0, float roughness, vec3 sky, vec3 ground, vec3 irradiance) {
+            vec3 R = reflect(-view, n);
+            vec3 env = mix(SampleEnv(R, sky, ground), irradiance, roughness);
+            return env * FresnelSchlickRoughness(max(dot(n, view), 0.0), f0, roughness);
+        }
+
         vec3 Aces(vec3 x) {
             const float a = 2.51;
             const float b = 0.03;
@@ -673,7 +691,8 @@ internal sealed class Live3DRenderer : IDisposable
             vec3 diffuse = kd * albedo / 3.14159265;
             float shadow = ShadowPCF(vShadow, ndotl);
             vec3 sun = uSunColor * vec3(0.92, 0.82, 0.68);
-            vec3 lit = albedo * irradiance * (1.0 - metallic) + irradiance * 0.04 * (1.0 - roughness) * metallic;
+            vec3 specularIbl = SpecularIbl(n, view, f0, roughness, sky, ground, irradiance);
+            vec3 lit = albedo * irradiance * (1.0 - metallic) + specularIbl;
             lit += (diffuse + spec) * sun * ndotl * shadow;
             float ndotvRim = max(dot(n, view), 0.0);
             float rim = pow(1.0 - ndotvRim, 3.1) * uRimStrength * 0.28;

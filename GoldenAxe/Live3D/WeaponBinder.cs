@@ -9,7 +9,7 @@ internal static class WeaponBinder
     public const float WeaponScale = 0.70f;
 
     /// <summary>
-    /// Blender RightHand-local sword transform from ido_animated_meta.json,
+    /// Blender RightHand-local sword transform from ido_uncrossed_meta.json,
     /// converted from Blender Z-up bone space into the glTF Y-up hand frame.
     /// </summary>
     public static readonly Matrix4x4 IdoSwordHandLocal = BuildIdoSwordHandLocal();
@@ -98,6 +98,14 @@ internal static class WeaponBinder
         return HandleCentroid(primitive, minY, length);
     }
 
+    /// <summary>Uncrossed Ido grip: right fist on the lower leather handle.</summary>
+    public static Vector3 IdoRightGripPoint(GltfPrimitive primitive) =>
+        CentroidNear(primitive, -0.685f, 0.04f);
+
+    /// <summary>Uncrossed Ido grip: left fist on the upper leather handle.</summary>
+    public static Vector3 IdoLeftGripPoint(GltfPrimitive primitive) =>
+        CentroidNear(primitive, -0.525f, 0.04f);
+
     public static Vector3 LowerGripPoint(GltfPrimitive primitive)
     {
         Measure(primitive, out _, out _, out var guardY, out var pommelY);
@@ -131,16 +139,17 @@ internal static class WeaponBinder
 
     private static Matrix4x4 BuildIdoSwordHandLocal()
     {
-        // ido_animated_meta.json blender_bone_head_local. The recorded matrix
-        // seats Blender sword -Z at the fist. The exported glTF sword uses -Y
-        // for that same grip, so convert glTF (x, y, z) to Blender (x, -z, y)
-        // before applying the RightHand-local transform. The loaded hand frame
-        // already matches the recorded fist center, so no second basis change.
+        // ido_uncrossed_meta.json blender_bone_head_local. The recorded matrix
+        // seats Blender sword -Z at the lower leather grip in the right fist.
+        // The exported glTF sword uses -Y for that same grip, so convert glTF
+        // (x, y, z) to Blender (x, -z, y) before applying the RightHand-local
+        // transform. The loaded hand frame already matches the recorded fist
+        // center, so no second basis change.
         var blender = new Matrix4x4(
             0f, 0.683651f, -0.150403f, 0f,
             -0.7f, 0f, 0f, 0f,
             0f, 0.150403f, 0.683651f, 0f,
-            -0.036f, 0.174714f, 0.364335f, 1f);
+            -0.036f, 0.198026f, 0.470301f, 1f);
         var gltfToBlenderSword = new Matrix4x4(
             1f, 0f, 0f, 0f,
             0f, 0f, 1f, 0f,

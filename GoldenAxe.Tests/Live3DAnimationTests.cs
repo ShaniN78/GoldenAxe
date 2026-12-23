@@ -276,7 +276,9 @@ public class Live3DAnimationTests
         MixamoAnimator.Pose(instance, model, snap, clip, AnimationDriver.NormalizedTime(snap), null, 0, 0);
         var palm = MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4") * model.Scale;
         var weapon = models.TryLoad(binding.Weapon);
-        var handle = HandleCentroid(weapon, WeaponMesh(posed));
+        var handle = actor.Kind == ActorKind.Hero && actor.Palette == 0x13
+            ? IdoHandleCentroid(weapon, WeaponMesh(posed))
+            : HandleCentroid(weapon, WeaponMesh(posed));
         Assert.That(Vector3.Distance(handle, palm), Is.LessThan(0.85f),
             $"{label} handle must sit in the palm centroid, dist={Vector3.Distance(handle, palm)}");
     }
@@ -313,7 +315,9 @@ public class Live3DAnimationTests
         var weapon = models.TryLoad(binding.Weapon);
         var draw = new Live3DActorDraw(models);
         var posed = draw.Pose(model, binding, snap, Live3DClip.Slash, AnimationDriver.NormalizedTime(snap), null, 0, 0, false);
-        var handle = HandleCentroid(weapon, WeaponMesh(posed));
+        var handle = hero
+            ? IdoHandleCentroid(weapon, WeaponMesh(posed))
+            : HandleCentroid(weapon, WeaponMesh(posed));
         var head = HeadCentroid(weapon, WeaponMesh(posed));
         var blade = Vector3.Normalize(head - handle);
         var instance = model.Template.CreateInstance();
@@ -367,6 +371,26 @@ public class Live3DAnimationTests
         for (var i = 0; i < count; i++)
         {
             if (src.Positions[i * 3 + 1] < limit)
+                continue;
+            x += posed.Positions[i * 3];
+            y += posed.Positions[i * 3 + 1];
+            z += posed.Positions[i * 3 + 2];
+            n++;
+        }
+        return n == 0 ? Vector3.Zero : new Vector3((float)(x / n), (float)(y / n), (float)(z / n));
+    }
+
+    private static Vector3 IdoHandleCentroid(GltfModel weapon, PosedPrimitive posed)
+    {
+        var src = weapon.Primitives[0];
+        var grip = WeaponBinder.IdoRightGripPoint(src);
+        double x = 0, y = 0, z = 0;
+        var n = 0;
+        var count = Math.Min(src.Positions.Length, posed.Positions.Length) / 3;
+        for (var i = 0; i < count; i++)
+        {
+            var p = new Vector3(src.Positions[i * 3], src.Positions[i * 3 + 1], src.Positions[i * 3 + 2]);
+            if (Vector3.Distance(p, grip) > 0.06f)
                 continue;
             x += posed.Positions[i * 3];
             y += posed.Positions[i * 3 + 1];

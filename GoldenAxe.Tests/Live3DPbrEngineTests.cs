@@ -112,6 +112,31 @@ public class Live3DPbrEngineTests
         Assert.That(source, Does.Contain("DistributionGGX").Or.Contain("ggx"));
         Assert.That(source, Does.Not.Contain("pow(ndoth, 18.0)"));
         Assert.That(source, Does.Not.Contain("pow(max(dot(n, h), 0.0), specPower)"));
+        Assert.That(source, Does.Contain("reflect("));
+        Assert.That(source, Does.Contain("SpecularIbl").Or.Contain("specularIbl"));
+    }
+
+    [Test]
+    public void SpecularIblBrightensPolishedSteelWithoutBlowingOutMatteSkin()
+    {
+        Live3DShading.Shade(Live3DShading.Fallback, null, 0,
+            0f, 1f, 0.2f, 0f, 0f, 0f,
+            0.78f, 0.80f, 0.84f, false, 0.92f, 0.18f,
+            out var steelR, out var steelG, out var steelB);
+        var steelLuma = steelR * 0.30f + steelG * 0.50f + steelB * 0.20f;
+        Assert.That(steelLuma, Is.GreaterThan(0.52f),
+            $"polished steel must gleam from specular IBL, luma={steelLuma:0.000} rgb=({steelR:0.000},{steelG:0.000},{steelB:0.000})");
+        Assert.That(steelB, Is.GreaterThan(0.48f), "steel should read as cool polished silver");
+
+        Live3DShading.Shade(Live3DShading.Fallback, null, 0,
+            0f, 1f, 0.2f, 0f, 0f, 0f,
+            0.86f, 0.68f, 0.50f, false, 0.04f, 0.55f,
+            out var skinR, out var skinG, out var skinB);
+        Assert.That(skinR, Is.LessThan(0.98f), "matte skin must stay below clipped white");
+        Assert.That(skinR, Is.GreaterThan(skinB), "skin must stay warm after specular IBL");
+        var skinLuma = skinR * 0.30f + skinG * 0.50f + skinB * 0.20f;
+        Assert.That(steelLuma, Is.GreaterThan(skinLuma * 0.72f),
+            "polished steel should not read darker than matte tanned skin");
     }
 
     [Test]

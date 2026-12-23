@@ -534,7 +534,7 @@ public class Live3DIdoPoseFidelityTests
             minY = Math.Min(minY, src.Positions[i]);
             maxY = Math.Max(maxY, src.Positions[i]);
         }
-        var grip = WeaponBinder.RightGripPoint(src);
+        var grip = WeaponBinder.IdoRightGripPoint(src);
         _ = minY;
         _ = maxY;
         double x = 0, y = 0, z = 0;
