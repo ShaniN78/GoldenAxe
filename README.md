@@ -1,16 +1,60 @@
-[![Twitter URL](https://img.shields.io/twitter/url/https/twitter.com/deanthecoder.svg?style=social&label=Follow%20%40deanthecoder)](https://twitter.com/deanthecoder) [![GitHub Repo stars](https://img.shields.io/github/stars/deanthecoder/GoldenAxe?style=social&label=Star)](https://github.com/deanthecoder/GoldenAxe/stargazers)
+[![GitHub Repo stars](https://img.shields.io/github/stars/ShaniN78/GoldenAxe?style=social&label=Star)](https://github.com/ShaniN78/GoldenAxe/stargazers)
 
 # Golden Axe
 
-**Ride a dragon, steal back your potions and take on Death Adder.** Play the 1989 arcade campaign as Ax Battler, Tyris Flare or Gilius Thunderhead in a native C# recreation for Windows, Mac and Linux. The original pixel art, music and sound effects are here, with post-processing effects not possible in the original.
+**Ride a dragon, steal back your potions and take on Death Adder.** Play the 1989 arcade campaign as Ax Battler, Tyris Flare or Gilius Thunderhead in a native C# desktop app for Windows, macOS and Linux, plus a WebAssembly browser build. The original pixel art, music and sound effects are here, with Live 3D, HD Modern, and the classic CRT presentation.
 
-As a kid I loved this game, literally spending hours watching people play at the arcade whilst I rationed out my limited money so I could play it myself. Even watching the auto-play was exciting.
-
-My aim was to keep the graphics and behaviour authentic, but with extra touches to complement the game. There's no 'upscaled' sprites, but there are many visual tweaks and improvements made throughout.
+This repository is [ShaniN78/GoldenAxe](https://github.com/ShaniN78/GoldenAxe), a fork of Dean Edis’s C# recreation at [deanthecoder/GoldenAxe](https://github.com/deanthecoder/GoldenAxe). Dean built the authentic campaign, the post-processing extras, and the original desktop app. This fork keeps that game and adds a real-time Live 3D renderer, HD Modern presentation, and a custom HD asset pipeline.
 
 ![Tyris rides a red dragon and fires at an enemy in the forest](img/dragon-ride.webp)
 
-## What I added
+## Play / Getting Started
+
+### Build and run from source
+
+You need the **.NET 10 SDK** and **Git**. `DTC.Core` and `Installer` are git submodules, so clone with a recursive / deep checkout:
+
+```sh
+git clone --recurse-submodules https://github.com/ShaniN78/GoldenAxe.git
+cd GoldenAxe
+```
+
+If the repository was cloned without submodules, or after pulling new commits, initialize and update them with:
+
+```sh
+git submodule update --init --recursive
+```
+
+**Release mode is strongly recommended** for smooth 60 FPS Live 3D rendering and audio:
+
+```sh
+dotnet run -c Release --project GoldenAxe
+```
+
+Run the test suite with:
+
+```sh
+dotnet test GoldenAxe.sln -c Release
+```
+
+This fork currently ships from source. Dean’s original project still publishes classic Windows, Mac and Linux binaries at [deanthecoder/GoldenAxe releases](https://github.com/deanthecoder/GoldenAxe/releases/latest). Those downloads are Dean’s classic recreation. Build from source above for Live 3D and HD Modern.
+
+Launch with `--mute` for quiet play. Leave the title screen idle for 15 seconds to watch a hero play. Press Attack during autoplay to return to the title.
+
+### Picture modes
+
+The desktop window starts in **Live 3D**. Press **F2** to cycle Classic CRT → Classic Original → HD Modern → Live 3D. Press **F1** for Help & Shortcuts.
+
+- **Live 3D (default).** Real-time PBR renderer with Cook-Torrance GGX lighting, `baseColor` / normal / metallic-roughness maps, ACES tone mapping, PCF shadows, 4× MSAA, and GPU linear-blend skinning. The full cast and mounts play Blender-baked animation clips: heroes, enemies, bosses, villagers, Chicken Leg, Blue Dragon and Red Dragon. A dedicated background audio pump keeps music running without stutter. If the GPU path is missing or draws an empty frame, a software 3D rasterizer keeps the models visible. Press **F7** for the live camera tuner.
+- **HD Modern (`1280×896`).** Edge-aware upscaling of the 320×224 arcade frame, soft bloom on fire and magic, dynamic firelight and magic point lights, particles, and the custom HD asset pipeline in [docs/HD_ASSET_PIPELINE.md](docs/HD_ASSET_PIPELINE.md).
+- **Classic CRT.** Softens horizontal pixel transitions and adds scanlines plus subtle RGB phosphor stripes. The effect fades out at small window sizes to avoid banding.
+- **Classic Original.** Unfiltered arcade pixels.
+
+Gameplay, hitboxes and audio stay on the classic 320×224 frame in every picture mode. See [docs/LIVE_3D.md](docs/LIVE_3D.md) for Live 3D details.
+
+## What Dean added
+
+Dean’s original recreation kept the graphics and behaviour authentic, then added visual extras that complement the arcade game:
 
 - **Firelight and lightning.** The ground glows red beneath Tyris’s dragon and slowly cools after the flame passes. Gilius’s lightning cages light up each enemy they catch.
 - **Moving shadows.** Fighters cast long shadows across the scenery. Circle the campfire and your shadow swings around with you, darkest at your feet.
@@ -22,6 +66,8 @@ My aim was to keep the graphics and behaviour authentic, but with extra touches 
 - **A gentler camera** follows the action over ledges and bridges.
 - **A glint on the water** catches the swell beneath Turtle Village.
 
+Live 3D and HD Modern keep those extras and add stage lighting, impact and magic point lights, and pooled particle effects. Press **F6** to compare with those effects off.
+
 ## In motion
 
 ![Tyris calls down a dragon that breathes fire across the battlefield](img/tyris-dragon.webp)
@@ -32,19 +78,11 @@ My aim was to keep the graphics and behaviour authentic, but with extra touches 
 
 ## Meanwhile, at camp…
 
-I found this little chap’s hopping animation in the original Golden Axe ROM. As far as I can tell, the arcade game never used it. I thought camp would be more fun with a frog, so here he is.
+Dean found this hopping animation in the original Golden Axe ROM. As far as he could tell, the arcade game never used it, so camp now has a frog.
 
 ![A frog hops behind the sleeping dwarf as thieves arrive at camp](img/golden-axe-camp-frog.gif)
 
-## Play Golden Axe
-
-[Download Golden Axe](https://github.com/deanthecoder/GoldenAxe/releases/latest)
-
-- **Windows x64** — Run the installer or unzip the portable version.
-- **Mac** — Open the disk image for Apple Silicon or Intel and drag Golden Axe into Applications.
-- **Linux x64** — Extract the archive and run `./GoldenAxe` from the extracted folder.
-
-### Controls and difficulty
+## Controls and difficulty
 
 Press a key or any face button on a connected gamepad to start. At the skull, move left or right to rotate the heroes and up or down to choose Easy, Arcade, or Hard, then press Attack to confirm both. Arcade is the default. Easy gives four health bars, reduces enemy health by 25%, and prevents camp thieves from stealing your potions. Arcade and Hard give three health bars. Hard increases enemy health by 25%. Difficulty is included in saved games.
 
@@ -60,28 +98,25 @@ Press a key or any face button on a connected gamepad to start. At the skull, mo
 | Cycle Classic CRT, Classic Original, HD Modern, and Live 3D | F2 (Fn + F2 on some Macs) | — |
 | Toggle HD Modern and the last classic mode | F3 | — |
 | Toggle Live 3D and the previous picture mode | F4 | — |
-| Toggle Live 3D hitbox overlay (save in Classic/HD) | F5 | — |
+| Live 3D: toggle hitbox overlay. Classic and HD: save the start of the current area | F5 | — |
 | Toggle Lighting & VFX on Live 3D and HD Modern | F6 | — |
 | Toggle the Live 3D Camera Tuner | F7 | — |
 | Toggle fullscreen | Alt + Enter (Windows/Linux), Command + Return (Mac) | — |
 | Pause or resume | P | Start / Options |
-| Save the start of the current area | F5 | — |
 | Load the saved area | F9 | — |
 | Return from hero selection to the title | Esc | Back / View / Create |
+
+While the F7 Camera Tuner is on in Live 3D: **I/K** pitch ±1°, **J/L** yaw ±2°, **U/O** scale ±0.05, **Y/H** foot Y ±2px, **R** reset.
 
 Plug in a controller at any time. Its name appears briefly in the corner. If you have several connected, press a button or move the stick or D-pad on the one you want to use.
 
 For USB controllers without an SDL mapping, try buttons 1, 2 and 3 for attack, magic and jump. Button 5 acts as the left shoulder. Back and Start use buttons 7 and 8, or 9 and 10 on controllers with ten or more buttons. Physical labels vary by model.
 
-The window starts in Live 3D and draws the sculpted combat cast, civilians, castle-rescue royals, weapons, and Mixamo walk/run clips from `Assets/3D/`. If the GPU path is missing or draws an empty frame, a software 3D rasterizer keeps the models visible. If 3D cannot draw, the window falls back to HD Modern and the 2D sprites stay on screen. Live 3D and HD Modern add stage lighting, impact and magic point lights, and pooled particle effects. Press F6 to compare with those effects off. Press F1 for Help & Shortcuts. Classic CRT softens horizontal pixel transitions while adding scanlines and subtle RGB phosphor stripes. Original shows the unfiltered pixels. The effect fades out at small window sizes to avoid banding. HD Modern keeps that same 320×224 simulation and presents it at 1280×896 in true color: an edge-aware upscale, soft bloom on fire and magic, and any PNG you drop in `Assets/HD/` or the local HD folder. See [docs/HD_ASSET_PIPELINE.md](docs/HD_ASSET_PIPELINE.md) and [docs/LIVE_3D.md](docs/LIVE_3D.md). Gameplay, hitboxes and audio stay on the classic frame.
+There is one save slot. In Classic CRT, Classic Original and HD Modern, **F5** works during play or while paused and keeps the health, lives and potions you had when you entered the area. **SAVED** briefly appears when the save succeeds. Saving in camp records the start of the area you just finished. In Live 3D, **F5** toggles the hitbox and foot-anchor overlay; switch to a classic or HD mode to save. **F9** works on any screen and replaces the current game without asking.
 
-Leave the title screen idle for 15 seconds to watch a hero play. Press Attack during autoplay to return to the title. Launch with `--mute` for quiet play.
+### If macOS blocks a downloaded copy on first launch
 
-There is one save slot. F5 works during play or while paused and keeps the health, lives and potions you had when you entered the area. **SAVED** briefly appears when the save succeeds. Saving in camp records the start of the area you just finished. F9 works on any screen and replaces the current game without asking.
-
-### If macOS blocks Golden Axe on first launch
-
-Only use these steps for a copy you downloaded directly from [this project's GitHub Releases](https://github.com/deanthecoder/GoldenAxe/releases/latest), and only if you trust the download.
+These steps apply to a copy downloaded from [Dean’s original GitHub Releases](https://github.com/deanthecoder/GoldenAxe/releases/latest), and only if you trust the download.
 
 1. Try opening Golden Axe from **Applications**.
 2. If macOS says it can't verify the developer or check the app for malicious software, dismiss the alert. Open **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** for Golden Axe.
@@ -91,9 +126,9 @@ If macOS says the app **will damage your computer** or that it **is damaged**, d
 
 ## Play in a browser
 
-Thanks to [Kris Henriksen](https://github.com/krishenriksen), you can also run Golden Axe in a browser. It uses the same C# game code as the desktop version, compiled to WebAssembly.
+Thanks to [Kris Henriksen](https://github.com/krishenriksen), you can also run Golden Axe in a browser. The browser build uses the same C# campaign code as the desktop version, compiled to WebAssembly, and presents the classic frame with CRT scanlines.
 
-You’ll need to host it yourself. If you have Docker, download or clone this repository and run the following command from the project folder.
+You’ll need to host it yourself. If you have Docker, clone this repository and run the following command from the project folder.
 
 ```sh
 docker compose up -d --build
@@ -119,11 +154,11 @@ python3 -m http.server 8088 --bind 127.0.0.1 --directory dist/wwwroot
 
 Open [the local game](http://127.0.0.1:8088/). To use another web server, serve the contents of `dist/wwwroot` and set the MIME type for `.wasm` to `application/wasm`. The packer converts PNGs and decompresses Brotli data before compilation. Run it again after changing the assets. See the [asset notice](GoldenAxe/Assets/GoldenAxe/NOTICE.txt) for credits and usage information.
 
-## A couple of my other projects
+## Dean’s other projects
 
-I first built Golden Axe as a playable screensaver for [G33kShell](https://github.com/deanthecoder/G33kShell).
+Dean first built Golden Axe as a playable screensaver for [G33kShell](https://github.com/deanthecoder/G33kShell).
 
-I also rebuilt Wolfenstein 3D in C# as [Wolfenshine](https://github.com/deanthecoder/Wolfenshine), with many post-processing effects.
+He also rebuilt Wolfenstein 3D in C# as [Wolfenshine](https://github.com/deanthecoder/Wolfenshine), with many post-processing effects.
 
 [![The same Wolfenshine corridor split diagonally between enhanced lighting and the original-style renderer](img/wolfenshine-comparison.png)](https://github.com/deanthecoder/Wolfenshine)
 
@@ -137,11 +172,13 @@ This unofficial project is not affiliated with, endorsed by or sponsored by SEGA
 
 ## Credits
 
+Thank you to **Dean Edis** ([deanthecoder/GoldenAxe](https://github.com/deanthecoder/GoldenAxe)) for the original C# recreation of the Golden Axe arcade campaign, including the authentic simulation, post-processing extras, desktop app, and much of the documentation this fork still builds on.
+
 Thank you to **atomic14** for documenting the System 16B arcade data. The campaign targets the US set 6 release. Golden Axe, its artwork, music and sound effects belong to Sega. The code license below applies to the source.
 
 [atomic14’s Golden Axe project](https://github.com/atomic14/golden-axe)
 
-I built this recreation with some help from OpenAI Codex.
+Dean built the original recreation with some help from OpenAI Codex.
 
 ## License
 
