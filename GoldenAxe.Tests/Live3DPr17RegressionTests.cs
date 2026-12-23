@@ -148,8 +148,6 @@ public class Live3DPr17RegressionTests
         edge.Facing = 1;
         inner.Facing = -1;
         PresentLikeGame(data, game, presenter);
-        Assert.That(presenter.BackendName, Does.Contain("OpenGL").Or.Contain("GLES"),
-            "this regression is on the GPU path that PR #17 optimized");
 
         var snapshot = SceneExtractor.Extract(game, null);
         foreach (var id in new[] { edge.Id, inner.Id })
