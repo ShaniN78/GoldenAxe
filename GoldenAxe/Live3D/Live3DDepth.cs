@@ -19,6 +19,8 @@ internal readonly record struct Live3DDepthBand(
 internal static class Live3DDepth
 {
     public const float LocalExtent = 56f;
+    /// <summary>Keep bands inside the clip volume so float rounding cannot discard triangles at ±1.</summary>
+    public const float NdcMargin = 0.98f;
 
     public static List<Live3DDepthBand> AssignBands(IReadOnlyList<ActorSnapshot> actors)
     {
@@ -28,8 +30,8 @@ internal static class Live3DDepth
         var count = Math.Max(1, groups.Count);
         for (var i = 0; i < groups.Count; i++)
         {
-            var farNdc = 1f - i * (2f / count);
-            var nearNdc = 1f - (i + 1) * (2f / count);
+            var farNdc = NdcMargin - i * (2f * NdcMargin / count);
+            var nearNdc = NdcMargin - (i + 1) * (2f * NdcMargin / count);
             var farCpu = i / (float)count;
             var nearCpu = (i + 1) / (float)count;
             foreach (var actor in groups[i])
@@ -48,7 +50,7 @@ internal static class Live3DDepth
             if (band.Actor.Id == actorId)
                 return band;
         }
-        return new Live3DDepthBand(default, 0, 1f, -1f, 0f, 1f);
+        return new Live3DDepthBand(default, 0, NdcMargin, -NdcMargin, 0f, 1f);
     }
 
     /// <summary>GPU: smaller NDC Z is closer. Local +Z toward the camera maps toward the near edge of the band.</summary>

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "clips": ["Walking", "Running"],
+  "clips": ["Idle", "Walk", "Run", "Jump", "Attack", "JumpAttack", "Dash", "Magic", "Hurt", "Sleep", "Cry"],
   "actors": [
     {
       "kind": "Hero",
@@ -146,9 +146,9 @@
     },
     {
       "kind": "RedDragon",
-      "model": "characters/dragon.glb",
+      "model": "characters/red_dragon.glb",
       "height": 54,
-      "tint": [1.15, 0.42, 0.32]
+      "tint": [1.0, 1.0, 1.0]
     },
     {
       "kind": "Villager",

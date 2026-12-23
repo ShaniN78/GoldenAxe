@@ -139,7 +139,7 @@ internal static class Live3DShading
         var du2 = u2 - u0; var dv2 = v2 - v0;
         var det = du1 * dv2 - du2 * dv1;
         float tx, ty, tz, bx, by, bz;
-        if (MathF.Abs(det) < 1e-8f)
+        if (!float.IsFinite(det) || MathF.Abs(det) < 1e-8f)
         {
             ox = nx; oy = ny; oz = nz;
             return;
@@ -161,9 +161,13 @@ internal static class Live3DShading
         ox = tx * mx + bx * my + nx * mz;
         oy = ty * mx + by * my + ny * mz;
         oz = tz * mx + bz * my + nz * mz;
-        var nlen = MathF.Sqrt(ox * ox + oy * oy + oz * oz);
-        if (nlen > 1e-6f) { ox /= nlen; oy /= nlen; oz /= nlen; }
-        else { ox = nx; oy = ny; oz = nz; }
+        var nlen2 = ox * ox + oy * oy + oz * oz;
+        if (!float.IsFinite(nlen2) || nlen2 < 1e-8f) { ox = nx; oy = ny; oz = nz; }
+        else
+        {
+            var nlen = MathF.Sqrt(nlen2);
+            ox /= nlen; oy /= nlen; oz /= nlen;
+        }
     }
 
     private static void SpecularIbl(

@@ -127,6 +127,7 @@ internal sealed class Live3DRenderer : IDisposable
                 m_catalog.TintFor(binding, actor.Palette, clay), stoneAmount, band));
         }
 
+        UnbindShadowSampler(gl);
         if (m_device.ShadowFramebuffer != 0)
             DrawShadowMap(gl, draws, snapshot);
 
@@ -139,6 +140,8 @@ internal sealed class Live3DRenderer : IDisposable
         gl.DepthMask(true);
         gl.Disable(EnableCap.Blend);
         gl.Disable(EnableCap.CullFace);
+        gl.Disable(EnableCap.SampleAlphaToCoverage);
+        gl.Disable(EnableCap.SampleCoverage);
         if (m_device.SampleCount > 1)
             gl.Enable(EnableCap.Multisample);
 
@@ -147,7 +150,16 @@ internal sealed class Live3DRenderer : IDisposable
         foreach (var draw in draws)
             DrawActor(gl, draw, snapshot, shadowPass: false);
 
+        UnbindShadowSampler(gl);
         m_device.ReadBgra(m_readback);
+    }
+
+    private static void UnbindShadowSampler(GL gl)
+    {
+        gl.ActiveTexture(TextureUnit.Texture3);
+        gl.BindTexture(TextureTarget.Texture2D, 0);
+        gl.ActiveTexture(TextureUnit.Texture0);
+        gl.BindTexture(TextureTarget.Texture2D, 0);
     }
 
     private void DrawShadowMap(GL gl, List<DrawItem> draws, SceneSnapshot snapshot)
@@ -168,7 +180,7 @@ internal sealed class Live3DRenderer : IDisposable
     {
         var posed = m_draw.Pose(draw.Model, draw.Binding, draw.Actor, draw.Clip, draw.Time, draw.Previous,
             draw.PreviousWeight, snapshot.TickCount, draw.StoneAmount > 0.5f);
-        var yaw = ObliqueCamera.ArtisticYaw(draw.Actor.Facing, draw.Model.Mixamo || draw.Model.Dragon)
+        var yaw = ObliqueCamera.ArtisticYaw(draw.Actor.Facing, draw.Model.FacesPlusZ)
             + Live3DMount.ExtraYaw(draw.Actor, snapshot);
         var program = shadowPass ? m_shadowProgram : m_program;
         gl.Uniform3(gl.GetUniformLocation(program, "uActor"), (float)draw.Actor.X, (float)draw.Actor.Z, (float)draw.Actor.Y);
@@ -565,6 +577,12 @@ internal sealed class Live3DRenderer : IDisposable
         uniform sampler2D uShadowMap;
         out vec4 fragColor;
 
+        vec3 SafeNormalize(vec3 v, vec3 fallback) {
+            float len2 = dot(v, v);
+            if (len2 < 1e-8) return fallback;
+            return v * inversesqrt(len2);
+        }
+
         vec3 PerturbNormal(vec3 N, vec3 p, vec2 uv, vec3 mapSample, float scale) {
             vec3 dp1 = dFdx(p);
             vec3 dp2 = dFdy(p);
@@ -574,11 +592,15 @@ internal sealed class Live3DRenderer : IDisposable
             vec3 dp1perp = cross(N, dp1);
             vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
             vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
-            float invmax = inversesqrt(max(dot(T, T), dot(B, B)));
+            float len2 = max(dot(T, T), dot(B, B));
+            if (len2 < 1e-8) return N;
+            float invmax = inversesqrt(len2);
             mat3 TBN = mat3(T * invmax, B * invmax, N);
             vec3 n = mapSample * 2.0 - 1.0;
             n.xy *= scale;
-            return normalize(TBN * n);
+            vec3 r = TBN * n;
+            if (dot(r, r) < 1e-8) return N;
+            return SafeNormalize(r, N);
         }
 
         float DistributionGGX(float ndoth, float roughness) {
@@ -595,7 +617,7 @@ internal sealed class Live3DRenderer : IDisposable
         }
 
         vec3 FresnelSchlick(float vdoth, vec3 f0) {
-            return f0 + (1.0 - f0) * pow(1.0 - vdoth, 5.0);
+            return f0 + (1.0 - f0) * pow(max(1.0 - vdoth, 0.0), 5.0);
         }
 
         vec3 FresnelSchlickRoughness(float ndotv, vec3 f0, float roughness) {
@@ -654,7 +676,7 @@ internal sealed class Live3DRenderer : IDisposable
                 fragColor = vec4(uBaseColor.rgb * a, a);
                 return;
             }
-            vec3 n = normalize(vNrm);
+            vec3 n = SafeNormalize(vNrm, vec3(0.0, 1.0, 0.0));
             vec3 sampled = uHasTexture > 0.5 ? texture(uAlbedo, vUv).rgb : uBaseColor.rgb;
             vec3 albedo = pow(max(sampled * uTint, vec3(0.0)), vec3(2.2));
             if (uStone > 0.001) {
@@ -675,11 +697,11 @@ internal sealed class Live3DRenderer : IDisposable
             vec3 sky = uAmbient * vec3(0.72, 0.78, 0.92) + vec3(0.10, 0.12, 0.16);
             vec3 ground = uAmbient * vec3(0.38, 0.30, 0.24) + vec3(0.06, 0.04, 0.03);
             vec3 irradiance = mix(ground, sky, hemi);
-            vec3 l = normalize(uSunDir);
-            vec3 view = normalize(vec3(0.0, 0.18, 1.0));
+            vec3 l = SafeNormalize(uSunDir, vec3(0.0, 0.35, 1.0));
+            vec3 view = SafeNormalize(vec3(0.0, 0.18, 1.0), vec3(0.0, 0.0, 1.0));
             float ndotl = max(dot(n, l), 0.0);
             float ndotv = max(dot(n, view), 0.001);
-            vec3 h = normalize(l + view);
+            vec3 h = SafeNormalize(l + view, n);
             float ndoth = max(dot(n, h), 0.0);
             float vdoth = max(dot(view, h), 0.0);
             float D = DistributionGGX(ndoth, roughness);
@@ -695,7 +717,7 @@ internal sealed class Live3DRenderer : IDisposable
             vec3 lit = albedo * irradiance * (1.0 - metallic) + specularIbl;
             lit += (diffuse + spec) * sun * ndotl * shadow;
             float ndotvRim = max(dot(n, view), 0.0);
-            float rim = pow(1.0 - ndotvRim, 3.1) * uRimStrength * 0.28;
+            float rim = pow(max(1.0 - ndotvRim, 0.0), 3.1) * uRimStrength * 0.28;
             lit += uRimColor * rim;
             vec3 fragArcade = vec3(vWorld.x, uActor.z - vWorld.y, vWorld.z);
             for (int i = 0; i < 8; i++) {
@@ -709,7 +731,7 @@ internal sealed class Live3DRenderer : IDisposable
                 vec3 L = dist > 0.0001 ? -delta / dist : vec3(0.0, -1.0, 0.0);
                 vec3 Lp = vec3(L.x, -L.y, L.z);
                 float pNdotL = max(dot(n, Lp), 0.0);
-                vec3 pH = normalize(Lp + view);
+                vec3 pH = SafeNormalize(Lp + view, n);
                 float pD = DistributionGGX(max(dot(n, pH), 0.0), roughness);
                 float pG = GeometrySchlickGGX(ndotv, roughness) * GeometrySchlickGGX(pNdotL, roughness);
                 vec3 pF = FresnelSchlick(max(dot(view, pH), 0.0), f0);
@@ -718,9 +740,11 @@ internal sealed class Live3DRenderer : IDisposable
                 lit += (pDiff + pSpec) * uPointColor[i] * atten * pNdotL;
             }
             if (uFlash > 0.5) lit = mix(lit, vec3(1.0), 0.65);
+            if (any(isnan(lit)) || any(isinf(lit))) lit = vec3(0.45, 0.38, 0.32);
             lit = Aces(max(lit, vec3(0.0)) * 0.92);
             lit = pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2));
-            fragColor = vec4(lit, 1.0);
+            if (any(isnan(lit)) || any(isinf(lit))) lit = vec3(0.45, 0.38, 0.32);
+            fragColor = vec4(clamp(lit, 0.0, 1.0), 1.0);
         }
         """;
 

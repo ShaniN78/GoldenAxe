@@ -104,6 +104,9 @@ internal sealed class GlDevice : IDisposable
     private static GlDevice CreateTargets(IWindow window, GL gl, bool gles)
     {
         window.MakeCurrent();
+        gl.Disable(EnableCap.SampleAlphaToCoverage);
+        gl.Disable(EnableCap.SampleCoverage);
+        gl.Disable(EnableCap.Blend);
         var color = gl.GenTexture();
         gl.BindTexture(TextureTarget.Texture2D, color);
         unsafe
@@ -231,6 +234,8 @@ internal sealed class GlDevice : IDisposable
     public unsafe void ReadBgra(Span<int> destination)
     {
         MakeCurrent();
+        Gl.Disable(EnableCap.SampleAlphaToCoverage);
+        Gl.Disable(EnableCap.SampleCoverage);
         ResolveMsaa();
         Gl.BindFramebuffer(FramebufferTarget.Framebuffer, Framebuffer);
         Gl.ReadBuffer(ReadBufferMode.ColorAttachment0);

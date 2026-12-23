@@ -14,7 +14,9 @@ internal sealed class Live3DCompositor
             var alpha = (source >> 24) & 255;
             if (alpha <= 0)
                 continue;
-            destination[i] = alpha >= 255 ? source | unchecked((int)0xff000000) : BlendPremultiplied(destination[i], source);
+            // Fully covered actor interiors must stay opaque even if MSAA resolve
+            // writes 250–254. Partial edge coverage still blends with the stage.
+            destination[i] = alpha >= 250 ? (source & 0x00ffffff) | unchecked((int)0xff000000) : BlendPremultiplied(destination[i], source);
         }
     }
 

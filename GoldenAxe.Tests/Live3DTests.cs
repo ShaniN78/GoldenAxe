@@ -42,7 +42,7 @@ public class Live3DTests
         Assert.That(catalog.TryBind(ActorKind.Heninger, 0x1a)?.Model, Is.EqualTo("characters/heninger.glb"));
         Assert.That(catalog.TryBind(ActorKind.Skeleton, 0x71)?.Model, Is.EqualTo("characters/skeleton.glb"));
         Assert.That(catalog.TryBind(ActorKind.Skeleton, 0x6f)?.Model, Is.EqualTo("characters/armored_skeleton.glb"));
-        Assert.That(catalog.TryBind(ActorKind.RedDragon, 0x44)?.Model, Is.EqualTo("characters/dragon.glb"));
+        Assert.That(catalog.TryBind(ActorKind.RedDragon, 0x44)?.Model, Is.EqualTo("characters/red_dragon.glb"));
         Assert.That(catalog.TintFor(catalog.TryBind(ActorKind.Heninger, 0x1a), 0x1a)[0], Is.GreaterThan(0.9f));
         Assert.That(catalog.TintFor(catalog.TryBind(ActorKind.Heninger, 0x1f), 0x1f, stone: true)[0], Is.LessThan(0.7f));
 
@@ -57,21 +57,12 @@ public class Live3DTests
             Assert.That(model.Texture, Is.Not.Null, name + " missing baseColorTexture");
             Assert.That(model.Texture.Width, Is.EqualTo(name.Contains("ido") ? 2048 : 1024), name);
             Assert.That(model.Texture.Height, Is.EqualTo(name.Contains("ido") ? 2048 : 1024), name);
-            Assert.That(model.JointCount, Is.GreaterThanOrEqualTo(name.Contains("dragon") ? 75 : 28), name);
-            if (!name.Contains("dragon"))
-            {
-                if (name.Contains("ido"))
-                {
-                    foreach (var clip in new[] { "Idle", "Walk", "Run", "Jump", "Attack", "JumpAttack", "Dash", "Magic", "Hurt", "Sleep" })
-                        Assert.That(model.ClipIndex.ContainsKey(clip), Is.True, name + " missing " + clip);
-                }
-                else
-                {
-                    Assert.That(model.ClipIndex.ContainsKey("Walking"), Is.True, name + " missing Walking");
-                    Assert.That(model.ClipIndex.ContainsKey("Running"), Is.True, name + " missing Running");
-                }
+            var expectedJoints = name.Contains("red_dragon") ? 22 : name.Contains("dragon") ? 75 : name.Contains("chicken") ? 18 : 28;
+            Assert.That(model.JointCount, Is.GreaterThanOrEqualTo(expectedJoints), name);
+            foreach (var clip in ExpectedClips(name))
+                Assert.That(model.ClipIndex.ContainsKey(clip), Is.True, name + " missing " + clip);
+            if (!name.Contains("dragon") && !name.Contains("chicken"))
                 Assert.That(gltf.LogicalNodes.Any(n => n.Name == "mixamorig:RightHand"), Is.True, name);
-            }
         }
 
         foreach (var name in WeaponFiles)
@@ -161,11 +152,22 @@ public class Live3DTests
         "characters/ido.glb", "characters/tyris.glb", "characters/gilius.glb", "characters/death_adder.glb",
         "characters/heninger.glb", "characters/longmoan.glb", "characters/amazon.glb", "characters/bad_brother.glb",
         "characters/skeleton.glb", "characters/armored_skeleton.glb", "characters/knight.glb", "characters/thief_gnome.glb",
-        "characters/chicken_leg.glb", "characters/dragon.glb",
+        "characters/chicken_leg.glb", "characters/dragon.glb", "characters/red_dragon.glb",
         "characters/alex.glb", "characters/villager_man.glb", "characters/villager_woman.glb",
         "characters/villager_boy.glb", "characters/villager_girl.glb", "characters/king.glb",
         "characters/princess.glb"
     ];
+
+    private static string[] ExpectedClips(string name)
+    {
+        if (name.Contains("dragon") || name.Contains("chicken"))
+            return ["Idle", "Walk", "Run", "Attack", "Hurt"];
+        if (name.Contains("thief"))
+            return ["Idle", "Walk", "Run", "Jump", "Hurt", "Sleep"];
+        if (name.Contains("villager") || name.Contains("king") || name.Contains("princess"))
+            return ["Idle", "Walk", "Run", "Cry", "Hurt", "Sleep"];
+        return ["Idle", "Walk", "Run", "Jump", "Attack", "JumpAttack", "Dash", "Magic", "Hurt", "Sleep"];
+    }
 
     private static readonly string[] WeaponFiles =
     [
