@@ -29,7 +29,7 @@ public class Live3DBatch2Tests
     ];
 
     [Test]
-    public void Batch2GlbsLoadWithMeshes1024Textures28BoneRigsAndWalkRunClips()
+    public void Batch2GlbsLoadWithMeshes1024Textures28BoneRigsAndBakedClips()
     {
         var catalog = Catalog();
         foreach (var name in Batch2Files)
@@ -44,8 +44,11 @@ public class Live3DBatch2Tests
             Assert.That(model.Texture.Width, Is.EqualTo(1024), name);
             Assert.That(model.Texture.Height, Is.EqualTo(1024), name);
             Assert.That(model.JointCount, Is.EqualTo(28), name);
-            Assert.That(model.ClipIndex.ContainsKey("Walking"), Is.True, name + " missing Walking");
-            Assert.That(model.ClipIndex.ContainsKey("Running"), Is.True, name + " missing Running");
+            var clips = name.Contains("alex")
+                ? new[] { "Idle", "Walk", "Run", "Jump", "Attack", "JumpAttack", "Dash", "Magic", "Hurt", "Sleep" }
+                : new[] { "Idle", "Walk", "Run", "Cry", "Hurt", "Sleep" };
+            foreach (var clip in clips)
+                Assert.That(model.ClipIndex.ContainsKey(clip), Is.True, name + " missing " + clip);
             Assert.That(gltf.LogicalNodes.Any(n => n.Name == "mixamorig:RightHand"), Is.True, name);
         }
     }
@@ -332,7 +335,7 @@ public class Live3DBatch2Tests
     {
         var characters = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Assets", "3D", "characters"), "*.glb");
         var weapons = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Assets", "3D", "weapons"), "*.glb");
-        Assert.That(characters, Has.Length.EqualTo(21));
+        Assert.That(characters, Has.Length.EqualTo(22));
         Assert.That(weapons, Has.Length.EqualTo(8));
         foreach (var name in Batch2Files)
             Assert.That(File.Exists(Path.Combine(AppContext.BaseDirectory, "Assets", "3D", name)), Is.True, name);

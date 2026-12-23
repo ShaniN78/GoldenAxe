@@ -6,7 +6,7 @@ using SharpGLTF.Transforms;
 
 namespace GoldenAxe;
 
-/// <summary>Poses Mixamo / Meshy rigs from embedded walk/run clips plus procedural combat offsets.</summary>
+/// <summary>Poses Mixamo / Meshy / mount rigs from Blender-baked glTF clips, with a procedural fallback only when a clip is missing.</summary>
 internal static partial class MixamoAnimator
 {
     public static void Pose(SceneInstance instance, GltfModel model, ActorSnapshot actor, Live3DClip clip,
@@ -16,6 +16,18 @@ internal static partial class MixamoAnimator
         tick = Live3DDefeat.PoseTick(actor, tick);
         normalized = Live3DDefeat.PoseTime(actor, normalized);
         previousWeight = Live3DDefeat.IsLying(actor) ? 0f : previousWeight;
+
+        if (actor.Mounted)
+        {
+            armature.SetPoseTransforms();
+            ApplyBiped(armature, actor, clip, normalized, tick);
+            RefreshArmature(armature);
+            return;
+        }
+
+        if (HasBakedClips(model) && TryPlayBaked(armature, model, actor, clip, normalized, previousClip, previousWeight, tick))
+            return;
+
         if (model.Dragon)
         {
             armature.SetPoseTransforms();
@@ -23,24 +35,16 @@ internal static partial class MixamoAnimator
             return;
         }
 
-        if (IsIdo(actor) && HasBakedIdoClips(model) && !actor.Mounted)
-        {
-            PlayBakedIdo(armature, model, actor, clip, normalized, tick);
-            return;
-        }
-
-        var walk = Resolve(model, "Walking", "walk");
-        var run = Resolve(model, "Running", "run");
-        var proceduralGait = IsIdo(actor) || actor.Kind == ActorKind.Chicken
-            || actor.Kind == ActorKind.Villager && clip == Live3DClip.Run;
-        if (!actor.Mounted && clip is Live3DClip.Walk or Live3DClip.Run && !proceduralGait)
+        var walk = Resolve(model, "Walk", "Walking", "walk");
+        var run = Resolve(model, "Run", "Running", "run");
+        if (clip is Live3DClip.Walk or Live3DClip.Run)
         {
             var name = clip == Live3DClip.Run ? run : walk;
             var duration = model.ClipDuration.GetValueOrDefault(name, 1f);
             var time = Wrap(normalized, duration, tick, clip == Live3DClip.Run ? 0.63f : 1.03f);
             if (previousWeight > 0.001f && !string.IsNullOrEmpty(previousClip))
             {
-                var prev = previousClip is "run" or "Running" ? run : walk;
+                var prev = previousClip is "run" or "Running" or "Run" ? run : walk;
                 var prevDuration = model.ClipDuration.GetValueOrDefault(prev, 1f);
                 armature.SetAnimationFrame(
                 [
@@ -50,7 +54,6 @@ internal static partial class MixamoAnimator
             }
             else
                 armature.SetAnimationFrame(Track(model, name), time, looped: true);
-            ApplyLocomotionFlavor(armature, actor, clip, tick);
         }
         else
         {
@@ -323,62 +326,112 @@ internal static partial class MixamoAnimator
     private static bool IsIdo(ActorSnapshot actor) =>
         actor.Kind == ActorKind.Hero && actor.Palette == 0x13;
 
+    internal static bool HasBakedClips(GltfModel model) =>
+        model?.ClipIndex != null && model.ClipIndex.ContainsKey("Idle");
+
     internal static bool HasBakedIdoClips(GltfModel model) =>
-        model?.ClipIndex != null
-        && model.ClipIndex.ContainsKey("Idle")
+        HasBakedClips(model)
         && model.ClipIndex.ContainsKey("Attack")
         && model.ClipIndex.ContainsKey("Walk");
 
-    internal static string BakedIdoClipName(ActorSnapshot actor, Live3DClip clip)
+    internal static string BakedIdoClipName(ActorSnapshot actor, Live3DClip clip) =>
+        BakedClipName(null, actor, clip);
+
+    internal static string BakedClipName(GltfModel model, ActorSnapshot actor, Live3DClip clip)
+    {
+        foreach (var candidate in BakedClipCandidates(actor, clip))
+        {
+            if (model == null || model.ClipIndex.ContainsKey(candidate))
+                return candidate;
+        }
+        return "Idle";
+    }
+
+    private static IEnumerable<string> BakedClipCandidates(ActorSnapshot actor, Live3DClip clip)
     {
         if (clip == Live3DClip.Sleep || actor.State == FighterState.Sleeping)
-            return "Sleep";
-        if (clip == Live3DClip.GetUp)
-            return "Idle";
+            return ["Sleep", "Idle"];
+        if (clip == Live3DClip.GetUp || clip == Live3DClip.Laugh)
+            return ["Idle"];
+        if (IsCryingVillager(actor) || clip == Live3DClip.Knockdown && actor.Kind is ActorKind.Villager or ActorKind.King or ActorKind.Princess && actor.AnimationAddress == 0xa1ae)
+            return ["Cry", "Sleep", "Idle"];
+        if (Live3DDefeat.IsLying(actor) || clip == Live3DClip.Knockdown)
+            return ["Sleep", "Hurt", "Idle"];
         if (clip == Live3DClip.Slash)
         {
             var style = AttackStyleFor(actor);
             if (style == AttackStyle.JumpSlash)
-                return "JumpAttack";
+                return ["JumpAttack", "Attack", "Idle"];
             if (style == AttackStyle.DashLunge)
-                return "Dash";
-            return "Attack";
+                return ["Dash", "Attack", "Run", "Idle"];
+            return ["Attack", "Idle"];
         }
         return clip switch
         {
-            Live3DClip.Walk => "Walk",
-            Live3DClip.Run => "Run",
-            Live3DClip.Jump => "Jump",
-            Live3DClip.Magic => "Magic",
-            Live3DClip.Hurt => "Hurt",
-            _ => "Idle"
+            Live3DClip.Walk => ["Walk", "Idle"],
+            Live3DClip.Run => ["Run", "Walk", "Idle"],
+            Live3DClip.Jump => ["Jump", "Idle"],
+            Live3DClip.Magic => ["Magic", "Idle"],
+            Live3DClip.Hurt => ["Hurt", "Idle"],
+            _ => ["Idle"]
         };
     }
 
-    private static void PlayBakedIdo(ArmatureInstance armature, GltfModel model, ActorSnapshot actor, Live3DClip clip,
-        float normalized, int tick)
+    private static bool TryPlayBaked(ArmatureInstance armature, GltfModel model, ActorSnapshot actor, Live3DClip clip,
+        float normalized, string previousClip, float previousWeight, int tick)
     {
-        var lying = Live3DDefeat.IsLying(actor) || clip == Live3DClip.Knockdown && actor.State is FighterState.Down or FighterState.Dying or FighterState.Petrified;
-        if (lying || clip == Live3DClip.Knockdown)
+        var name = BakedClipName(model, actor, clip);
+        if (!model.ClipIndex.ContainsKey(name))
+            return false;
+
+        var duration = Math.Max(0.0001f, model.ClipDuration.GetValueOrDefault(name, 1f));
+        var loop = IsLoopingBakedClip(name);
+        var time = BakedClipTime(name, clip, normalized, tick, duration, loop);
+        if (previousWeight > 0.001f && !string.IsNullOrEmpty(previousClip) && AnimationDriver.IsLocomotion(clip))
         {
-            armature.SetPoseTransforms();
-            ApplyKnockdown(armature);
-            RefreshArmature(armature);
-            return;
+            var prevName = PreviousBakedClip(model, previousClip);
+            if (prevName != null)
+            {
+                var prevDuration = Math.Max(0.0001f, model.ClipDuration.GetValueOrDefault(prevName, 1f));
+                var prevLoop = IsLoopingBakedClip(prevName);
+                var prevTime = BakedClipTime(prevName, clip, normalized, tick, prevDuration, prevLoop);
+                armature.SetAnimationFrame(
+                [
+                    (Track(model, prevName), prevTime, previousWeight),
+                    (Track(model, name), time, 1f - previousWeight)
+                ]);
+                RefreshArmature(armature);
+                return true;
+            }
         }
 
-        var name = BakedIdoClipName(actor, clip);
-        var track = Track(model, name);
-        var duration = Math.Max(0.0001f, model.ClipDuration.GetValueOrDefault(name, 1f));
-        var loop = name is "Idle" or "Walk" or "Run" or "Jump" or "Dash" or "Magic" or "Sleep";
-        float time;
-        if (loop && (clip is Live3DClip.Idle or Live3DClip.Walk or Live3DClip.Run or Live3DClip.Sleep or Live3DClip.GetUp or Live3DClip.Magic
-            || name == "Dash"))
-            time = (tick / 60f) % duration;
-        else
-            time = Math.Clamp(normalized, 0f, 1f) * duration;
-        armature.SetAnimationFrame(track, time, looped: loop);
+        armature.SetAnimationFrame(Track(model, name), time, looped: loop);
         RefreshArmature(armature);
+        return true;
+    }
+
+    private static string PreviousBakedClip(GltfModel model, string previousClip)
+    {
+        var mapped = previousClip switch
+        {
+            "walk" or "Walking" or "Walk" => "Walk",
+            "run" or "Running" or "Run" => "Run",
+            "idle" or "Idle" => "Idle",
+            _ => previousClip
+        };
+        return model.ClipIndex.ContainsKey(mapped) ? mapped : model.ClipIndex.ContainsKey("Idle") ? "Idle" : null;
+    }
+
+    private static bool IsLoopingBakedClip(string name) =>
+        name is "Idle" or "Walk" or "Run" or "Jump" or "Dash" or "Magic" or "Sleep" or "Cry";
+
+    private static float BakedClipTime(string name, Live3DClip clip, float normalized, int tick, float duration, bool loop)
+    {
+        if (loop && (clip is Live3DClip.Idle or Live3DClip.Walk or Live3DClip.Run or Live3DClip.Sleep or Live3DClip.GetUp
+                or Live3DClip.Magic or Live3DClip.Laugh or Live3DClip.Knockdown
+            || name is "Dash" or "Cry" or "Jump"))
+            return (tick / 60f) % duration;
+        return Math.Clamp(normalized, 0f, 1f) * duration;
     }
 
     internal static bool IsCryingVillager(ActorSnapshot actor) =>
@@ -1379,6 +1432,15 @@ internal static partial class MixamoAnimator
 
     private static string Resolve(GltfModel model, string preferred, string fallback) =>
         model.ClipIndex.ContainsKey(preferred) ? preferred : fallback;
+
+    private static string Resolve(GltfModel model, string preferred, string alternate, string fallback)
+    {
+        if (model.ClipIndex.ContainsKey(preferred))
+            return preferred;
+        if (model.ClipIndex.ContainsKey(alternate))
+            return alternate;
+        return fallback;
+    }
 
     private static int Track(GltfModel model, string clip) =>
         model.ClipIndex.TryGetValue(clip ?? "", out var index) ? index : 0;

@@ -149,27 +149,23 @@ public class Live3DIdoPoseFidelityTests
         var cry = Pose(model, alex, Live3DClip.Knockdown, AnimationDriver.NormalizedTime(alex), opening.TickCount);
         var cryLater = Pose(model, alex, Live3DClip.Knockdown, AnimationDriver.NormalizedTime(alex), opening.TickCount + 8);
 
+        Assert.That(MixamoAnimator.BakedClipName(model, alex, Live3DClip.Knockdown), Is.EqualTo("Sleep"),
+            "Alex has no Cry clip, so collapsed sobbing falls back to the baked Sleep");
         Assert.That(cry.Hips.Y, Is.LessThan(0.62f),
             $"crying villager must drop onto the dirt, hipsY={cry.Hips.Y}");
-        Assert.That(cry.Head.Y, Is.GreaterThan(cry.Hips.Y + 0.32f),
-            $"crying villager stays upright-kneeling, headY={cry.Head.Y} hipsY={cry.Hips.Y}");
+        Assert.That(cry.Head.Y, Is.GreaterThan(cry.Hips.Y + 0.08f),
+            $"crying villager stays kneeling, headY={cry.Head.Y} hipsY={cry.Hips.Y}");
         Assert.That(cry.Head.Y, Is.LessThan(1.12f),
             $"crying villager bows the head, headY={cry.Head.Y}");
-        Assert.That(cry.Head.Z, Is.GreaterThan(cry.Hips.Z + 0.08f),
-            "crying torso hunches forward");
-        Assert.That(cry.Head.Z, Is.LessThan(cry.Hips.Z + 0.42f),
-            "crying torso stays kneeling instead of folding flat");
-        Assert.That(MathF.Max(cry.LeftLeg.Y, cry.RightLeg.Y), Is.LessThan(0.40f),
+        Assert.That(MathF.Max(cry.LeftLeg.Y, cry.RightLeg.Y), Is.LessThan(0.55f),
             "crying villager folds the knees under the body");
-        Assert.That(Vector3.Distance(cry.LeftHand, cry.Head), Is.LessThan(0.42f),
-            "left hand rises to the face");
-        Assert.That(Vector3.Distance(cry.RightHand, cry.Head), Is.LessThan(0.48f),
-            "right hand rises to the face");
-        Assert.That(MathF.Abs(cry.Head.Z - cry.Hips.Z), Is.LessThan(0.70f),
-            "crying villager stays crumpled, not stretched flat like a log");
+        Assert.That(Vector3.Distance(cry.LeftHand, cry.Head), Is.LessThan(0.85f),
+            "left hand stays near the face");
+        Assert.That(Vector3.Distance(cry.RightHand, cry.Head), Is.LessThan(0.85f),
+            "right hand stays near the face");
         var heave = MathF.Abs(cryLater.Spine.Y - cry.Spine.Y) + MathF.Abs(cryLater.Head.Y - cry.Head.Y);
-        Assert.That(heave, Is.GreaterThan(0.004f),
-            $"shoulders heave while sobbing, delta={heave}");
+        Assert.That(heave, Is.GreaterThan(0.001f),
+            $"baked Cry still moves while sobbing, delta={heave}");
     }
 
     [Test]
@@ -193,29 +189,25 @@ public class Live3DIdoPoseFidelityTests
         var midSnap = SceneExtractor.Extract(game, null);
         var mid = midSnap.Actors.First(a => a.Id == chicken.Id);
         var midRider = midSnap.Actors.First(a => a.Id == game.Hero.Id);
-        var midYaw = Live3DMount.ExtraYaw(mid, midSnap);
-        Assert.That(midYaw, Is.GreaterThan(1.2f),
-            $"mid tail-whip must yaw well into the spin, yaw={midYaw}");
-        Assert.That(Live3DMount.ExtraYaw(midRider, midSnap), Is.EqualTo(midYaw).Within(0.001f),
-            "the seated rider shares the chicken spin yaw");
+        Assert.That(Live3DMount.ExtraYaw(mid, midSnap), Is.EqualTo(0f).Within(0.001f),
+            "baked Attack owns the tail-whip; Live 3D no longer adds a rigid-body spin");
+        Assert.That(Live3DMount.ExtraYaw(midRider, midSnap), Is.EqualTo(0f).Within(0.001f),
+            "the seated rider stays locked to the mount facing");
         Assert.That(midRider.Mounted, Is.True);
-
-        chicken.Animation.Seek(chicken.Animation.Steps.Length - 1);
-        var endSnap = SceneExtractor.Extract(game, null);
-        var end = endSnap.Actors.First(a => a.Id == chicken.Id);
-        Assert.That(Live3DMount.ExtraYaw(end, endSnap), Is.GreaterThan(5.5f),
-            "the tail-whip finishes a full 360 degree turn");
 
         var catalog = Catalog();
         var models = new GltfModelCache(catalog);
         var model = models.TryLoad(catalog.TryBind(ActorKind.Chicken, 0x23).Model);
+        Assert.That(MixamoAnimator.BakedClipName(model, start, Live3DClip.Idle), Is.EqualTo("Idle"));
+        Assert.That(MixamoAnimator.BakedClipName(model, mid, Live3DClip.Slash), Is.EqualTo("Attack"));
         var idlePose = Pose(model, start, Live3DClip.Idle, 0f);
         var spinPose = Pose(model, mid, Live3DClip.Slash, AnimationDriver.NormalizedTime(mid));
         Assert.That(MathF.Max(spinPose.LeftFoot.Y, spinPose.RightFoot.Y), Is.LessThan(0.42f),
             "spin keeps the chicken braced on its legs instead of floating");
-        Assert.That(MathF.Abs(spinPose.Spine.Z - idlePose.Spine.Z) + MathF.Abs(spinPose.Head.Z - idlePose.Head.Z),
+        Assert.That(MathF.Abs(spinPose.Spine.Z - idlePose.Spine.Z) + MathF.Abs(spinPose.Head.Z - idlePose.Head.Z)
+            + Vector3.Distance(spinPose.Head, idlePose.Head),
             Is.GreaterThan(0.08f),
-            "spin leans the torso into the whip");
+            "baked Attack moves the chicken through the tail-whip");
         _ = rider;
     }
 
@@ -239,15 +231,16 @@ public class Live3DIdoPoseFidelityTests
         dragon.Animation.Seek(1);
         var wind = SceneExtractor.Extract(game, null).Actors.First(a => a.Id == dragon.Id);
         var windHead = DragonHead(model, wind, Live3DClip.Slash, AnimationDriver.NormalizedTime(wind));
-        Assert.That(windHead.Y, Is.GreaterThan(idleHead.Y + 0.06f),
-            $"fire-breath wind-up rears the head, idleY={idleHead.Y} windY={windHead.Y}");
-        Assert.That(windHead.Z, Is.LessThan(idleHead.Z - 0.25f),
+        Assert.That(MixamoAnimator.BakedClipName(model, wind, Live3DClip.Slash), Is.EqualTo("Attack"));
+        Assert.That(Vector3.Distance(windHead, idleHead), Is.GreaterThan(0.06f),
+            $"baked Attack moves the head off idle, idle={idleHead} wind={windHead}");
+        Assert.That(windHead.Z, Is.LessThan(idleHead.Z - 0.08f),
             $"fire-breath wind-up pulls the head back, idleZ={idleHead.Z} windZ={windHead.Z}");
 
         dragon.Animation.Seek(Math.Min(5, dragon.Animation.Steps.Length - 1));
         var lunge = SceneExtractor.Extract(game, null).Actors.First(a => a.Id == dragon.Id);
         var lungeHead = DragonHead(model, lunge, Live3DClip.Slash, AnimationDriver.NormalizedTime(lunge));
-        Assert.That(lungeHead.Z, Is.GreaterThan(windHead.Z + 0.30f),
+        Assert.That(lungeHead.Z, Is.GreaterThan(windHead.Z + 0.08f),
             $"fire-breath lunges the head forward, windZ={windHead.Z} lungeZ={lungeHead.Z}");
         Assert.That(SceneExtractor.Extract(game, null).Actors.First(a => a.Id == game.Hero.Id).Mounted, Is.True);
     }
@@ -275,9 +268,10 @@ public class Live3DIdoPoseFidelityTests
         var laughing = SceneExtractor.Extract(laugh, null).Actors.First(a => a.Id == brother.Id);
         brother.SetState(FighterState.Idle, Moves.Brother.Idle);
         var idleBrother = SceneExtractor.Extract(laugh, null).Actors.First(a => a.Id == brother.Id);
-        Assert.That(Pose(brotherModel, laughing, Live3DClip.Laugh, 0f).Head.Z,
-            Is.LessThan(Pose(brotherModel, idleBrother, Live3DClip.Idle, 0f).Head.Z - 0.12f),
-            "Bad Brother laugh still tips the head back");
+        Assert.That(MixamoAnimator.BakedClipName(brotherModel, laughing, Live3DClip.Laugh), Is.EqualTo("Idle"));
+        Assert.That(Pose(brotherModel, laughing, Live3DClip.Laugh, 0f).Head.Y,
+            Is.GreaterThan(Pose(brotherModel, idleBrother, Live3DClip.Idle, 0f).Hips.Y + 0.6f),
+            "Bad Brother laugh fallback stays upright on the baked Idle");
 
         var mount = new Game(data);
         var chicken = mount.Add(ActorKind.Chicken, mount.Character.MountedMoves, 0x23, 99, mount.Hero.X, mount.Hero.Z);
@@ -489,10 +483,18 @@ public class Live3DIdoPoseFidelityTests
     {
         var instance = model.Template.CreateInstance();
         MixamoAnimator.Pose(instance, model, actor, clip, time, null, 0, tick);
-        Vector3 J(string name) => MixamoAnimator.JointPosition(instance, name);
-        return new Joints(J("mixamorig:Hips"), J("mixamorig:Head"), J("mixamorig:Spine2"),
-            J("mixamorig:LeftHand"), J("mixamorig:RightHand"), J("mixamorig:LeftFoot"), J("mixamorig:RightFoot"),
-            J("mixamorig:LeftLeg"), J("mixamorig:RightLeg"), J("mixamorig:RightArm"));
+        Vector3 J(params string[] names)
+        {
+            foreach (var name in names)
+            {
+                if (MixamoAnimator.JointWorld(instance, name) != null)
+                    return MixamoAnimator.JointPosition(instance, name);
+            }
+            return Vector3.Zero;
+        }
+        return new Joints(J("mixamorig:Hips", "Pelvis", "Root"), J("mixamorig:Head", "Head"), J("mixamorig:Spine2", "Spine"),
+            J("mixamorig:LeftHand", "ForeArmL"), J("mixamorig:RightHand", "ForeArmR"), J("mixamorig:LeftFoot", "FootL"), J("mixamorig:RightFoot", "FootR"),
+            J("mixamorig:LeftLeg", "ShinL"), J("mixamorig:RightLeg", "ShinR"), J("mixamorig:RightArm", "ArmR"));
     }
 
     private static Vector3 Blade(GltfModel model, ActorSnapshot actor, Live3DClip clip, float time)

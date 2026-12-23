@@ -39,6 +39,7 @@ internal sealed class GltfModel
     public bool Mixamo;
     public bool Dragon;
     public bool Skinned;
+    public bool FacesPlusZ => Mixamo || Dragon || Skinned;
 }
 
 /// <summary>Loads rigged GLB files once and keeps CPU mesh + runtime templates in memory.</summary>
@@ -186,7 +187,7 @@ internal sealed class GltfModelCache
             ]);
         }
         else
-            armature.SetAnimationFrame(track, time, looped: clip is "idle" or "walk" or "run" or "Walking" or "Running");
+            armature.SetAnimationFrame(track, time, looped: clip is "idle" or "walk" or "run" or "Walking" or "Running" or "Idle" or "Walk" or "Run" or "Jump" or "Dash" or "Magic" or "Sleep" or "Cry");
     }
 
     public static void Skin(GltfPrimitive primitive, IReadOnlyList<Matrix4x4> bones, Span<float> outPositions, Span<float> outNormals, float scale = 1f)

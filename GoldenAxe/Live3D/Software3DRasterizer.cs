@@ -91,7 +91,7 @@ internal sealed class Software3DRasterizer
         Live3DDepthBand band)
     {
         var posed = m_draw.Pose(model, binding, actor, clip, time, previous, previousWeight, snapshot.TickCount, stoneAmount > 0.5f);
-        var yaw = ObliqueCamera.ArtisticYaw(actor.Facing, model.Mixamo || model.Dragon)
+        var yaw = ObliqueCamera.ArtisticYaw(actor.Facing, model.FacesPlusZ)
             + Live3DMount.ExtraYaw(actor, snapshot);
         foreach (var primitive in posed)
         {

@@ -59,7 +59,7 @@ internal sealed class Live3DPresenter : IDisposable
                          "characters/ido.glb", "characters/tyris.glb", "characters/gilius.glb", "characters/death_adder.glb",
                          "characters/heninger.glb", "characters/longmoan.glb", "characters/amazon.glb", "characters/bad_brother.glb",
                          "characters/skeleton.glb", "characters/armored_skeleton.glb", "characters/knight.glb", "characters/thief_gnome.glb",
-                         "characters/chicken_leg.glb", "characters/dragon.glb",
+                         "characters/chicken_leg.glb", "characters/dragon.glb", "characters/red_dragon.glb",
                          "characters/alex.glb", "characters/villager_man.glb", "characters/villager_woman.glb",
                          "characters/villager_boy.glb", "characters/villager_girl.glb",
                          "characters/king.glb", "characters/princess.glb"

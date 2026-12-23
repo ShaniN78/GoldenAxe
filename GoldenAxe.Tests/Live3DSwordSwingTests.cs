@@ -182,9 +182,10 @@ public class Live3DSwordSwingTests
         brother.SetState(FighterState.Idle, Moves.Brother.Idle);
         var idle = SceneExtractor.Extract(laugh, null).Actors.First(a => a.Id == brother.Id);
         MixamoAnimator.Pose(idleInstance, brotherModel, idle, Live3DClip.Idle, 0, null, 0, 0);
-        Assert.That(MixamoAnimator.JointPosition(laughInstance, "mixamorig:HeadTop_End").Z,
-            Is.LessThan(MixamoAnimator.JointPosition(idleInstance, "mixamorig:HeadTop_End").Z - 0.12f),
-            "Bad Brother laugh must still tip the head back");
+        Assert.That(MixamoAnimator.BakedClipName(brotherModel, laughing, Live3DClip.Laugh), Is.EqualTo("Idle"));
+        Assert.That(MixamoAnimator.JointPosition(laughInstance, "mixamorig:Head").Y,
+            Is.GreaterThan(MixamoAnimator.JointPosition(laughInstance, "mixamorig:Hips").Y + 0.5f),
+            "Bad Brother laugh fallback stays upright on the baked Idle");
 
         brother.Facing = -1;
         brother.SetState(FighterState.Attacking, Moves.Brother.Attacks[0], attack: true);
