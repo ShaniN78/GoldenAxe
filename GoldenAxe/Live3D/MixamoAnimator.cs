@@ -147,6 +147,19 @@ internal static partial class MixamoAnimator
     {
         double x = 0, y = 0, z = 0;
         var n = 0;
+        var packed = model.JointPalmVerts != null && (uint)joint < (uint)model.JointPalmVerts.Length
+            ? model.JointPalmVerts[joint]
+            : null;
+        if (packed != null)
+        {
+            for (var i = 0; i < packed.Length; i += 2)
+            {
+                var prim = model.Primitives[packed[i]];
+                AccumulatePalmVertex(prim, packed[i + 1], bones, ref x, ref y, ref z, ref n);
+            }
+            return n == 0 ? Vector3.Zero : new Vector3((float)(x / n), (float)(y / n), (float)(z / n));
+        }
+
         foreach (var prim in model.Primitives)
         {
             if (prim.Joints == null || prim.Weights == null)
@@ -162,28 +175,34 @@ internal static partial class MixamoAnimator
                 }
                 if (influence < 0.45f)
                     continue;
-                var src = new Vector3(prim.Positions[i * 3], prim.Positions[i * 3 + 1], prim.Positions[i * 3 + 2]);
-                var skinned = Vector3.Zero;
-                var wsum = 0f;
-                for (var k = 0; k < 4; k++)
-                {
-                    var w = prim.Weights[i * 4 + k];
-                    if (w <= 0)
-                        continue;
-                    var j = prim.Joints[i * 4 + k];
-                    var m = j >= 0 && j < bones.Count ? bones[j] : Matrix4x4.Identity;
-                    skinned += Vector3.Transform(src, m) * w;
-                    wsum += w;
-                }
-                if (wsum > 0)
-                    skinned /= wsum;
-                x += skinned.X;
-                y += skinned.Y;
-                z += skinned.Z;
-                n++;
+                AccumulatePalmVertex(prim, i, bones, ref x, ref y, ref z, ref n);
             }
         }
         return n == 0 ? Vector3.Zero : new Vector3((float)(x / n), (float)(y / n), (float)(z / n));
+    }
+
+    private static void AccumulatePalmVertex(GltfPrimitive prim, int i, IReadOnlyList<Matrix4x4> bones,
+        ref double x, ref double y, ref double z, ref int n)
+    {
+        var src = new Vector3(prim.Positions[i * 3], prim.Positions[i * 3 + 1], prim.Positions[i * 3 + 2]);
+        var skinned = Vector3.Zero;
+        var wsum = 0f;
+        for (var k = 0; k < 4; k++)
+        {
+            var w = prim.Weights[i * 4 + k];
+            if (w <= 0)
+                continue;
+            var j = prim.Joints[i * 4 + k];
+            var m = j >= 0 && j < bones.Count ? bones[j] : Matrix4x4.Identity;
+            skinned += Vector3.Transform(src, m) * w;
+            wsum += w;
+        }
+        if (wsum > 0)
+            skinned /= wsum;
+        x += skinned.X;
+        y += skinned.Y;
+        z += skinned.Z;
+        n++;
     }
 
     private static void ApplyBiped(ArmatureInstance armature, ActorSnapshot actor, Live3DClip clip, float t, int tick)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using Silk.NET.OpenGL;
 
 namespace GoldenAxe;
@@ -14,11 +15,15 @@ internal sealed class Live3DRenderer : IDisposable
     private readonly AnimationDriver m_driver = new();
     private readonly Live3DActorDraw m_draw;
     private readonly Dictionary<GltfTexture, uint> m_textures = new();
+    private readonly Dictionary<GltfPrimitive, GpuMesh> m_meshes = new();
+    private readonly List<DrawItem> m_draws = [];
+    private readonly List<List<PosedPrimitive>> m_posed = [];
     private readonly uint m_program;
     private readonly uint m_shadowProgram;
     private readonly uint m_vao;
     private readonly uint m_vbo;
     private readonly uint m_ebo;
+    private readonly uint m_boneUbo;
     private readonly uint m_white;
     private readonly uint m_flatNormal;
     private readonly uint m_defaultMr;
@@ -28,8 +33,13 @@ internal sealed class Live3DRenderer : IDisposable
     private readonly int[] m_pointRadius = new int[LightingRig.MaxPointLights];
     private readonly int[] m_pointIntensity = new int[LightingRig.MaxPointLights];
     private readonly int m_sunDir, m_sunColor, m_ambient, m_rimColor, m_rimStrength, m_pointCount;
+    private readonly ColorLocs m_color;
+    private readonly ShadowLocs m_shadow;
+    private readonly float[] m_boneFloats = new float[MaxBones * 16];
+    private readonly float[] m_blobVerts = new float[22 * 8];
     private float[] m_vertices = new float[32768];
     private bool m_disposed;
+    private const int MaxBones = 96;
 
     public Live3DRenderer(GlDevice device, Assets3DCatalog catalog, GltfModelCache models)
     {
@@ -40,11 +50,19 @@ internal sealed class Live3DRenderer : IDisposable
         m_readback = new int[GlDevice.Width * GlDevice.Height];
         device.MakeCurrent();
         var gl = device.Gl;
-        m_program = device.Compile(device.Header() + VertexSource, device.Header() + FragmentSource);
-        m_shadowProgram = device.Compile(device.Header() + ShadowVertex, device.Header() + ShadowFragment);
+        m_program = device.Compile(device.Header() + SkinPrelude + VertexSource, device.Header() + FragmentSource);
+        m_shadowProgram = device.Compile(device.Header() + SkinPrelude + ShadowVertex, device.Header() + ShadowFragment);
         m_vao = gl.GenVertexArray();
         m_vbo = gl.GenBuffer();
         m_ebo = gl.GenBuffer();
+        m_boneUbo = gl.GenBuffer();
+        gl.BindBuffer(BufferTargetARB.UniformBuffer, m_boneUbo);
+        unsafe
+        {
+            gl.BufferData(BufferTargetARB.UniformBuffer, (nuint)(MaxBones * 16 * sizeof(float)), null, BufferUsageARB.DynamicDraw);
+        }
+        BindBoneBlock(gl, m_program);
+        BindBoneBlock(gl, m_shadowProgram);
         m_white = CreateSolid(gl, 255, 255, 255, 255);
         m_flatNormal = CreateSolid(gl, 128, 128, 255, 255);
         m_defaultMr = CreateSolid(gl, 0, 255, 255, 255);
@@ -61,11 +79,32 @@ internal sealed class Live3DRenderer : IDisposable
             m_pointRadius[i] = gl.GetUniformLocation(m_program, "uPointRadius[" + i + "]");
             m_pointIntensity[i] = gl.GetUniformLocation(m_program, "uPointIntensity[" + i + "]");
         }
+        m_color = ColorLocs.Capture(gl, m_program);
+        m_shadow = ShadowLocs.Capture(gl, m_shadowProgram);
+        for (var i = 0; i < MaxBones; i++)
+            WriteIdentity(m_boneFloats, i);
     }
 
     public int[] Readback => m_readback;
 
     public int OpaquePixels { get; private set; }
+
+    /// <summary>Uploads cached meshes and PBR maps so the first combat spawn does not hitch.</summary>
+    internal void WarmLoadedModels()
+    {
+        m_device.MakeCurrent();
+        var gl = m_device.Gl;
+        foreach (var model in m_models.Loaded)
+        {
+            foreach (var primitive in model.Primitives)
+            {
+                Mesh(gl, primitive, skinned: model.Skinned);
+                Texture(gl, primitive.BaseColorTexture, m_white);
+                Texture(gl, primitive.NormalTexture, m_flatNormal);
+                Texture(gl, primitive.MetallicRoughnessTexture, m_defaultMr);
+            }
+        }
+    }
 
     internal static string FragmentSource => FragmentShader;
 
@@ -106,7 +145,8 @@ internal sealed class Live3DRenderer : IDisposable
     {
         m_device.MakeCurrent();
         var gl = m_device.Gl;
-        var draws = new List<DrawItem>();
+        m_draws.Clear();
+        m_posed.Clear();
         foreach (var band in Live3DDepth.AssignBands(snapshot.Actors))
         {
             var actor = band.Actor;
@@ -122,14 +162,17 @@ internal sealed class Live3DRenderer : IDisposable
             var previous = driven.WeightFromPrevious > 0 ? AnimationDriver.ClipName(m_driver.PreviousClip(actor.Id)) : null;
             var clay = binding.StonePalettes.Contains(actor.Palette);
             var stoneAmount = clay ? 1f : Live3DDefeat.StoneAmount(actor, snapshot.TickCount);
-            draws.Add(new DrawItem(actor, model, binding, driven.Clip, previous, driven.WeightFromPrevious,
+            var item = new DrawItem(actor, model, binding, driven.Clip, previous, driven.WeightFromPrevious,
                 Live3DDefeat.PoseTime(actor, AnimationDriver.NormalizedTime(actor)),
-                m_catalog.TintFor(binding, actor.Palette, clay), stoneAmount, band));
+                m_catalog.TintFor(binding, actor.Palette, clay), stoneAmount, band);
+            m_draws.Add(item);
+            m_posed.Add(m_draw.Pose(model, binding, actor, item.Clip, item.Time, item.Previous,
+                item.PreviousWeight, snapshot.TickCount, stoneAmount > 0.5f, skinOnCpu: false));
         }
 
         UnbindShadowSampler(gl);
         if (m_device.ShadowFramebuffer != 0)
-            DrawShadowMap(gl, draws, snapshot);
+            DrawShadowMap(gl, snapshot);
 
         gl.BindFramebuffer(FramebufferTarget.Framebuffer, m_device.DrawFramebuffer);
         gl.Viewport(0, 0, GlDevice.Width, GlDevice.Height);
@@ -147,8 +190,8 @@ internal sealed class Live3DRenderer : IDisposable
 
         gl.UseProgram(m_program);
         SetCommonUniforms(gl, snapshot);
-        foreach (var draw in draws)
-            DrawActor(gl, draw, snapshot, shadowPass: false);
+        for (var i = 0; i < m_draws.Count; i++)
+            DrawActor(gl, m_draws[i], m_posed[i], snapshot, shadowPass: false);
 
         UnbindShadowSampler(gl);
         m_device.ReadBgra(m_readback);
@@ -162,7 +205,7 @@ internal sealed class Live3DRenderer : IDisposable
         gl.BindTexture(TextureTarget.Texture2D, 0);
     }
 
-    private void DrawShadowMap(GL gl, List<DrawItem> draws, SceneSnapshot snapshot)
+    private void DrawShadowMap(GL gl, SceneSnapshot snapshot)
     {
         gl.BindFramebuffer(FramebufferTarget.Framebuffer, m_device.ShadowFramebuffer);
         gl.Viewport(0, 0, GlDevice.ShadowSize, GlDevice.ShadowSize);
@@ -171,111 +214,156 @@ internal sealed class Live3DRenderer : IDisposable
         gl.DepthFunc(DepthFunction.Lequal);
         gl.Disable(EnableCap.CullFace);
         gl.UseProgram(m_shadowProgram);
-        gl.Uniform1(gl.GetUniformLocation(m_shadowProgram, "uScale"), Live3DCameraTuner.Scale);
-        foreach (var draw in draws)
-            DrawActor(gl, draw, snapshot, shadowPass: true);
+        gl.Uniform1(m_shadow.Scale, Live3DCameraTuner.Scale);
+        for (var i = 0; i < m_draws.Count; i++)
+            DrawActor(gl, m_draws[i], m_posed[i], snapshot, shadowPass: true);
     }
 
-    private void DrawActor(GL gl, DrawItem draw, SceneSnapshot snapshot, bool shadowPass)
+    private void DrawActor(GL gl, DrawItem draw, List<PosedPrimitive> posed, SceneSnapshot snapshot, bool shadowPass)
     {
-        var posed = m_draw.Pose(draw.Model, draw.Binding, draw.Actor, draw.Clip, draw.Time, draw.Previous,
-            draw.PreviousWeight, snapshot.TickCount, draw.StoneAmount > 0.5f);
         var yaw = ObliqueCamera.ArtisticYaw(draw.Actor.Facing, draw.Model.FacesPlusZ)
             + Live3DMount.ExtraYaw(draw.Actor, snapshot);
-        var program = shadowPass ? m_shadowProgram : m_program;
-        gl.Uniform3(gl.GetUniformLocation(program, "uActor"), (float)draw.Actor.X, (float)draw.Actor.Z, (float)draw.Actor.Y);
-        gl.Uniform1(gl.GetUniformLocation(program, "uYaw"), yaw);
-        gl.Uniform1(gl.GetUniformLocation(program, "uGround"), (float)draw.Actor.Ground);
-        if (!shadowPass)
+        if (shadowPass)
         {
-            gl.Uniform3(gl.GetUniformLocation(program, "uTint"), draw.Tint[0], draw.Tint[1], draw.Tint[2]);
-            gl.Uniform1(gl.GetUniformLocation(program, "uFlash"), draw.Actor.Flash > 0 ? 1f : 0f);
-            gl.Uniform1(gl.GetUniformLocation(program, "uStone"), draw.StoneAmount);
-            gl.Uniform1(gl.GetUniformLocation(program, "uBandFar"), draw.Band.FarNdc);
-            gl.Uniform1(gl.GetUniformLocation(program, "uBandNear"), draw.Band.NearNdc);
+            gl.Uniform3(m_shadow.Actor, (float)draw.Actor.X, (float)draw.Actor.Z, (float)draw.Actor.Y);
+            gl.Uniform1(m_shadow.Yaw, yaw);
+        }
+        else
+        {
+            gl.Uniform3(m_color.Actor, (float)draw.Actor.X, (float)draw.Actor.Z, (float)draw.Actor.Y);
+            gl.Uniform1(m_color.Yaw, yaw);
+            gl.Uniform1(m_color.Ground, (float)draw.Actor.Ground);
+            gl.Uniform3(m_color.Tint, draw.Tint[0], draw.Tint[1], draw.Tint[2]);
+            gl.Uniform1(m_color.Flash, draw.Actor.Flash > 0 ? 1f : 0f);
+            gl.Uniform1(m_color.Stone, draw.StoneAmount);
+            gl.Uniform1(m_color.BandFar, draw.Band.FarNdc);
+            gl.Uniform1(m_color.BandNear, draw.Band.NearNdc);
         }
 
-        gl.BindVertexArray(m_vao);
+        UploadBones(gl, m_draw.Bones(draw.Actor.Id));
         foreach (var primitive in posed)
         {
             if (shadowPass && primitive.Trail)
                 continue;
-            var count = primitive.Positions.Length / 3;
-            EnsureVertices(count * 8);
-            for (var i = 0; i < count; i++)
+            if (primitive.GpuSkin)
             {
-                m_vertices[i * 8] = primitive.Positions[i * 3];
-                m_vertices[i * 8 + 1] = primitive.Positions[i * 3 + 1];
-                m_vertices[i * 8 + 2] = primitive.Positions[i * 3 + 2];
-                m_vertices[i * 8 + 3] = primitive.Normals[i * 3];
-                m_vertices[i * 8 + 4] = primitive.Normals[i * 3 + 1];
-                m_vertices[i * 8 + 5] = primitive.Normals[i * 3 + 2];
-                m_vertices[i * 8 + 6] = primitive.Uvs != null && primitive.Uvs.Length > i * 2 + 1 ? primitive.Uvs[i * 2] : 0;
-                m_vertices[i * 8 + 7] = primitive.Uvs != null && primitive.Uvs.Length > i * 2 + 1 ? primitive.Uvs[i * 2 + 1] : 0;
+                DrawSkinned(gl, draw, primitive, shadowPass);
+                continue;
             }
-            if (!shadowPass)
-            {
-                if (primitive.Trail)
-                {
-                    gl.Enable(EnableCap.Blend);
-                    gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
-                    gl.DepthMask(false);
-                    gl.Uniform3(gl.GetUniformLocation(program, "uTint"), 1f, 1f, 1f);
-                }
-                gl.Uniform4(gl.GetUniformLocation(program, "uBaseColor"),
-                    primitive.BaseColor.X, primitive.BaseColor.Y, primitive.BaseColor.Z, primitive.BaseColor.W);
-                gl.Uniform1(gl.GetUniformLocation(program, "uHasTexture"), primitive.Texture != null ? 1f : 0f);
-                gl.Uniform1(gl.GetUniformLocation(program, "uMetal"), primitive.Metal ? 1f : 0f);
-                gl.Uniform1(gl.GetUniformLocation(program, "uTrail"), primitive.Trail ? 1f : 0f);
-                gl.Uniform1(gl.GetUniformLocation(program, "uNormalScale"), primitive.NormalScale);
-                gl.Uniform1(gl.GetUniformLocation(program, "uMetallicFactor"), primitive.MetallicFactor);
-                gl.Uniform1(gl.GetUniformLocation(program, "uRoughnessFactor"), primitive.RoughnessFactor);
-                gl.ActiveTexture(TextureUnit.Texture0);
-                gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.Texture, m_white));
-                gl.Uniform1(gl.GetUniformLocation(program, "uAlbedo"), 0);
-                gl.ActiveTexture(TextureUnit.Texture1);
-                gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.NormalTexture, m_flatNormal));
-                gl.Uniform1(gl.GetUniformLocation(program, "uNormalMap"), 1);
-                gl.ActiveTexture(TextureUnit.Texture2);
-                gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.MetallicRoughnessTexture, m_defaultMr));
-                gl.Uniform1(gl.GetUniformLocation(program, "uMetalRough"), 2);
-                gl.ActiveTexture(TextureUnit.Texture3);
-                gl.BindTexture(TextureTarget.Texture2D, m_device.ShadowTexture);
-                gl.Uniform1(gl.GetUniformLocation(program, "uShadowMap"), 3);
-                gl.Uniform1(gl.GetUniformLocation(program, "uHasShadow"), m_device.ShadowFramebuffer != 0 ? 1f : 0f);
-            }
-            gl.BindBuffer(BufferTargetARB.ArrayBuffer, m_vbo);
-            unsafe
-            {
-                fixed (float* ptr = m_vertices)
-                    gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(count * 8 * sizeof(float)), ptr, BufferUsageARB.DynamicDraw);
-            }
-            gl.EnableVertexAttribArray(0);
-            gl.EnableVertexAttribArray(1);
-            gl.EnableVertexAttribArray(2);
-            unsafe
-            {
-                gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)0);
-                gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)(3 * sizeof(float)));
-                gl.VertexAttribPointer(2, 2, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)(6 * sizeof(float)));
-            }
-            gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, m_ebo);
-            unsafe
-            {
-                fixed (uint* ptr = primitive.Source.Indices)
-                    gl.BufferData(BufferTargetARB.ElementArrayBuffer, (nuint)(primitive.Source.Indices.Length * sizeof(uint)), ptr, BufferUsageARB.DynamicDraw);
-                gl.DrawElements(PrimitiveType.Triangles, (uint)primitive.Source.Indices.Length, DrawElementsType.UnsignedInt, null);
-            }
-            if (!shadowPass && primitive.Trail)
-            {
-                gl.DepthMask(true);
-                gl.Disable(EnableCap.Blend);
-                gl.Uniform3(gl.GetUniformLocation(program, "uTint"), draw.Tint[0], draw.Tint[1], draw.Tint[2]);
-            }
+            DrawDynamic(gl, draw, primitive, shadowPass);
         }
 
         if (!shadowPass && !draw.Actor.Mounted)
             DrawContactBlob(gl, draw.Actor, snapshot, draw.Band);
+    }
+
+    private unsafe void DrawSkinned(GL gl, DrawItem draw, PosedPrimitive primitive, bool shadowPass)
+    {
+        var mesh = Mesh(gl, primitive.Source, skinned: true);
+        if (shadowPass)
+        {
+            gl.Uniform1(m_shadow.Skin, 1f);
+            gl.Uniform1(m_shadow.ModelScale, draw.Model.Scale);
+        }
+        else
+        {
+            BindMaterial(gl, primitive, draw);
+            gl.Uniform1(m_color.Skin, 1f);
+            gl.Uniform1(m_color.ModelScale, draw.Model.Scale);
+        }
+        gl.BindVertexArray(mesh.Vao);
+        gl.DrawElements(PrimitiveType.Triangles, (uint)mesh.IndexCount, DrawElementsType.UnsignedInt, null);
+    }
+
+    private void DrawDynamic(GL gl, DrawItem draw, PosedPrimitive primitive, bool shadowPass)
+    {
+        var count = primitive.Positions.Length / 3;
+        EnsureVertices(count * 8);
+        for (var i = 0; i < count; i++)
+        {
+            m_vertices[i * 8] = primitive.Positions[i * 3];
+            m_vertices[i * 8 + 1] = primitive.Positions[i * 3 + 1];
+            m_vertices[i * 8 + 2] = primitive.Positions[i * 3 + 2];
+            m_vertices[i * 8 + 3] = primitive.Normals[i * 3];
+            m_vertices[i * 8 + 4] = primitive.Normals[i * 3 + 1];
+            m_vertices[i * 8 + 5] = primitive.Normals[i * 3 + 2];
+            m_vertices[i * 8 + 6] = primitive.Uvs != null && primitive.Uvs.Length > i * 2 + 1 ? primitive.Uvs[i * 2] : 0;
+            m_vertices[i * 8 + 7] = primitive.Uvs != null && primitive.Uvs.Length > i * 2 + 1 ? primitive.Uvs[i * 2 + 1] : 0;
+        }
+        if (!shadowPass)
+        {
+            if (primitive.Trail)
+            {
+                gl.Enable(EnableCap.Blend);
+                gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+                gl.DepthMask(false);
+                gl.Uniform3(m_color.Tint, 1f, 1f, 1f);
+            }
+            BindMaterial(gl, primitive, draw);
+            gl.Uniform1(m_color.Skin, 0f);
+            gl.Uniform1(m_color.ModelScale, 1f);
+        }
+        else
+        {
+            gl.Uniform1(m_shadow.Skin, 0f);
+            gl.Uniform1(m_shadow.ModelScale, 1f);
+        }
+        gl.BindVertexArray(m_vao);
+        gl.BindBuffer(BufferTargetARB.ArrayBuffer, m_vbo);
+        unsafe
+        {
+            fixed (float* ptr = m_vertices)
+                gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(count * 8 * sizeof(float)), ptr, BufferUsageARB.DynamicDraw);
+        }
+        gl.EnableVertexAttribArray(0);
+        gl.EnableVertexAttribArray(1);
+        gl.EnableVertexAttribArray(2);
+        gl.DisableVertexAttribArray(3);
+        gl.DisableVertexAttribArray(4);
+        unsafe
+        {
+            gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)0);
+            gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)(3 * sizeof(float)));
+            gl.VertexAttribPointer(2, 2, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)(6 * sizeof(float)));
+        }
+        gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, m_ebo);
+        unsafe
+        {
+            fixed (uint* ptr = primitive.Source.Indices)
+                gl.BufferData(BufferTargetARB.ElementArrayBuffer, (nuint)(primitive.Source.Indices.Length * sizeof(uint)), ptr, BufferUsageARB.DynamicDraw);
+            gl.DrawElements(PrimitiveType.Triangles, (uint)primitive.Source.Indices.Length, DrawElementsType.UnsignedInt, null);
+        }
+        if (!shadowPass && primitive.Trail)
+        {
+            gl.DepthMask(true);
+            gl.Disable(EnableCap.Blend);
+            gl.Uniform3(m_color.Tint, draw.Tint[0], draw.Tint[1], draw.Tint[2]);
+        }
+    }
+
+    private void BindMaterial(GL gl, PosedPrimitive primitive, DrawItem draw)
+    {
+        gl.Uniform4(m_color.BaseColor, primitive.BaseColor.X, primitive.BaseColor.Y, primitive.BaseColor.Z, primitive.BaseColor.W);
+        gl.Uniform1(m_color.HasTexture, primitive.Texture != null ? 1f : 0f);
+        gl.Uniform1(m_color.Metal, primitive.Metal ? 1f : 0f);
+        gl.Uniform1(m_color.Trail, primitive.Trail ? 1f : 0f);
+        gl.Uniform1(m_color.NormalScale, primitive.NormalScale);
+        gl.Uniform1(m_color.MetallicFactor, primitive.MetallicFactor);
+        gl.Uniform1(m_color.RoughnessFactor, primitive.RoughnessFactor);
+        gl.ActiveTexture(TextureUnit.Texture0);
+        gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.Texture, m_white));
+        gl.Uniform1(m_color.Albedo, 0);
+        gl.ActiveTexture(TextureUnit.Texture1);
+        gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.NormalTexture, m_flatNormal));
+        gl.Uniform1(m_color.NormalMap, 1);
+        gl.ActiveTexture(TextureUnit.Texture2);
+        gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.MetallicRoughnessTexture, m_defaultMr));
+        gl.Uniform1(m_color.MetalRough, 2);
+        gl.ActiveTexture(TextureUnit.Texture3);
+        gl.BindTexture(TextureTarget.Texture2D, m_device.ShadowTexture);
+        gl.Uniform1(m_color.ShadowMap, 3);
+        gl.Uniform1(m_color.HasShadow, m_device.ShadowFramebuffer != 0 ? 1f : 0f);
+        _ = draw;
     }
 
     private void DrawContactBlob(GL gl, ActorSnapshot actor, SceneSnapshot snapshot, Live3DDepthBand band)
@@ -288,7 +376,8 @@ internal sealed class Live3DRenderer : IDisposable
         var rx = 14.5;
         var ry = 5.0;
         const int segments = 20;
-        var verts = new float[(segments + 2) * 8];
+        var verts = m_blobVerts;
+        Array.Clear(verts);
         verts[0] = (float)sx;
         verts[1] = (float)sy;
         verts[4] = 1;
@@ -303,11 +392,14 @@ internal sealed class Live3DRenderer : IDisposable
         gl.Enable(EnableCap.Blend);
         gl.BlendFunc(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha);
         gl.DepthMask(false);
-        gl.Uniform1(gl.GetUniformLocation(m_program, "uBlob"), 1f);
-        gl.Uniform1(gl.GetUniformLocation(m_program, "uBandFar"), band.FarNdc);
-        gl.Uniform1(gl.GetUniformLocation(m_program, "uBandNear"), band.NearNdc);
-        gl.Uniform1(gl.GetUniformLocation(m_program, "uHasTexture"), 0f);
-        gl.Uniform1(gl.GetUniformLocation(m_program, "uMetal"), 0f);
+        gl.Uniform1(m_color.Blob, 1f);
+        gl.Uniform1(m_color.BandFar, band.FarNdc);
+        gl.Uniform1(m_color.BandNear, band.NearNdc);
+        gl.Uniform1(m_color.HasTexture, 0f);
+        gl.Uniform1(m_color.Metal, 0f);
+        gl.Uniform1(m_color.Skin, 0f);
+        gl.Uniform1(m_color.ModelScale, 1f);
+        gl.BindVertexArray(m_vao);
         gl.BindBuffer(BufferTargetARB.ArrayBuffer, m_vbo);
         unsafe
         {
@@ -317,7 +409,7 @@ internal sealed class Live3DRenderer : IDisposable
             gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)(3 * sizeof(float)));
             gl.VertexAttribPointer(2, 2, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)(6 * sizeof(float)));
         }
-        gl.Uniform1(gl.GetUniformLocation(m_program, "uBlobAlpha"), alpha * 0.35f);
+        gl.Uniform1(m_color.BlobAlpha, alpha * 0.35f);
         gl.DrawArrays(PrimitiveType.TriangleFan, 0, (uint)(segments + 2));
         for (var i = 0; i <= segments; i++)
         {
@@ -331,21 +423,21 @@ internal sealed class Live3DRenderer : IDisposable
             fixed (float* ptr = verts)
                 gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(verts.Length * sizeof(float)), ptr, BufferUsageARB.StreamDraw);
         }
-        gl.Uniform1(gl.GetUniformLocation(m_program, "uBlobAlpha"), alpha);
+        gl.Uniform1(m_color.BlobAlpha, alpha);
         gl.DrawArrays(PrimitiveType.TriangleFan, 0, (uint)(segments + 2));
-        gl.Uniform1(gl.GetUniformLocation(m_program, "uBlob"), 0f);
+        gl.Uniform1(m_color.Blob, 0f);
         gl.DepthMask(true);
         gl.Disable(EnableCap.Blend);
     }
 
     private void SetCommonUniforms(GL gl, SceneSnapshot snapshot)
     {
-        gl.Uniform2(gl.GetUniformLocation(m_program, "uCamera"), (float)snapshot.CameraX, (float)snapshot.CameraY);
-        gl.Uniform2(gl.GetUniformLocation(m_program, "uShake"), snapshot.SceneShake.X, snapshot.SceneShake.Y);
-        gl.Uniform1(gl.GetUniformLocation(m_program, "uPitch"), Live3DCameraTuner.PitchRadians);
-        gl.Uniform1(gl.GetUniformLocation(m_program, "uScale"), Live3DCameraTuner.Scale);
-        gl.Uniform1(gl.GetUniformLocation(m_program, "uFootY"), Live3DCameraTuner.FootY);
-        gl.Uniform1(gl.GetUniformLocation(m_program, "uCameraX"), (float)snapshot.CameraX);
+        gl.Uniform2(m_color.Camera, (float)snapshot.CameraX, (float)snapshot.CameraY);
+        gl.Uniform2(m_color.Shake, snapshot.SceneShake.X, snapshot.SceneShake.Y);
+        gl.Uniform1(m_color.Pitch, Live3DCameraTuner.PitchRadians);
+        gl.Uniform1(m_color.Scale, Live3DCameraTuner.Scale);
+        gl.Uniform1(m_color.FootY, Live3DCameraTuner.FootY);
+        gl.Uniform1(m_color.CameraX, (float)snapshot.CameraX);
         if (m_lighting != null)
         {
             var stage = m_lighting.Stage;
@@ -373,8 +465,12 @@ internal sealed class Live3DRenderer : IDisposable
             gl.Uniform1(m_rimStrength, Live3DShading.Fallback.RimStrength);
             gl.Uniform1(m_pointCount, 0);
         }
-        gl.Uniform1(gl.GetUniformLocation(m_program, "uBlob"), 0f);
-        gl.Uniform1(gl.GetUniformLocation(m_shadowProgram, "uCameraX"), (float)snapshot.CameraX);
+        gl.Uniform1(m_color.Blob, 0f);
+        gl.Uniform1(m_color.Skin, 0f);
+        gl.Uniform1(m_color.ModelScale, 1f);
+        gl.Uniform1(m_shadow.CameraX, (float)snapshot.CameraX);
+        gl.Uniform1(m_shadow.Skin, 0f);
+        gl.Uniform1(m_shadow.ModelScale, 1f);
     }
 
     private uint Texture(GL gl, GltfTexture texture, uint fallback)
@@ -446,6 +542,112 @@ internal sealed class Live3DRenderer : IDisposable
         };
     }
 
+    private GpuMesh Mesh(GL gl, GltfPrimitive primitive, bool skinned)
+    {
+        if (m_meshes.TryGetValue(primitive, out var cached))
+            return cached;
+        var count = primitive.Positions.Length / 3;
+        var stride = skinned ? 16 : 8;
+        var packed = new float[count * stride];
+        for (var i = 0; i < count; i++)
+        {
+            packed[i * stride] = primitive.Positions[i * 3];
+            packed[i * stride + 1] = primitive.Positions[i * 3 + 1];
+            packed[i * stride + 2] = primitive.Positions[i * 3 + 2];
+            packed[i * stride + 3] = primitive.Normals[i * 3];
+            packed[i * stride + 4] = primitive.Normals[i * 3 + 1];
+            packed[i * stride + 5] = primitive.Normals[i * 3 + 2];
+            packed[i * stride + 6] = primitive.Uvs != null && primitive.Uvs.Length > i * 2 + 1 ? primitive.Uvs[i * 2] : 0;
+            packed[i * stride + 7] = primitive.Uvs != null && primitive.Uvs.Length > i * 2 + 1 ? primitive.Uvs[i * 2 + 1] : 0;
+            if (!skinned)
+                continue;
+            packed[i * stride + 8] = primitive.Joints != null ? primitive.Joints[i * 4] : 0;
+            packed[i * stride + 9] = primitive.Joints != null ? primitive.Joints[i * 4 + 1] : 0;
+            packed[i * stride + 10] = primitive.Joints != null ? primitive.Joints[i * 4 + 2] : 0;
+            packed[i * stride + 11] = primitive.Joints != null ? primitive.Joints[i * 4 + 3] : 0;
+            packed[i * stride + 12] = primitive.Weights != null ? primitive.Weights[i * 4] : 1;
+            packed[i * stride + 13] = primitive.Weights != null ? primitive.Weights[i * 4 + 1] : 0;
+            packed[i * stride + 14] = primitive.Weights != null ? primitive.Weights[i * 4 + 2] : 0;
+            packed[i * stride + 15] = primitive.Weights != null ? primitive.Weights[i * 4 + 3] : 0;
+        }
+        var vao = gl.GenVertexArray();
+        var vbo = gl.GenBuffer();
+        var ebo = gl.GenBuffer();
+        gl.BindVertexArray(vao);
+        gl.BindBuffer(BufferTargetARB.ArrayBuffer, vbo);
+        unsafe
+        {
+            fixed (float* ptr = packed)
+                gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(packed.Length * sizeof(float)), ptr, BufferUsageARB.StaticDraw);
+            gl.EnableVertexAttribArray(0);
+            gl.EnableVertexAttribArray(1);
+            gl.EnableVertexAttribArray(2);
+            gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, (uint)(stride * sizeof(float)), (void*)0);
+            gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, (uint)(stride * sizeof(float)), (void*)(3 * sizeof(float)));
+            gl.VertexAttribPointer(2, 2, VertexAttribPointerType.Float, false, (uint)(stride * sizeof(float)), (void*)(6 * sizeof(float)));
+            if (skinned)
+            {
+                gl.EnableVertexAttribArray(3);
+                gl.EnableVertexAttribArray(4);
+                gl.VertexAttribPointer(3, 4, VertexAttribPointerType.Float, false, (uint)(stride * sizeof(float)), (void*)(8 * sizeof(float)));
+                gl.VertexAttribPointer(4, 4, VertexAttribPointerType.Float, false, (uint)(stride * sizeof(float)), (void*)(12 * sizeof(float)));
+            }
+        }
+        gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, ebo);
+        unsafe
+        {
+            fixed (uint* ptr = primitive.Indices)
+                gl.BufferData(BufferTargetARB.ElementArrayBuffer, (nuint)(primitive.Indices.Length * sizeof(uint)), ptr, BufferUsageARB.StaticDraw);
+        }
+        var mesh = new GpuMesh(vao, vbo, ebo, primitive.Indices.Length);
+        m_meshes[primitive] = mesh;
+        return mesh;
+    }
+
+    private void UploadBones(GL gl, IReadOnlyList<Matrix4x4> bones)
+    {
+        var count = Math.Min(MaxBones, bones?.Count ?? 0);
+        for (var i = 0; i < MaxBones; i++)
+        {
+            if (i < count)
+                WriteMatrix(m_boneFloats, i, bones[i]);
+            else
+                WriteIdentity(m_boneFloats, i);
+        }
+        gl.BindBuffer(BufferTargetARB.UniformBuffer, m_boneUbo);
+        unsafe
+        {
+            fixed (float* ptr = m_boneFloats)
+                gl.BufferSubData(BufferTargetARB.UniformBuffer, 0, (nuint)(m_boneFloats.Length * sizeof(float)), ptr);
+        }
+        gl.BindBufferBase(BufferTargetARB.UniformBuffer, 0, m_boneUbo);
+    }
+
+    private static void BindBoneBlock(GL gl, uint program)
+    {
+        var index = gl.GetUniformBlockIndex(program, "BoneBlock");
+        if (index != uint.MaxValue)
+            gl.UniformBlockBinding(program, index, 0);
+    }
+
+    private static void WriteIdentity(float[] dest, int bone)
+    {
+        var o = bone * 16;
+        dest[o] = 1; dest[o + 1] = 0; dest[o + 2] = 0; dest[o + 3] = 0;
+        dest[o + 4] = 0; dest[o + 5] = 1; dest[o + 6] = 0; dest[o + 7] = 0;
+        dest[o + 8] = 0; dest[o + 9] = 0; dest[o + 10] = 1; dest[o + 11] = 0;
+        dest[o + 12] = 0; dest[o + 13] = 0; dest[o + 14] = 0; dest[o + 15] = 1;
+    }
+
+    private static void WriteMatrix(float[] dest, int bone, Matrix4x4 m)
+    {
+        var o = bone * 16;
+        dest[o] = m.M11; dest[o + 1] = m.M12; dest[o + 2] = m.M13; dest[o + 3] = m.M14;
+        dest[o + 4] = m.M21; dest[o + 5] = m.M22; dest[o + 6] = m.M23; dest[o + 7] = m.M24;
+        dest[o + 8] = m.M31; dest[o + 9] = m.M32; dest[o + 10] = m.M33; dest[o + 11] = m.M34;
+        dest[o + 12] = m.M41; dest[o + 13] = m.M42; dest[o + 14] = m.M43; dest[o + 15] = m.M44;
+    }
+
     public void Dispose()
     {
         if (m_disposed)
@@ -456,11 +658,18 @@ internal sealed class Live3DRenderer : IDisposable
             m_device.MakeCurrent();
             foreach (var id in m_textures.Values)
                 m_device.Gl.DeleteTexture(id);
+            foreach (var mesh in m_meshes.Values)
+            {
+                m_device.Gl.DeleteBuffer(mesh.Vbo);
+                m_device.Gl.DeleteBuffer(mesh.Ebo);
+                m_device.Gl.DeleteVertexArray(mesh.Vao);
+            }
             m_device.Gl.DeleteTexture(m_white);
             m_device.Gl.DeleteTexture(m_flatNormal);
             m_device.Gl.DeleteTexture(m_defaultMr);
             m_device.Gl.DeleteBuffer(m_vbo);
             m_device.Gl.DeleteBuffer(m_ebo);
+            m_device.Gl.DeleteBuffer(m_boneUbo);
             m_device.Gl.DeleteProgram(m_program);
             m_device.Gl.DeleteProgram(m_shadowProgram);
             m_device.Gl.DeleteVertexArray(m_vao);
@@ -476,10 +685,96 @@ internal sealed class Live3DRenderer : IDisposable
         Live3DClip Clip, string Previous, float PreviousWeight, float Time, float[] Tint, float StoneAmount,
         Live3DDepthBand Band);
 
-    private const string VertexSource = """
+    private readonly record struct GpuMesh(uint Vao, uint Vbo, uint Ebo, int IndexCount);
+
+    private readonly struct ColorLocs
+    {
+        public readonly int Actor, Yaw, Ground, Tint, Flash, Stone, BandFar, BandNear;
+        public readonly int BaseColor, HasTexture, Metal, Trail, NormalScale, MetallicFactor, RoughnessFactor;
+        public readonly int Albedo, NormalMap, MetalRough, ShadowMap, HasShadow;
+        public readonly int Camera, Shake, Pitch, Scale, FootY, CameraX, Blob, BlobAlpha, Skin, ModelScale;
+
+        private ColorLocs(GL gl, uint program)
+        {
+            Actor = gl.GetUniformLocation(program, "uActor");
+            Yaw = gl.GetUniformLocation(program, "uYaw");
+            Ground = gl.GetUniformLocation(program, "uGround");
+            Tint = gl.GetUniformLocation(program, "uTint");
+            Flash = gl.GetUniformLocation(program, "uFlash");
+            Stone = gl.GetUniformLocation(program, "uStone");
+            BandFar = gl.GetUniformLocation(program, "uBandFar");
+            BandNear = gl.GetUniformLocation(program, "uBandNear");
+            BaseColor = gl.GetUniformLocation(program, "uBaseColor");
+            HasTexture = gl.GetUniformLocation(program, "uHasTexture");
+            Metal = gl.GetUniformLocation(program, "uMetal");
+            Trail = gl.GetUniformLocation(program, "uTrail");
+            NormalScale = gl.GetUniformLocation(program, "uNormalScale");
+            MetallicFactor = gl.GetUniformLocation(program, "uMetallicFactor");
+            RoughnessFactor = gl.GetUniformLocation(program, "uRoughnessFactor");
+            Albedo = gl.GetUniformLocation(program, "uAlbedo");
+            NormalMap = gl.GetUniformLocation(program, "uNormalMap");
+            MetalRough = gl.GetUniformLocation(program, "uMetalRough");
+            ShadowMap = gl.GetUniformLocation(program, "uShadowMap");
+            HasShadow = gl.GetUniformLocation(program, "uHasShadow");
+            Camera = gl.GetUniformLocation(program, "uCamera");
+            Shake = gl.GetUniformLocation(program, "uShake");
+            Pitch = gl.GetUniformLocation(program, "uPitch");
+            Scale = gl.GetUniformLocation(program, "uScale");
+            FootY = gl.GetUniformLocation(program, "uFootY");
+            CameraX = gl.GetUniformLocation(program, "uCameraX");
+            Blob = gl.GetUniformLocation(program, "uBlob");
+            BlobAlpha = gl.GetUniformLocation(program, "uBlobAlpha");
+            Skin = gl.GetUniformLocation(program, "uSkin");
+            ModelScale = gl.GetUniformLocation(program, "uModelScale");
+        }
+
+        public static ColorLocs Capture(GL gl, uint program) => new(gl, program);
+    }
+
+    private readonly struct ShadowLocs
+    {
+        public readonly int Actor, Yaw, CameraX, Scale, Skin, ModelScale;
+
+        private ShadowLocs(GL gl, uint program)
+        {
+            Actor = gl.GetUniformLocation(program, "uActor");
+            Yaw = gl.GetUniformLocation(program, "uYaw");
+            CameraX = gl.GetUniformLocation(program, "uCameraX");
+            Scale = gl.GetUniformLocation(program, "uScale");
+            Skin = gl.GetUniformLocation(program, "uSkin");
+            ModelScale = gl.GetUniformLocation(program, "uModelScale");
+        }
+
+        public static ShadowLocs Capture(GL gl, uint program) => new(gl, program);
+    }
+
+    private const string SkinPrelude = """
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 aNrm;
         layout(location = 2) in vec2 aUv;
+        layout(location = 3) in vec4 aJoints;
+        layout(location = 4) in vec4 aWeights;
+        uniform float uSkin;
+        uniform float uModelScale;
+        layout(std140) uniform BoneBlock {
+            mat4 uBones[96];
+        };
+        void SkinVertex(out vec3 pos, out vec3 nrm) {
+            if (uSkin < 0.5) {
+                pos = aPos;
+                nrm = aNrm;
+                return;
+            }
+            mat4 m = aWeights.x * uBones[int(aJoints.x)]
+                   + aWeights.y * uBones[int(aJoints.y)]
+                   + aWeights.z * uBones[int(aJoints.z)]
+                   + aWeights.w * uBones[int(aJoints.w)];
+            pos = (m * vec4(aPos, 1.0)).xyz * uModelScale;
+            nrm = mat3(m) * aNrm;
+        }
+        """;
+
+    private const string VertexSource = """
         uniform vec3 uActor;
         uniform float uYaw;
         uniform float uGround;
@@ -509,9 +804,12 @@ internal sealed class Live3DRenderer : IDisposable
                 vShadow = vec4(0.0);
                 return;
             }
+            vec3 skinPos;
+            vec3 skinNrm;
+            SkinVertex(skinPos, skinNrm);
             float c = cos(uYaw);
             float s = sin(uYaw);
-            vec3 p = aPos * uScale;
+            vec3 p = skinPos * uScale;
             float x1 = p.x * c + p.z * s;
             float z1 = -p.x * s + p.z * c;
             float cp = cos(uPitch);
@@ -529,14 +827,14 @@ internal sealed class Live3DRenderer : IDisposable
             float t = (local + 1.0) * 0.5;
             float ndcZ = mix(uBandFar, uBandNear, t);
             gl_Position = vec4(sx / 160.0 - 1.0, 1.0 - sy / 112.0, ndcZ, 1.0);
-            vec3 n1 = vec3(aNrm.x * c + aNrm.z * s, aNrm.y, -aNrm.x * s + aNrm.z * c);
+            vec3 n1 = vec3(skinNrm.x * c + skinNrm.z * s, skinNrm.y, -skinNrm.x * s + skinNrm.z * c);
             vec3 n = vec3(n1.x, n1.y * cp - n1.z * sp, n1.y * sp + n1.z * cp);
             vNrm = n;
             vWorld = vec3(wx, ry, wz);
             vLocal = vec3(x1, ry, rz);
-            float shadowX = (uActor.x + (aPos.x * c + aPos.z * s) * uScale - 4096.0 + uCameraX) / 180.0;
-            float shadowY = ((uActor.y + (-aPos.x * s + aPos.z * c) * uScale) - 4096.0) / 80.0;
-            float shadowZ = 1.0 - (aPos.y * uScale) / 60.0;
+            float shadowX = (uActor.x + (skinPos.x * c + skinPos.z * s) * uScale - 4096.0 + uCameraX) / 180.0;
+            float shadowY = ((uActor.y + (-skinPos.x * s + skinPos.z * c) * uScale) - 4096.0) / 80.0;
+            float shadowZ = 1.0 - (skinPos.y * uScale) / 60.0;
             vShadow = vec4(shadowX * 0.5 + 0.5, shadowY * 0.5 + 0.5, shadowZ * 0.5 + 0.5, 1.0);
         }
         """;
@@ -749,17 +1047,17 @@ internal sealed class Live3DRenderer : IDisposable
         """;
 
     private const string ShadowVertex = """
-        layout(location = 0) in vec3 aPos;
-        layout(location = 1) in vec3 aNrm;
-        layout(location = 2) in vec2 aUv;
         uniform vec3 uActor;
         uniform float uYaw;
         uniform float uCameraX;
         uniform float uScale;
         void main() {
+            vec3 skinPos;
+            vec3 skinNrm;
+            SkinVertex(skinPos, skinNrm);
             float c = cos(uYaw);
             float s = sin(uYaw);
-            vec3 p = aPos * uScale;
+            vec3 p = skinPos * uScale;
             float rx = p.x * c + p.z * s;
             float rz = -p.x * s + p.z * c;
             float wx = uActor.x + rx;
