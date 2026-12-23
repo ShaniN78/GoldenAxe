@@ -41,6 +41,20 @@ This fork currently ships from source. Dean’s original project still publishes
 
 Launch with `--mute` for quiet play. Leave the title screen idle for 15 seconds to watch a hero play. Press Attack during autoplay to return to the title.
 
+### Build a standalone distributable
+
+Use either of these methods to produce a self-contained copy that runs on another computer without installing .NET. A local publish needs the same clone, submodules, and .NET 10 SDK as **Build and run from source**.
+
+**Local portable folder (zip and share).** From the repository root, publish a Windows x64 folder:
+
+```sh
+dotnet publish GoldenAxe/GoldenAxe.csproj -c Release -r win-x64 --self-contained true -o dist/GoldenAxe-win-x64
+```
+
+For other platforms, use the same command with `-r osx-arm64`, `-r osx-x64`, or `-r linux-x64`, and a matching `-o` folder. `GoldenAxe.csproj` automatically bundles `Assets/GoldenAxe`, `Assets/HD`, and `Assets/3D` into the publish output. Zip that output folder (for example `dist/GoldenAxe-win-x64`) and share it. The recipient unzips it and runs `GoldenAxe.exe` on Windows, or `./GoldenAxe` on macOS and Linux. No .NET install is required.
+
+**Full installer / GitHub Release via GitHub Actions.** The existing **Installers** workflow ([`.github/workflows/installers.yml`](.github/workflows/installers.yml)) can be triggered manually from the repository's **Actions** tab (`workflow_dispatch`). It builds the Windows installer, macOS DMGs, and Linux archive, and can optionally publish a GitHub Release.
+
 ### Picture modes
 
 The desktop window starts in **Live 3D**. Press **F2** to cycle Classic CRT → Classic Original → HD Modern → Live 3D. Press **F1** for Help & Shortcuts.
