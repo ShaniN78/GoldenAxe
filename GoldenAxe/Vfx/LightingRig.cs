@@ -69,6 +69,20 @@ internal sealed class LightingRig
             else if (actor.IsMount && actor.FlameStarted)
                 TryAdd(Dragon(actor.X + actor.Facing * 28, actor.Y - 12, actor.Z, tick, actor.Id));
 
+            if (actor.Kind is ActorKind.Potion or ActorKind.CampPotion)
+            {
+                TryAdd(new PointLight
+                {
+                    X = (float)actor.X,
+                    Y = (float)(actor.Y - 10),
+                    Z = (float)actor.Z,
+                    R = 0.35f, G = 0.62f, B = 1f,
+                    Radius = 48f,
+                    Intensity = 0.85f,
+                    Kind = PointLightKind.Magic
+                });
+            }
+
             if (actor.Flash > 0)
             {
                 var pulse = Math.Clamp(actor.Flash / 6f, 0.35f, 1f);

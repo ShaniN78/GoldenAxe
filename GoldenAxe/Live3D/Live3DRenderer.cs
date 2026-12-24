@@ -227,9 +227,12 @@ internal sealed class Live3DRenderer : IDisposable
         if (stage1)
         {
             m_environment.Draw(snapshot, m_lighting, blendPass: false, foreground: true);
+            m_environment.DrawPickups(snapshot, game, m_lighting);
             m_environment.Draw(snapshot, m_lighting, blendPass: true, foreground: false);
             m_environment.Draw(snapshot, m_lighting, blendPass: true, foreground: true);
         }
+        else
+            m_environment.DrawPickups(snapshot, game, m_lighting);
 
         UnbindShadowSampler(gl);
         m_device.ReadBgra(m_readback);

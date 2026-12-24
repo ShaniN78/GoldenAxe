@@ -237,6 +237,7 @@ internal sealed class ArcadeRenderer
         if (effects)
             DrawDragonSmoke(screen, game);
         ProfileStage?.Invoke("ground effects and smoke");
+        HdLog?.CaptureGameplayBaseline(screen);
         if (game.AreaIndex == ArcadeData.AreaCount - 1 && !game.IsCamp)
             CastleRescue.Draw(screen, game, m_data, this);
         var casting = game.MagicTick >= 0 && game.MagicTick < game.ActiveMagicEffects.Length;
@@ -382,6 +383,7 @@ internal sealed class ArcadeRenderer
                 PotionSparkles.DrawBursts(screen, game, m_lightBlue, m_data.White, effectOpacity);
         }
         ProfileStage?.Invoke("lighting and dust");
+        HdLog?.FinishGameplayOverlay(screen);
         if (HdLog != null)
             HdLog.EnsurePriorityMask(screen.Width * screen.Height);
         var skipPriorityPixels = HdLog != null && HdLog.HasLayerOverride("foreground-priority");
