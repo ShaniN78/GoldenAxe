@@ -397,6 +397,7 @@ internal sealed class ArcadeRenderer
         if (HdLog != null)
             HdLog.SceneShake = shake;
         ProfileStage?.Invoke("screen shake");
+        HdLog?.CaptureHudBaseline(screen);
         if (game.Opening == null)
         {
             var opacity = game.HudOpacity;
@@ -442,6 +443,7 @@ internal sealed class ArcadeRenderer
             Text(screen, message, (ArcadeData.Width - message.Length * 8) / 2, 96);
             screen.EndTranslucentSprite();
         }
+        HdLog?.FinishHudMask(screen);
         // Apply the approved contrast after lighting, translucency, screen shake and HUD composition.
         screen.OutputColorCurve = s_outputColorCurve;
         if (HdLog != null)

@@ -14,6 +14,7 @@ internal sealed class Live3DRenderer : IDisposable
     private readonly Assets3DCatalog m_catalog;
     private readonly AnimationDriver m_driver = new();
     private readonly Live3DActorDraw m_draw;
+    private readonly Stage1EnvironmentRenderer m_environment;
     private readonly Dictionary<GltfTexture, uint> m_textures = new();
     private readonly Dictionary<GltfPrimitive, GpuMesh> m_meshes = new();
     private readonly List<DrawItem> m_draws = [];
@@ -25,9 +26,11 @@ internal sealed class Live3DRenderer : IDisposable
     private readonly uint m_ebo;
     private readonly uint m_boneUbo;
     private readonly uint m_white;
+    private readonly uint m_black;
     private readonly uint m_flatNormal;
     private readonly uint m_defaultMr;
     private readonly int[] m_readback;
+    private readonly int[] m_actorCoverage;
     private readonly int[] m_pointPos = new int[LightingRig.MaxPointLights];
     private readonly int[] m_pointColor = new int[LightingRig.MaxPointLights];
     private readonly int[] m_pointRadius = new int[LightingRig.MaxPointLights];
@@ -47,7 +50,9 @@ internal sealed class Live3DRenderer : IDisposable
         m_catalog = catalog;
         m_models = models;
         m_draw = new Live3DActorDraw(models);
+        m_environment = new Stage1EnvironmentRenderer(device, models);
         m_readback = new int[GlDevice.Width * GlDevice.Height];
+        m_actorCoverage = new int[GlDevice.Width * GlDevice.Height];
         device.MakeCurrent();
         var gl = device.Gl;
         m_program = device.Compile(device.Header() + SkinPrelude + VertexSource, device.Header() + FragmentSource);
@@ -64,6 +69,7 @@ internal sealed class Live3DRenderer : IDisposable
         BindBoneBlock(gl, m_program);
         BindBoneBlock(gl, m_shadowProgram);
         m_white = CreateSolid(gl, 255, 255, 255, 255);
+        m_black = CreateSolid(gl, 0, 0, 0, 255);
         m_flatNormal = CreateSolid(gl, 128, 128, 255, 255);
         m_defaultMr = CreateSolid(gl, 0, 255, 255, 255);
         m_sunDir = gl.GetUniformLocation(m_program, "uSunDir");
@@ -87,7 +93,12 @@ internal sealed class Live3DRenderer : IDisposable
 
     public int[] Readback => m_readback;
 
+    /// <summary>Actor-only coverage pass used when the Stage 1 world fills the framebuffer.</summary>
+    public int[] ActorCoverage => m_actorCoverage;
+
     public int OpaquePixels { get; private set; }
+
+    public bool DrewEnvironment { get; private set; }
 
     /// <summary>Uploads cached meshes and PBR maps so the first combat spawn does not hitch.</summary>
     internal void WarmLoadedModels()
@@ -102,8 +113,10 @@ internal sealed class Live3DRenderer : IDisposable
                 Texture(gl, primitive.BaseColorTexture, m_white);
                 Texture(gl, primitive.NormalTexture, m_flatNormal);
                 Texture(gl, primitive.MetallicRoughnessTexture, m_defaultMr);
+                Texture(gl, primitive.EmissiveTexture, m_black);
             }
         }
+        m_environment.EnsureLoaded();
     }
 
     internal static string FragmentSource => FragmentShader;
@@ -122,6 +135,7 @@ internal sealed class Live3DRenderer : IDisposable
         catch
         {
             OpaquePixels = 0;
+            DrewEnvironment = false;
             return false;
         }
         finally
@@ -170,14 +184,24 @@ internal sealed class Live3DRenderer : IDisposable
                 item.PreviousWeight, snapshot.TickCount, stoneAmount > 0.5f, skinOnCpu: false));
         }
 
+        var stage1 = Stage1Environment3D.IsActive(snapshot);
+        DrewEnvironment = false;
         UnbindShadowSampler(gl);
         if (m_device.ShadowFramebuffer != 0)
-            DrawShadowMap(gl, snapshot);
+            DrawShadowMap(gl, snapshot, stage1);
 
         gl.BindFramebuffer(FramebufferTarget.Framebuffer, m_device.DrawFramebuffer);
         gl.Viewport(0, 0, GlDevice.Width, GlDevice.Height);
-        gl.ClearColor(0, 0, 0, 0);
-        gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+        if (stage1)
+        {
+            gl.ClearColor(0.16f, 0.20f, 0.30f, 1f);
+            gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+        }
+        else
+        {
+            gl.ClearColor(0, 0, 0, 0);
+            gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+        }
         gl.Enable(EnableCap.DepthTest);
         gl.DepthFunc(DepthFunction.Lequal);
         gl.DepthMask(true);
@@ -188,13 +212,47 @@ internal sealed class Live3DRenderer : IDisposable
         if (m_device.SampleCount > 1)
             gl.Enable(EnableCap.Multisample);
 
+        if (stage1)
+        {
+            m_environment.DrawSky(snapshot, game);
+            m_environment.Draw(snapshot, m_lighting, blendPass: false, foreground: false);
+            DrewEnvironment = m_environment.Loaded;
+        }
+
         gl.UseProgram(m_program);
-        SetCommonUniforms(gl, snapshot);
+        SetCommonUniforms(gl, snapshot, stage1);
         for (var i = 0; i < m_draws.Count; i++)
-            DrawActor(gl, m_draws[i], m_posed[i], snapshot, shadowPass: false);
+            DrawActor(gl, m_draws[i], m_posed[i], snapshot, shadowPass: false, stage1);
+
+        if (stage1)
+        {
+            m_environment.Draw(snapshot, m_lighting, blendPass: false, foreground: true);
+            m_environment.Draw(snapshot, m_lighting, blendPass: true, foreground: false);
+            m_environment.Draw(snapshot, m_lighting, blendPass: true, foreground: true);
+        }
 
         UnbindShadowSampler(gl);
         m_device.ReadBgra(m_readback);
+        if (stage1)
+            RenderActorCoverage(gl, snapshot);
+    }
+
+    private void RenderActorCoverage(GL gl, SceneSnapshot snapshot)
+    {
+        gl.BindFramebuffer(FramebufferTarget.Framebuffer, m_device.DrawFramebuffer);
+        gl.Viewport(0, 0, GlDevice.Width, GlDevice.Height);
+        gl.ClearColor(0, 0, 0, 0);
+        gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+        gl.Enable(EnableCap.DepthTest);
+        gl.DepthFunc(DepthFunction.Lequal);
+        gl.DepthMask(true);
+        gl.Disable(EnableCap.Blend);
+        gl.UseProgram(m_program);
+        SetCommonUniforms(gl, snapshot, stage1: false);
+        for (var i = 0; i < m_draws.Count; i++)
+            DrawActor(gl, m_draws[i], m_posed[i], snapshot, shadowPass: false, stage1: false);
+        UnbindShadowSampler(gl);
+        m_device.ReadBgra(m_actorCoverage);
     }
 
     private static void UnbindShadowSampler(GL gl)
@@ -205,7 +263,7 @@ internal sealed class Live3DRenderer : IDisposable
         gl.BindTexture(TextureTarget.Texture2D, 0);
     }
 
-    private void DrawShadowMap(GL gl, SceneSnapshot snapshot)
+    private void DrawShadowMap(GL gl, SceneSnapshot snapshot, bool stage1)
     {
         gl.BindFramebuffer(FramebufferTarget.Framebuffer, m_device.ShadowFramebuffer);
         gl.Viewport(0, 0, GlDevice.ShadowSize, GlDevice.ShadowSize);
@@ -215,11 +273,15 @@ internal sealed class Live3DRenderer : IDisposable
         gl.Disable(EnableCap.CullFace);
         gl.UseProgram(m_shadowProgram);
         gl.Uniform1(m_shadow.Scale, Live3DCameraTuner.Scale);
+        gl.Uniform1(m_shadow.Stage1, stage1 ? 1f : 0f);
+        gl.Uniform1(m_shadow.CameraX, (float)snapshot.CameraX);
+        gl.Uniform1(m_shadow.Skin, 0f);
+        gl.Uniform1(m_shadow.ModelScale, 1f);
         for (var i = 0; i < m_draws.Count; i++)
-            DrawActor(gl, m_draws[i], m_posed[i], snapshot, shadowPass: true);
+            DrawActor(gl, m_draws[i], m_posed[i], snapshot, shadowPass: true, stage1);
     }
 
-    private void DrawActor(GL gl, DrawItem draw, List<PosedPrimitive> posed, SceneSnapshot snapshot, bool shadowPass)
+    private void DrawActor(GL gl, DrawItem draw, List<PosedPrimitive> posed, SceneSnapshot snapshot, bool shadowPass, bool stage1)
     {
         var yaw = ObliqueCamera.ArtisticYaw(draw.Actor.Facing, draw.Model.FacesPlusZ)
             + Live3DMount.ExtraYaw(draw.Actor, snapshot);
@@ -253,7 +315,7 @@ internal sealed class Live3DRenderer : IDisposable
             DrawDynamic(gl, draw, primitive, shadowPass);
         }
 
-        if (!shadowPass && !draw.Actor.Mounted)
+        if (!shadowPass && !draw.Actor.Mounted && !stage1)
             DrawContactBlob(gl, draw.Actor, snapshot, draw.Band);
     }
 
@@ -363,6 +425,13 @@ internal sealed class Live3DRenderer : IDisposable
         gl.BindTexture(TextureTarget.Texture2D, m_device.ShadowTexture);
         gl.Uniform1(m_color.ShadowMap, 3);
         gl.Uniform1(m_color.HasShadow, m_device.ShadowFramebuffer != 0 ? 1f : 0f);
+        gl.Uniform3(m_color.EmissiveFactor, primitive.EmissiveFactor.X, primitive.EmissiveFactor.Y, primitive.EmissiveFactor.Z);
+        gl.Uniform1(m_color.EmissiveStrength, primitive.EmissiveStrength);
+        gl.Uniform1(m_color.HasEmissive, primitive.EmissiveTexture != null || primitive.EmissiveFactor.LengthSquared() > 0f ? 1f : 0f);
+        gl.ActiveTexture(TextureUnit.Texture4);
+        gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.EmissiveTexture, m_black));
+        gl.Uniform1(m_color.EmissiveMap, 4);
+        gl.Uniform1(m_color.HasEmissiveMap, primitive.EmissiveTexture != null ? 1f : 0f);
         _ = draw;
     }
 
@@ -430,7 +499,7 @@ internal sealed class Live3DRenderer : IDisposable
         gl.Disable(EnableCap.Blend);
     }
 
-    private void SetCommonUniforms(GL gl, SceneSnapshot snapshot)
+    private void SetCommonUniforms(GL gl, SceneSnapshot snapshot, bool stage1)
     {
         gl.Uniform2(m_color.Camera, (float)snapshot.CameraX, (float)snapshot.CameraY);
         gl.Uniform2(m_color.Shake, snapshot.SceneShake.X, snapshot.SceneShake.Y);
@@ -438,6 +507,7 @@ internal sealed class Live3DRenderer : IDisposable
         gl.Uniform1(m_color.Scale, Live3DCameraTuner.Scale);
         gl.Uniform1(m_color.FootY, Live3DCameraTuner.FootY);
         gl.Uniform1(m_color.CameraX, (float)snapshot.CameraX);
+        gl.Uniform1(m_color.Stage1, stage1 ? 1f : 0f);
         if (m_lighting != null)
         {
             var stage = m_lighting.Stage;
@@ -468,9 +538,6 @@ internal sealed class Live3DRenderer : IDisposable
         gl.Uniform1(m_color.Blob, 0f);
         gl.Uniform1(m_color.Skin, 0f);
         gl.Uniform1(m_color.ModelScale, 1f);
-        gl.Uniform1(m_shadow.CameraX, (float)snapshot.CameraX);
-        gl.Uniform1(m_shadow.Skin, 0f);
-        gl.Uniform1(m_shadow.ModelScale, 1f);
     }
 
     private uint Texture(GL gl, GltfTexture texture, uint fallback)
@@ -664,7 +731,9 @@ internal sealed class Live3DRenderer : IDisposable
                 m_device.Gl.DeleteBuffer(mesh.Ebo);
                 m_device.Gl.DeleteVertexArray(mesh.Vao);
             }
+            m_environment.Dispose();
             m_device.Gl.DeleteTexture(m_white);
+            m_device.Gl.DeleteTexture(m_black);
             m_device.Gl.DeleteTexture(m_flatNormal);
             m_device.Gl.DeleteTexture(m_defaultMr);
             m_device.Gl.DeleteBuffer(m_vbo);
@@ -692,6 +761,7 @@ internal sealed class Live3DRenderer : IDisposable
         public readonly int Actor, Yaw, Ground, Tint, Flash, Stone, BandFar, BandNear;
         public readonly int BaseColor, HasTexture, Metal, Trail, NormalScale, MetallicFactor, RoughnessFactor;
         public readonly int Albedo, NormalMap, MetalRough, ShadowMap, HasShadow;
+        public readonly int EmissiveFactor, EmissiveStrength, HasEmissive, EmissiveMap, HasEmissiveMap, Stage1;
         public readonly int Camera, Shake, Pitch, Scale, FootY, CameraX, Blob, BlobAlpha, Skin, ModelScale;
 
         private ColorLocs(GL gl, uint program)
@@ -716,6 +786,12 @@ internal sealed class Live3DRenderer : IDisposable
             MetalRough = gl.GetUniformLocation(program, "uMetalRough");
             ShadowMap = gl.GetUniformLocation(program, "uShadowMap");
             HasShadow = gl.GetUniformLocation(program, "uHasShadow");
+            EmissiveFactor = gl.GetUniformLocation(program, "uEmissiveFactor");
+            EmissiveStrength = gl.GetUniformLocation(program, "uEmissiveStrength");
+            HasEmissive = gl.GetUniformLocation(program, "uHasEmissive");
+            EmissiveMap = gl.GetUniformLocation(program, "uEmissiveMap");
+            HasEmissiveMap = gl.GetUniformLocation(program, "uHasEmissiveMap");
+            Stage1 = gl.GetUniformLocation(program, "uStage1");
             Camera = gl.GetUniformLocation(program, "uCamera");
             Shake = gl.GetUniformLocation(program, "uShake");
             Pitch = gl.GetUniformLocation(program, "uPitch");
@@ -733,7 +809,7 @@ internal sealed class Live3DRenderer : IDisposable
 
     private readonly struct ShadowLocs
     {
-        public readonly int Actor, Yaw, CameraX, Scale, Skin, ModelScale;
+        public readonly int Actor, Yaw, CameraX, Scale, Skin, ModelScale, Stage1;
 
         private ShadowLocs(GL gl, uint program)
         {
@@ -743,6 +819,7 @@ internal sealed class Live3DRenderer : IDisposable
             Scale = gl.GetUniformLocation(program, "uScale");
             Skin = gl.GetUniformLocation(program, "uSkin");
             ModelScale = gl.GetUniformLocation(program, "uModelScale");
+            Stage1 = gl.GetUniformLocation(program, "uStage1");
         }
 
         public static ShadowLocs Capture(GL gl, uint program) => new(gl, program);
@@ -787,6 +864,7 @@ internal sealed class Live3DRenderer : IDisposable
         uniform float uBandFar;
         uniform float uBandNear;
         uniform float uCameraX;
+        uniform float uStage1;
         out vec3 vNrm;
         out vec3 vWorld;
         out vec3 vLocal;
@@ -826,16 +904,27 @@ internal sealed class Live3DRenderer : IDisposable
             float local = clamp((wz - uActor.y) / 56.0, -1.0, 1.0);
             float t = (local + 1.0) * 0.5;
             float ndcZ = mix(uBandFar, uBandNear, t);
+            if (uStage1 > 0.5) {
+                float zt = clamp((wz - 3840.0) / 1408.0, 0.0, 1.0);
+                ndcZ = 1.0 - zt * 2.0;
+            }
             gl_Position = vec4(sx / 160.0 - 1.0, 1.0 - sy / 112.0, ndcZ, 1.0);
             vec3 n1 = vec3(skinNrm.x * c + skinNrm.z * s, skinNrm.y, -skinNrm.x * s + skinNrm.z * c);
             vec3 n = vec3(n1.x, n1.y * cp - n1.z * sp, n1.y * sp + n1.z * cp);
             vNrm = n;
             vWorld = vec3(wx, ry, wz);
             vLocal = vec3(x1, ry, rz);
-            float shadowX = (uActor.x + (skinPos.x * c + skinPos.z * s) * uScale - 4096.0 + uCameraX) / 180.0;
-            float shadowY = ((uActor.y + (-skinPos.x * s + skinPos.z * c) * uScale) - 4096.0) / 80.0;
-            float shadowZ = 1.0 - (skinPos.y * uScale) / 60.0;
-            vShadow = vec4(shadowX * 0.5 + 0.5, shadowY * 0.5 + 0.5, shadowZ * 0.5 + 0.5, 1.0);
+            if (uStage1 > 0.5) {
+                float shadowU = ((wx - 4096.0 + uCameraX + 8.0) + 40.0) / 400.0;
+                float shadowV = (wz - 4088.0) / 280.0;
+                float shadowD = 1.0 - ry / 140.0;
+                vShadow = vec4(shadowU, shadowV, shadowD, 1.0);
+            } else {
+                float shadowX = (uActor.x + (skinPos.x * c + skinPos.z * s) * uScale - 4096.0 + uCameraX) / 180.0;
+                float shadowY = ((uActor.y + (-skinPos.x * s + skinPos.z * c) * uScale) - 4096.0) / 80.0;
+                float shadowZ = 1.0 - (skinPos.y * uScale) / 60.0;
+                vShadow = vec4(shadowX * 0.5 + 0.5, shadowY * 0.5 + 0.5, shadowZ * 0.5 + 0.5, 1.0);
+            }
         }
         """;
 
@@ -854,10 +943,10 @@ internal sealed class Live3DRenderer : IDisposable
         uniform vec3 uRimColor;
         uniform float uRimStrength;
         uniform int uPointCount;
-        uniform vec3 uPointPos[8];
-        uniform vec3 uPointColor[8];
-        uniform float uPointRadius[8];
-        uniform float uPointIntensity[8];
+        uniform vec3 uPointPos[12];
+        uniform vec3 uPointColor[12];
+        uniform float uPointRadius[12];
+        uniform float uPointIntensity[12];
         uniform float uFlash;
         uniform float uBlob;
         uniform float uBlobAlpha;
@@ -869,10 +958,15 @@ internal sealed class Live3DRenderer : IDisposable
         uniform float uMetallicFactor;
         uniform float uRoughnessFactor;
         uniform float uHasShadow;
+        uniform vec3 uEmissiveFactor;
+        uniform float uEmissiveStrength;
+        uniform float uHasEmissive;
+        uniform float uHasEmissiveMap;
         uniform sampler2D uAlbedo;
         uniform sampler2D uNormalMap;
         uniform sampler2D uMetalRough;
         uniform sampler2D uShadowMap;
+        uniform sampler2D uEmissiveMap;
         out vec4 fragColor;
 
         vec3 SafeNormalize(vec3 v, vec3 fallback) {
@@ -1018,7 +1112,7 @@ internal sealed class Live3DRenderer : IDisposable
             float rim = pow(max(1.0 - ndotvRim, 0.0), 3.1) * uRimStrength * 0.28;
             lit += uRimColor * rim;
             vec3 fragArcade = vec3(vWorld.x, uActor.z - vWorld.y, vWorld.z);
-            for (int i = 0; i < 8; i++) {
+            for (int i = 0; i < 12; i++) {
                 if (i >= uPointCount) break;
                 vec3 delta = fragArcade - uPointPos[i];
                 float dist = length(delta);
@@ -1037,6 +1131,10 @@ internal sealed class Live3DRenderer : IDisposable
                 vec3 pDiff = (1.0 - pF) * (1.0 - metallic) * albedo / 3.14159265;
                 lit += (pDiff + pSpec) * uPointColor[i] * atten * pNdotL;
             }
+            if (uHasEmissive > 0.5) {
+                vec3 emitSample = uHasEmissiveMap > 0.5 ? texture(uEmissiveMap, vUv).rgb : vec3(1.0);
+                lit += pow(max(emitSample, vec3(0.0)), vec3(2.2)) * uEmissiveFactor * max(uEmissiveStrength, 0.0);
+            }
             if (uFlash > 0.5) lit = mix(lit, vec3(1.0), 0.65);
             if (any(isnan(lit)) || any(isinf(lit))) lit = vec3(0.45, 0.38, 0.32);
             lit = Aces(max(lit, vec3(0.0)) * 0.92);
@@ -1051,6 +1149,7 @@ internal sealed class Live3DRenderer : IDisposable
         uniform float uYaw;
         uniform float uCameraX;
         uniform float uScale;
+        uniform float uStage1;
         void main() {
             vec3 skinPos;
             vec3 skinNrm;
@@ -1062,8 +1161,15 @@ internal sealed class Live3DRenderer : IDisposable
             float rz = -p.x * s + p.z * c;
             float wx = uActor.x + rx;
             float wz = uActor.y + rz;
-            float sx = wx - 4096.0 + uCameraX;
             float sy = p.y;
+            if (uStage1 > 0.5) {
+                float shadowU = ((wx - 4096.0 + uCameraX + 8.0) + 40.0) / 400.0;
+                float shadowV = (wz - 4088.0) / 280.0;
+                float shadowD = 1.0 - sy / 140.0;
+                gl_Position = vec4(shadowU * 2.0 - 1.0, shadowV * 2.0 - 1.0, shadowD * 2.0 - 1.0, 1.0);
+                return;
+            }
+            float sx = wx - 4096.0 + uCameraX;
             gl_Position = vec4(sx / 180.0, (wz - 4096.0) / 80.0, 1.0 - sy / 60.0, 1.0);
         }
         """;

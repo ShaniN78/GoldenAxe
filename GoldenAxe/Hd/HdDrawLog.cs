@@ -70,6 +70,9 @@ internal sealed class HdDrawLog
 
     public bool HasPriorityMask { get; private set; }
     public byte[] PriorityMask { get; private set; }
+    public bool HasHudMask { get; private set; }
+    public byte[] HudMask { get; private set; }
+    private byte[] m_hudBaseline;
 
     public bool HasSpriteOverride(HdSpriteStamp stamp) => Catalog != null && Catalog.TrySprite(stamp) != null;
 
@@ -95,6 +98,9 @@ internal sealed class HdDrawLog
         HasPriorityMask = false;
         if (PriorityMask != null)
             Array.Clear(PriorityMask);
+        HasHudMask = false;
+        if (HudMask != null)
+            Array.Clear(HudMask);
         Sprites.Clear();
         Layers.Clear();
         Portraits.Clear();
@@ -120,5 +126,26 @@ internal sealed class HdDrawLog
     {
         if (PriorityMask != null && (uint)offset < (uint)PriorityMask.Length)
             PriorityMask[offset] = 1;
+    }
+
+    public void CaptureHudBaseline(PixelScreenData screen)
+    {
+        var length = screen.Width * screen.Height;
+        if (m_hudBaseline == null || m_hudBaseline.Length != length)
+            m_hudBaseline = new byte[length];
+        screen.Pixels.CopyTo(m_hudBaseline, 0);
+    }
+
+    public void FinishHudMask(PixelScreenData screen)
+    {
+        var length = screen.Width * screen.Height;
+        if (m_hudBaseline == null || m_hudBaseline.Length != length)
+            return;
+        if (HudMask == null || HudMask.Length != length)
+            HudMask = new byte[length];
+        var pixels = screen.Pixels;
+        for (var i = 0; i < length; i++)
+            HudMask[i] = pixels[i] != m_hudBaseline[i] ? (byte)1 : (byte)0;
+        HasHudMask = true;
     }
 }

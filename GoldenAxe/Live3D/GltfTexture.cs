@@ -11,6 +11,7 @@ internal sealed class GltfTexture
     public byte[] Rgba;
 
     public static GltfTexture White { get; } = Solid(255, 255, 255, 255);
+    public static GltfTexture Black { get; } = Solid(0, 0, 0, 255);
     public static GltfTexture FlatNormal { get; } = Solid(128, 128, 255, 255);
     public static GltfTexture DefaultMetalRough { get; } = Solid(0, 255, 255, 255);
 
