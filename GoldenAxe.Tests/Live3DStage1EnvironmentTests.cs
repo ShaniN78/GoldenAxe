@@ -49,16 +49,24 @@ public class Live3DStage1EnvironmentTests
             var walkY = tile.Y - Stage1Environment3D.WalkSurfaceMeters * Stage1Environment3D.ArcadeUnitsPerMeter;
             Assert.That(walkY, Is.EqualTo(Stage1Environment3D.LedgeY).Within(0.05f));
             Assert.That(tile.X, Is.InRange(4832f, 5623f));
+            if (tile.X <= Stage1Environment3D.PlateauEndX)
+            {
+                Assert.That(tile.X + Stage1Environment3D.HalfWidth(tile), Is.LessThanOrEqualTo(Stage1Environment3D.PlateauEndX + 1f),
+                    "plateau ledge tiles must end with the arcade plateau");
+                Assert.That(Stage1Environment3D.FrontZ(tile), Is.LessThanOrEqualTo(Stage1Environment3D.LedgeFrontZ + 1f),
+                    "plateau ledge tiles must stay on the back strip and leave the floor lane clear");
+            }
+            else
+            {
+                Assert.That(Stage1Environment3D.FrontZ(tile), Is.LessThanOrEqualTo(Stage1Environment3D.RuinsLedgeFrontZ + 1f),
+                    "ruins ridge tiles must stay behind the boss spawn line");
+            }
         }
 
         Assert.That(Stage1Environment3D.Instances.Any(i => i.Kind == Stage1PropKind.Tree), Is.True);
         Assert.That(Stage1Environment3D.Instances.Any(i => i.Kind == Stage1PropKind.CottageBurning), Is.True);
         Assert.That(Stage1Environment3D.Instances.Any(i => i.Kind == Stage1PropKind.FirePile), Is.True);
         Assert.That(Stage1Environment3D.Instances.Any(i => i.Kind == Stage1PropKind.Fence), Is.True);
-
-        foreach (var tile in ledge)
-            Assert.That(Stage1Environment3D.FrontZ(tile), Is.LessThanOrEqualTo(Stage1Environment3D.LedgeFrontZ + 1f),
-                "raised ledge tiles must stay on the back strip and leave the floor lane clear");
 
         var cottages = Stage1Environment3D.Instances
             .Where(i => i.Kind is Stage1PropKind.CottageIntact or Stage1PropKind.CottageBurning)
@@ -75,39 +83,63 @@ public class Live3DStage1EnvironmentTests
         foreach (var fire in Stage1Environment3D.Instances.Where(i => i.Kind == Stage1PropKind.FirePile))
         {
             Assert.That(fire.Scale, Is.LessThan(0.6f), "fire piles must stay smaller than a fighter");
-            var onTerrace = fire.Z < Stage1Environment3D.LedgeFrontZ && fire.Z > 4160f;
+            var onPlateauTerrace = fire.X <= Stage1Environment3D.PlateauEndX && fire.Z < Stage1Environment3D.LedgeFrontZ && fire.Z > 4160f;
+            var onRuinsRidge = fire.X > Stage1Environment3D.PlateauEndX && fire.Z < Stage1Environment3D.RuinsLedgeFrontZ;
+            var onTerrace = onPlateauTerrace || onRuinsRidge;
             Assert.That(fire.Y, Is.EqualTo(onTerrace ? Stage1Environment3D.LedgeY : Stage1Environment3D.FloorY).Within(0.05f),
                 "fire piles must rest on the terrace or the street, not sink through either surface");
-            if (onTerrace)
+            if (onPlateauTerrace)
                 Assert.That(Stage1Environment3D.FrontZ(fire), Is.LessThanOrEqualTo(Stage1Environment3D.LedgeFrontZ - 8f),
                     "terrace fire piles must sit behind the front beam");
+            if (onRuinsRidge)
+                Assert.That(Stage1Environment3D.FrontZ(fire), Is.LessThanOrEqualTo(Stage1Environment3D.RuinsLedgeFrontZ - 4f),
+                    "ruins ridge fire piles must sit behind the ridge front beam");
+            if (!onTerrace)
+                Assert.That(fire.Z, Is.LessThan(4304f), "street fire piles must stay on the cobbles above the front fence");
         }
 
         foreach (var cottage in cottages)
         {
-            Assert.That(cottage.Y, Is.EqualTo(Stage1Environment3D.LedgeY).Within(0.05f),
-                "cottage foundations must sit on the raised back terrace");
             var back = cottage.Z - 2.1f * Stage1Environment3D.ArcadeUnitsPerMeter * cottage.Scale;
             var front = Stage1Environment3D.FrontZ(cottage);
-            var ledgeZ = Stage1Environment3D.LedgeFrontZ
-                - Stage1Environment3D.VillageFrontLocalZ * Stage1Environment3D.ArcadeUnitsPerMeter * Stage1Environment3D.LedgeScaleZ;
-            var wallZ = ledgeZ + Stage1Environment3D.VillageWallLocalZ * Stage1Environment3D.ArcadeUnitsPerMeter * Stage1Environment3D.LedgeScaleZ;
-            Assert.That(back, Is.GreaterThan(wallZ + 2f), "cottages must stay in front of the retaining wall");
-            Assert.That(cottage.Scale, Is.LessThanOrEqualTo(0.26f), "cottage roofs must fit above the terrace inside the arcade frame");
-            Assert.That(front, Is.LessThanOrEqualTo(Stage1Environment3D.LedgeFrontZ - 12f),
-                "cottage foundations must sit behind the terrace front beam and off the lower street");
+            Assert.That(cottage.Y, Is.EqualTo(Stage1Environment3D.LedgeY).Within(0.05f),
+                "cottage foundations must sit on the raised back terrace");
+            if (cottage.X <= Stage1Environment3D.PlateauEndX)
+            {
+                var ledgeZ = Stage1Environment3D.LedgeFrontZ
+                    - Stage1Environment3D.VillageFrontLocalZ * Stage1Environment3D.ArcadeUnitsPerMeter * Stage1Environment3D.LedgeScaleZ;
+                var wallZ = ledgeZ + Stage1Environment3D.VillageWallLocalZ * Stage1Environment3D.ArcadeUnitsPerMeter * Stage1Environment3D.LedgeScaleZ;
+                var villageGroundZ = Stage1Environment3D.LaneZ - Stage1Environment3D.VillageWalkMeshZ * Stage1Environment3D.ArcadeUnitsPerMeter;
+                var villageWallLipZ = villageGroundZ + Stage1Environment3D.VillageWallLipLocalZ * Stage1Environment3D.ArcadeUnitsPerMeter;
+                Assert.That(back, Is.GreaterThan(wallZ + 2f), "plateau cottages must stay in front of the terrace retaining wall");
+                Assert.That(back, Is.GreaterThan(villageWallLipZ + 8f), "plateau cottages must sit fully in front of the street retaining wall lip");
+                Assert.That(cottage.Scale, Is.LessThanOrEqualTo(0.24f), "cottage roofs must fit above the terrace inside the arcade frame");
+                Assert.That(front, Is.LessThanOrEqualTo(Stage1Environment3D.LedgeFrontZ - 12f),
+                    "cottage foundations must sit behind the terrace front beam and off the lower street");
+            }
+            else
+            {
+                var ruinsGroundZ = Stage1Environment3D.LaneZ - Stage1Environment3D.RuinsWalkMeshZ * Stage1Environment3D.ArcadeUnitsPerMeter;
+                var ruinsWallLipZ = ruinsGroundZ + Stage1Environment3D.VillageWallLipLocalZ * Stage1Environment3D.ArcadeUnitsPerMeter;
+                Assert.That(back, Is.GreaterThan(ruinsWallLipZ + 6f),
+                    "ruins cottages must sit fully in front of the shifted back retaining wall lip");
+                Assert.That(front, Is.LessThanOrEqualTo(Stage1Environment3D.RuinsLedgeFrontZ - 6f),
+                    "ruins cottages must stay on the back ridge behind the fight line");
+            }
         }
 
         foreach (var tree in Stage1Environment3D.Instances.Where(i => i.Kind == Stage1PropKind.Tree))
         {
             var height = 8.0f * Stage1Environment3D.ArcadeUnitsPerMeter * tree.Scale;
-            Assert.That(tree.Scale, Is.LessThanOrEqualTo(0.42f));
+            Assert.That(tree.Scale, Is.LessThanOrEqualTo(0.20f));
             Assert.That(height, Is.GreaterThan(Stage1Environment3D.HeroHeightArcade),
                 "gnarled trees must stay taller than Ido without filling the frame");
+            Assert.That(height, Is.LessThan(Stage1Environment3D.HeroHeightArcade * 1.6f),
+                "gnarled trees must leave trunks and branches visible against the forest sky");
         }
 
         foreach (var boulder in Stage1Environment3D.Instances.Where(i => i.Kind == Stage1PropKind.Boulder))
-            Assert.That(boulder.Scale, Is.LessThanOrEqualTo(0.46f), "boulders must stay smaller than the old lane-filling clusters");
+            Assert.That(boulder.Scale, Is.LessThanOrEqualTo(0.26f), "boulders must stay smaller than the old lane-filling clusters");
     }
 
     [Test]

@@ -37,16 +37,22 @@ internal static class Stage1Environment3D
     public const float LedgeY = 4816f;
     public const float LaneZ = 4240f;
     public const float WildernessWalkMeshZ = 0.75f;
-    public const float VillageWalkMeshZ = 0.29f;
+    public const float VillageWalkMeshZ = 1.10f;
+    public const float RuinsWalkMeshZ = 1.35f;
     public const float VillageWallLocalZ = -1.98f;
+    public const float VillageWallLipLocalZ = -1.18f;
     public const float VillageFrontLocalZ = 3.0f;
     public const float LedgeScaleZ = 0.42f;
     public const float LedgeFrontZ = 4223f;
-    public const float CottageScale = 0.24f;
-    public const float CottageCenterZ = 4168f;
+    public const float RuinsLedgeFrontZ = 4190f;
+    public const float CottageScale = 0.22f;
+    public const float CottageCenterZ = 4182f;
+    public const float PlateauEndX = 5207f;
+    public const float RidgeCottageScale = 0.18f;
+    public const float RidgeCottageCenterZ = 4162f;
     public const float FirePileScale = 0.42f;
-    public const float TreeScale = 0.36f;
-    public const float BoulderScale = 0.40f;
+    public const float TreeScale = 0.17f;
+    public const float BoulderScale = 0.22f;
     public const float HeroHeightArcade = 46f;
     public const float ActorDepthBias = 22f;
     public const float WorldXMin = 4000f;
@@ -236,7 +242,9 @@ internal static class Stage1Environment3D
         for (var x = first; x <= WorldXMax; x += tile)
         {
             var village = x >= VillageStartX;
-            var walkMeshZ = village ? VillageWalkMeshZ : WildernessWalkMeshZ;
+            var walkMeshZ = !village ? WildernessWalkMeshZ
+                : x > PlateauEndX ? RuinsWalkMeshZ
+                : VillageWalkMeshZ;
             var groundZ = LaneZ - walkMeshZ * ArcadeUnitsPerMeter;
             list.Add(new Stage1Instance(
                 village ? Stage1PropKind.VillageGround : Stage1PropKind.WildernessGround,
@@ -245,35 +253,42 @@ internal static class Stage1Environment3D
 
         var ledgeY = InstanceOriginY(LedgeY);
         var ledgeZ = LedgeFrontZ - VillageFrontLocalZ * ArcadeUnitsPerMeter * LedgeScaleZ;
-        for (var x = 4900f; x <= 5560f; x += GroundTileArcade)
-            list.Add(new Stage1Instance(Stage1PropKind.Ledge, x, ledgeZ, ledgeY, 1f, LedgeScaleZ, 0));
+        var ruinsLedgeZ = RuinsLedgeFrontZ - VillageFrontLocalZ * ArcadeUnitsPerMeter * LedgeScaleZ;
+        // Plateau terrace matches the arcade ledge. The ruins ridge stays behind the
+        // boss spawn line so floor-height fighters are not trapped behind the front beam.
+        var ledgeHalf = 4.0f * ArcadeUnitsPerMeter;
+        list.Add(new Stage1Instance(Stage1PropKind.Ledge, 4832f + ledgeHalf, ledgeZ, ledgeY, 1f, LedgeScaleZ, 0));
+        list.Add(new Stage1Instance(Stage1PropKind.Ledge, PlateauEndX - ledgeHalf, ledgeZ, ledgeY, 1f, LedgeScaleZ, 0));
+        list.Add(new Stage1Instance(Stage1PropKind.Ledge, PlateauEndX + ledgeHalf, ruinsLedgeZ, ledgeY, 1f, LedgeScaleZ, 0));
+        list.Add(new Stage1Instance(Stage1PropKind.Ledge, 5623f - ledgeHalf, ruinsLedgeZ, ledgeY, 1f, LedgeScaleZ, 0));
 
         float[] treeX = [4128, 4210, 4295, 4388, 4460, 4555, 4610, 4705, 4740];
         float[] treeZ = [4142, 4136, 4140, 4146, 4138, 4134, 4144, 4148, 4140];
         for (var i = 0; i < treeX.Length; i++)
-            list.Add(Prop(Stage1PropKind.Tree, treeX[i], treeZ[i], FloorY, TreeScale + (i % 3) * 0.015f, i));
+            list.Add(Prop(Stage1PropKind.Tree, treeX[i], treeZ[i], FloorY, TreeScale + (i % 3) * 0.008f, i));
 
         float[] boulderX = [4188, 4368, 4524, 4688, 4290, 4475, 4640];
-        float[] boulderZ = [4166, 4158, 4164, 4160, 4296, 4302, 4294];
+        float[] boulderZ = [4166, 4158, 4164, 4160, 4304, 4308, 4302];
         for (var i = 0; i < boulderX.Length; i++)
-            list.Add(Prop(Stage1PropKind.Boulder, boulderX[i], boulderZ[i], FloorY, BoulderScale + (i % 2) * 0.03f, i));
+            list.Add(Prop(Stage1PropKind.Boulder, boulderX[i], boulderZ[i], FloorY, BoulderScale + (i % 2) * 0.015f, i));
 
         // Foundations sit on the raised back terrace, in front of the retaining wall
         // and behind the front beam, so the full house reads against the sky.
         list.Add(Prop(Stage1PropKind.CottageIntact, 4860, CottageCenterZ, LedgeY, CottageScale, 1));
         list.Add(Prop(Stage1PropKind.CottageBurning, 5010, CottageCenterZ - 2f, LedgeY, CottageScale, 2));
         list.Add(Prop(Stage1PropKind.CottageIntact, 5160, CottageCenterZ + 2f, LedgeY, CottageScale, 3));
-        list.Add(Prop(Stage1PropKind.CottageBurning, 5310, CottageCenterZ - 2f, LedgeY, CottageScale, 4));
-        list.Add(Prop(Stage1PropKind.CottageIntact, 5460, CottageCenterZ, LedgeY, CottageScale, 5));
-        list.Add(Prop(Stage1PropKind.CottageBurning, 5600, CottageCenterZ - 2f, LedgeY, CottageScale, 6));
+        list.Add(Prop(Stage1PropKind.CottageBurning, 5310, RidgeCottageCenterZ - 2f, LedgeY, RidgeCottageScale, 4));
+        list.Add(Prop(Stage1PropKind.CottageIntact, 5460, RidgeCottageCenterZ, LedgeY, RidgeCottageScale, 5));
+        list.Add(Prop(Stage1PropKind.CottageBurning, 5600, RidgeCottageCenterZ - 2f, LedgeY, RidgeCottageScale, 6));
 
-        list.Add(Prop(Stage1PropKind.FirePile, 4935, 4174, LedgeY, FirePileScale, 7));
-        list.Add(Prop(Stage1PropKind.FirePile, 5235, 4172, LedgeY, FirePileScale, 8));
-        list.Add(Prop(Stage1PropKind.FirePile, 5350, 4276, FloorY, FirePileScale, 9));
-        list.Add(Prop(Stage1PropKind.FirePile, 5535, 4268, FloorY, FirePileScale - 0.02f, 10));
+        list.Add(Prop(Stage1PropKind.FirePile, 4935, 4190, LedgeY, FirePileScale, 7));
+        list.Add(Prop(Stage1PropKind.FirePile, 5120, 4188, LedgeY, FirePileScale, 8));
+        list.Add(Prop(Stage1PropKind.FirePile, 5288, 4160, LedgeY, FirePileScale, 9));
+        list.Add(Prop(Stage1PropKind.FirePile, 5350, 4254, FloorY, FirePileScale, 10));
+        list.Add(Prop(Stage1PropKind.FirePile, 5535, 4250, FloorY, FirePileScale - 0.02f, 11));
 
         var fenceStep = 3.5f * ArcadeUnitsPerMeter;
-        var fenceId = 11;
+        var fenceId = 12;
         for (var x = 4840f; x <= 5560f; x += fenceStep)
             list.Add(Prop(Stage1PropKind.Fence, x, 4324f, originY, 1f, fenceId++));
 
