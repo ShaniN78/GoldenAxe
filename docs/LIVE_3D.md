@@ -15,6 +15,7 @@ A 2D/HD sprite is hidden only after that actor has shaded 3D pixels in the curre
 | **F5** | In Live 3D, toggle the hitbox / foot-anchor overlay. In Classic and HD, F5 still saves. |
 | **F6** | Toggle Lighting & VFX on Live 3D and HD Modern |
 | **F7** | Toggle the Live 3D Camera Tuner. While it is on: I/K pitch ±1°, J/L yaw ±2°, U/O scale ±0.05, Y/H foot Y ±2px, R reset. |
+| **F8** | In Live 3D on Stage 1, toggle the full 3D wilderness / burning-village environment. On by default. Stages 2–5 and Camp keep the 2D backdrop. |
 | **F9** | Load the saved area |
 
 ## What Live 3D draws
@@ -44,5 +45,7 @@ Live 3D shading uses Cook-Torrance GGX with a warm key sun, cool sky/ground hemi
 Feet use the same `Game.Project` formula as the arcade sprites. `foreground-priority` tiles still cover 3D characters.
 
 Live 3D and HD Modern share a presentation lighting rig and a 1024-particle overlay. Stage palettes, torch flicker, impact flashes, magic bursts and dragon breath light the 3D models and wash the HD frame. Classic 320×224 output stays untouched. F6 turns the lighting and particles off for an A/B comparison.
+
+On Stage 1 in Live 3D, a full 3D wilderness and burning-village kit replaces the 2D backdrop. The kit uses the arcade walk-lane coordinates, PBR maps, glTF emissive flames and windows, and up to twelve dynamic point lights so cottage fires, fire piles, magic and dragon breath light both the ground and the fighters. Characters and Stage 1 props share hardware depth, and fighters cast PCF shadows onto the 3D ground. F8 toggles that Stage 1 world.
 
 Drop replacement `.glb` files into `Assets/3D/` or `%AppData%/GoldenAxe/GoldenAxe/3D/` and keep the names in `manifest.json`. Lookups are cached; the renderer does not hit the disk every frame.

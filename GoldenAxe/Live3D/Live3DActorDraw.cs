@@ -11,6 +11,9 @@ internal sealed class PosedPrimitive
     public GltfTexture Texture;
     public GltfTexture NormalTexture;
     public GltfTexture MetallicRoughnessTexture;
+    public GltfTexture EmissiveTexture;
+    public Vector3 EmissiveFactor;
+    public float EmissiveStrength = 1f;
     public float[] Positions;
     public float[] Normals;
     public float[] Uvs;
@@ -242,6 +245,9 @@ internal sealed class Live3DActorDraw
         item.Texture = primitive.BaseColorTexture ?? GltfTexture.White;
         item.NormalTexture = primitive.NormalTexture ?? GltfTexture.FlatNormal;
         item.MetallicRoughnessTexture = primitive.MetallicRoughnessTexture ?? GltfTexture.DefaultMetalRough;
+        item.EmissiveTexture = primitive.EmissiveTexture;
+        item.EmissiveFactor = primitive.EmissiveFactor;
+        item.EmissiveStrength = primitive.EmissiveStrength;
         item.Uvs = primitive.Uvs;
         item.BaseColor = primitive.BaseColor;
         item.NormalScale = primitive.NormalScale;

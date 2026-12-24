@@ -21,6 +21,7 @@ internal sealed class Live3DPresenter : IDisposable
     private int[] m_livePixels;
     private bool m_attempted;
     private bool m_gpuFailed;
+    private bool m_drewEnvironment;
 
     public Live3DPresenter(HdPresenter hd)
     {
@@ -112,8 +113,12 @@ internal sealed class Live3DPresenter : IDisposable
         if (!RenderActors(m_snapshot, game))
             return false;
         m_compositor.OverlayActors(destination, m_livePixels, GlDevice.Width, GlDevice.Height);
-        m_compositor.RestorePriority(m_classicHd, classic, ArcadeData.Width, ArcadeData.Height, log, m_hd.Catalog,
-            destination, GlDevice.Width, GlDevice.Height, HdAssetKeys.Scale);
+        if (m_drewEnvironment)
+            m_compositor.RestoreHud(m_classicHd, ArcadeData.Width, ArcadeData.Height, log,
+                destination, GlDevice.Width, GlDevice.Height, HdAssetKeys.Scale);
+        else
+            m_compositor.RestorePriority(m_classicHd, classic, ArcadeData.Width, ArcadeData.Height, log, m_hd.Catalog,
+                destination, GlDevice.Width, GlDevice.Height, HdAssetKeys.Scale);
         if (DebugOverlay)
             Live3DDebugOverlay.Draw(destination, GlDevice.Width, GlDevice.Height, m_snapshot, game);
         HdPostProcess.Apply(destination, GlDevice.Width, GlDevice.Height, m_scratch, m_blur);
@@ -191,6 +196,7 @@ internal sealed class Live3DPresenter : IDisposable
     {
         m_drawnActors.Clear();
         m_livePixels = null;
+        m_drewEnvironment = false;
         var expectVisible = false;
         foreach (var actor in snapshot.Actors)
         {
@@ -201,9 +207,10 @@ internal sealed class Live3DPresenter : IDisposable
 
         if (m_renderer != null && !m_gpuFailed)
         {
-            if (m_renderer.TryRender(snapshot, game, Lighting) && (!expectVisible || m_renderer.OpaquePixels > 0))
+            if (m_renderer.TryRender(snapshot, game, Lighting) && (!expectVisible || m_renderer.OpaquePixels > 0 || m_renderer.DrewEnvironment))
             {
                 m_livePixels = m_renderer.Readback;
+                m_drewEnvironment = m_renderer.DrewEnvironment;
                 BackendName = m_device.ApiName;
             }
             else
@@ -224,9 +231,10 @@ internal sealed class Live3DPresenter : IDisposable
                 FallbackReason ??= "3D frame had no shaded pixels";
         }
 
+        var coverage = m_drewEnvironment && m_renderer != null ? m_renderer.ActorCoverage : m_livePixels;
         foreach (var actor in snapshot.Actors)
         {
-            if (Live3DCoverage.ActorHasPixels(m_livePixels, GlDevice.Width, GlDevice.Height, actor, snapshot))
+            if (Live3DCoverage.ActorHasPixels(coverage, GlDevice.Width, GlDevice.Height, actor, snapshot))
                 m_drawnActors.Add(actor.Id);
         }
         return true;
@@ -241,6 +249,11 @@ internal sealed class Live3DPresenter : IDisposable
             {
                 FallbackReason = "OpenGL context failed";
                 return;
+            }
+            if (Stage1Environment3D.Enabled)
+            {
+                foreach (Stage1PropKind kind in Enum.GetValues<Stage1PropKind>())
+                    m_models.TryLoad(Stage1Environment3D.ModelPath(kind));
             }
             m_renderer = new Live3DRenderer(m_device, m_catalog, m_models);
             m_renderer.WarmLoadedModels();

@@ -2,10 +2,10 @@ using System;
 
 namespace GoldenAxe;
 
-/// <summary>Per-frame lighting: stage key/rim plus up to eight point lights. No heap traffic after construction.</summary>
+/// <summary>Per-frame lighting: stage key/rim plus up to twelve point lights. No heap traffic after construction.</summary>
 internal sealed class LightingRig
 {
-    public const int MaxPointLights = 8;
+    public const int MaxPointLights = 12;
 
     private readonly PointLight[] m_lights = new PointLight[MaxPointLights];
     private int m_count;
@@ -54,8 +54,9 @@ internal sealed class LightingRig
             return;
         }
 
-        Begin(StageLighting.For(game.AreaIndex, game.IsCamp));
+        Begin(Stage1Environment3D.MoodFor(game) ?? StageLighting.For(game.AreaIndex, game.IsCamp));
         var tick = game.TickCount;
+        Stage1Environment3D.CollectLights(this, game);
 
         foreach (var actor in game.Actors)
         {

@@ -1,0 +1,265 @@
+using System;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using SharpGLTF.Schema2;
+
+namespace GoldenAxe.Tests;
+
+public class Live3DStage1EnvironmentTests
+{
+    [SetUp]
+    public void ResetFlags()
+    {
+        Live3DCameraTuner.Reset();
+        Stage1Environment3D.Enabled = true;
+    }
+
+    [TearDown]
+    public void RestoreLegacyOverlay() => Stage1Environment3D.Enabled = false;
+
+    [Test]
+    public void Stage1LayoutCoversTheArcadeScrollAndWalkLane()
+    {
+        Assert.That(Stage1Environment3D.IsStage1(0, false), Is.True);
+        Assert.That(Stage1Environment3D.IsStage1(0, true), Is.False);
+        Assert.That(Stage1Environment3D.IsStage1(1, false), Is.False);
+        Assert.That(Stage1Environment3D.ArcadeUnitsPerMeter, Is.EqualTo(40.8f).Within(0.01f));
+        Assert.That(Stage1Environment3D.GroundTileArcade, Is.EqualTo(326.4f).Within(0.05f));
+        Assert.That(Stage1Environment3D.FloorY, Is.EqualTo(4864f));
+        Assert.That(Stage1Environment3D.LedgeY, Is.EqualTo(4816f));
+
+        var grounds = Stage1Environment3D.Instances
+            .Where(i => i.Kind is Stage1PropKind.WildernessGround or Stage1PropKind.VillageGround)
+            .ToArray();
+        Assert.That(grounds, Is.Not.Empty);
+        Assert.That(grounds.Min(i => i.X - Stage1Environment3D.HalfWidth(i)), Is.LessThanOrEqualTo(4104f));
+        Assert.That(grounds.Max(i => i.X + Stage1Environment3D.HalfWidth(i)), Is.GreaterThanOrEqualTo(5623f));
+        foreach (var ground in grounds)
+        {
+            var walkY = ground.Y - Stage1Environment3D.WalkSurfaceMeters * Stage1Environment3D.ArcadeUnitsPerMeter;
+            Assert.That(walkY, Is.EqualTo(Stage1Environment3D.FloorY).Within(0.05f),
+                "ground walk surface must sit on arcade floor Y=4864");
+        }
+
+        var ledge = Stage1Environment3D.Instances.Where(i => i.Kind == Stage1PropKind.Ledge).ToArray();
+        Assert.That(ledge, Is.Not.Empty);
+        foreach (var tile in ledge)
+        {
+            var walkY = tile.Y - Stage1Environment3D.WalkSurfaceMeters * Stage1Environment3D.ArcadeUnitsPerMeter;
+            Assert.That(walkY, Is.EqualTo(Stage1Environment3D.LedgeY).Within(0.05f));
+            Assert.That(tile.X, Is.InRange(4832f, 5207f));
+        }
+
+        Assert.That(Stage1Environment3D.Instances.Any(i => i.Kind == Stage1PropKind.Tree), Is.True);
+        Assert.That(Stage1Environment3D.Instances.Any(i => i.Kind == Stage1PropKind.CottageBurning), Is.True);
+        Assert.That(Stage1Environment3D.Instances.Any(i => i.Kind == Stage1PropKind.FirePile), Is.True);
+        Assert.That(Stage1Environment3D.Instances.Any(i => i.Kind == Stage1PropKind.Fence), Is.True);
+
+        foreach (var tile in ledge)
+            Assert.That(Stage1Environment3D.FrontZ(tile), Is.LessThanOrEqualTo(Stage1Environment3D.LedgeFrontZ + 1f),
+                "raised ledge tiles must stay on the back strip and leave the floor lane clear");
+
+        var cottages = Stage1Environment3D.Instances
+            .Where(i => i.Kind is Stage1PropKind.CottageIntact or Stage1PropKind.CottageBurning)
+            .OrderBy(i => i.X)
+            .ToArray();
+        Assert.That(cottages.Length, Is.GreaterThanOrEqualTo(4));
+        for (var i = 1; i < cottages.Length; i++)
+        {
+            var gap = cottages[i].X - cottages[i - 1].X;
+            var needed = Stage1Environment3D.HalfWidth(cottages[i]) + Stage1Environment3D.HalfWidth(cottages[i - 1]);
+            Assert.That(gap, Is.GreaterThan(needed * 0.92f), "village cottages must read as separate houses");
+        }
+
+        foreach (var fire in Stage1Environment3D.Instances.Where(i => i.Kind == Stage1PropKind.FirePile))
+            Assert.That(fire.Scale, Is.LessThan(0.6f), "fire piles must stay smaller than a fighter");
+    }
+
+    [Test]
+    public void Stage1CullingKeepsOnlyTheCameraWindowPlusMargin()
+    {
+        var visible = new Stage1Instance[Stage1Environment3D.MaxInstances];
+        var startCount = Stage1Environment3D.CollectVisible(4160, visible);
+        Assert.That(startCount, Is.GreaterThan(2));
+        Assert.That(startCount, Is.LessThan(Stage1Environment3D.Instances.Count),
+            "far village props must be culled at the wilderness start");
+        for (var i = 0; i < startCount; i++)
+            Assert.That(Stage1Environment3D.Visible(visible[i], 4160), Is.True);
+
+        var villageCount = Stage1Environment3D.CollectVisible(5000, visible);
+        Assert.That(villageCount, Is.GreaterThan(2));
+        var villageKinds = visible.Take(villageCount).Select(v => v.Kind).ToHashSet();
+        Assert.That(villageKinds.Contains(Stage1PropKind.CottageBurning) || villageKinds.Contains(Stage1PropKind.VillageGround), Is.True);
+    }
+
+    [Test]
+    public void Stage1KitLoadsEmissiveFlamesWindowsAndBlendCards()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "Assets", "3D");
+        var catalog = new Assets3DCatalog([root]);
+        foreach (Stage1PropKind kind in Enum.GetValues<Stage1PropKind>())
+        {
+            var path = Stage1Environment3D.ModelPath(kind);
+            var bytes = catalog.TryReadModel(path);
+            Assert.That(bytes, Is.Not.Null.And.Not.Empty, path);
+            using var stream = new MemoryStream(bytes);
+            var model = GltfModelCache.Decode(path, ModelRoot.ReadGLB(stream));
+            Assert.That(model.Primitives, Is.Not.Empty, path);
+            foreach (var primitive in model.Primitives)
+            {
+                Assert.That(primitive.BaseColorTexture, Is.Not.Null, path);
+                if (primitive.BaseColorTexture != GltfTexture.White)
+                    Assert.That(primitive.BaseColorTexture.Width, Is.EqualTo(1024), path);
+            }
+        }
+
+        var burning = Decode(catalog, "environment/stage1/stage1_cottage_burning.glb");
+        Assert.That(burning.Primitives.Any(p => p.EmissiveTexture != null && p.EmissiveStrength >= 3f), Is.True,
+            "burning cottage must load emissive ember/flame maps");
+        Assert.That(burning.Primitives.Any(p => p.AlphaBlend), Is.True, "flame cards must stay BLEND");
+
+        var intact = Decode(catalog, "environment/stage1/stage1_cottage_intact.glb");
+        Assert.That(intact.Primitives.Any(p => p.EmissiveFactor.X > 0.9f && p.EmissiveStrength >= 5f), Is.True,
+            "intact cottage windows must keep the warm emissive factor");
+
+        var fire = Decode(catalog, "environment/stage1/stage1_fire_pile.glb");
+        Assert.That(fire.Primitives.Any(p => p.EmissiveTexture != null), Is.True);
+        Assert.That(fire.Primitives.Any(p => p.AlphaBlend), Is.True);
+    }
+
+    [Test]
+    public void MultiPointLightPackingAndAttenuationMatchThePbrShader()
+    {
+        Assert.That(LightingRig.MaxPointLights, Is.GreaterThanOrEqualTo(8));
+        Assert.That(Live3DRenderer.FragmentSource, Does.Contain("uPointPos[12]"));
+        Assert.That(Live3DRenderer.FragmentSource, Does.Contain("uEmissiveMap"));
+
+        var rig = new LightingRig();
+        rig.Begin(Stage1Environment3D.VillageMood);
+        var light = new PointLight
+        {
+            X = 5000, Y = 4774, Z = 4120,
+            R = 1f, G = 0.48f, B = 0.14f,
+            Radius = 260f, Intensity = 1.6f,
+            Kind = PointLightKind.Torch
+        };
+        Assert.That(rig.TryAdd(light), Is.True);
+        Assert.That(rig.PointCount, Is.EqualTo(1));
+        Assert.That(rig[0].X, Is.EqualTo(5000));
+        Assert.That(rig[0].Radius, Is.EqualTo(260f));
+
+        var atSource = rig.PointContribution(5000, 4774, 4120);
+        var halfway = rig.PointContribution(5000 + 130, 4774, 4120);
+        var outside = rig.PointContribution(5000 + 300, 4774, 4120);
+        Assert.That(atSource, Is.GreaterThan(halfway));
+        Assert.That(halfway, Is.GreaterThan(0f));
+        Assert.That(outside, Is.EqualTo(0f));
+
+        var dist = 130f;
+        var atten = 1f - dist / 260f;
+        atten *= atten * 1.6f;
+        Assert.That(halfway, Is.EqualTo(atten).Within(0.001f));
+
+        for (var i = 0; i < LightingRig.MaxPointLights + 3; i++)
+        {
+            rig.TryAdd(new PointLight
+            {
+                X = i, Y = 0, Z = 0, R = 1, G = 1, B = 1,
+                Radius = 40, Intensity = 0.2f + i * 0.05f, Kind = PointLightKind.Impact
+            });
+        }
+        Assert.That(rig.PointCount, Is.EqualTo(LightingRig.MaxPointLights));
+    }
+
+    [Test]
+    public void Stage1FireLightsFlickerAndStayInsideTheVillageScroll()
+    {
+        var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
+        var game = new Game(data);
+        var rig = new LightingRig();
+        rig.Collect(game);
+        Assert.That(rig.Stage.AmbientB, Is.GreaterThan(rig.Stage.AmbientR),
+            "wilderness Stage 1 mood must stay cooler than the burning village");
+
+        var burning = Stage1Environment3D.Instances.First(i => i.Kind == Stage1PropKind.CottageBurning);
+        var a = Stage1Environment3D.LightFor(burning, 0);
+        var b = Stage1Environment3D.LightFor(burning, 11);
+        Assert.That(a.Intensity, Is.Not.EqualTo(b.Intensity).Within(0.0001f));
+        Assert.That(a.Radius, Is.GreaterThan(200f));
+        Assert.That(a.G, Is.LessThan(a.R));
+    }
+
+    [Test]
+    public void CampAndLaterStagesDoNotActivateTheStage1World()
+    {
+        var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
+        var game = new Game(data);
+        Assert.That(Stage1Environment3D.IsActive(game), Is.True);
+        Stage1Environment3D.Enabled = false;
+        Assert.That(Stage1Environment3D.IsActive(game), Is.False);
+        Stage1Environment3D.Enabled = true;
+
+        var snapshot = SceneExtractor.Extract(game, null);
+        Assert.That(Stage1Environment3D.IsActive(snapshot), Is.True);
+        snapshot = new SceneSnapshot { AreaIndex = 1, IsCamp = false };
+        Assert.That(Stage1Environment3D.IsActive(snapshot), Is.False);
+        snapshot = new SceneSnapshot { AreaIndex = 0, IsCamp = true };
+        Assert.That(Stage1Environment3D.IsActive(snapshot), Is.False);
+    }
+
+    [Test]
+    public void GpuStage1WorldKeepsFightersVisibleAgainstTheOpaqueGround()
+    {
+        var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
+        var game = new Game(data);
+        game.Tick(default);
+        var catalog = new Assets3DCatalog([Path.Combine(AppContext.BaseDirectory, "Assets", "3D")]);
+        var models = new GltfModelCache(catalog);
+        var snapshot = SceneExtractor.Extract(game, null);
+        var lighting = new LightingRig();
+        lighting.Collect(game);
+        var device = GlDevice.TryCreate();
+        if (device == null)
+            Assert.Ignore("OpenGL context unavailable");
+        try
+        {
+            var renderer = new Live3DRenderer(device, catalog, models);
+            Assert.That(renderer.TryRender(snapshot, game, lighting), Is.True);
+            Assert.That(renderer.DrewEnvironment, Is.True);
+            Assert.That(renderer.OpaquePixels, Is.GreaterThan(GlDevice.Width * GlDevice.Height / 2),
+                "Stage 1 3D world must fill the Live 3D framebuffer");
+            var hero = snapshot.Actors.First(a => a.Kind == ActorKind.Hero);
+            Assert.That(Live3DCoverage.ActorHasPixels(renderer.ActorCoverage, GlDevice.Width, GlDevice.Height,
+                hero, snapshot), Is.True,
+                "Ido must still shade 3D pixels on the Stage 1 wilderness");
+            var matched = 0;
+            for (var i = 0; i < renderer.ActorCoverage.Length; i++)
+            {
+                var cov = renderer.ActorCoverage[i];
+                if (((cov >> 24) & 255) < 200)
+                    continue;
+                var live = renderer.Readback[i];
+                var dr = Math.Abs((live & 255) - (cov & 255));
+                var dg = Math.Abs(((live >> 8) & 255) - ((cov >> 8) & 255));
+                var db = Math.Abs(((live >> 16) & 255) - ((cov >> 16) & 255));
+                if (dr + dg + db <= 48)
+                    matched++;
+            }
+            Assert.That(matched, Is.GreaterThan(80),
+                "Ido must remain visible in the Stage 1 colour framebuffer, not only in the coverage pass");
+            renderer.Dispose();
+        }
+        finally
+        {
+            device.Dispose();
+        }
+    }
+
+    private static GltfModel Decode(Assets3DCatalog catalog, string path)
+    {
+        var bytes = catalog.TryReadModel(path);
+        using var stream = new MemoryStream(bytes);
+        return GltfModelCache.Decode(path, ModelRoot.ReadGLB(stream));
+    }
+}

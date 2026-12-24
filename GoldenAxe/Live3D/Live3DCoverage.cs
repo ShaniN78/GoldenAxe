@@ -6,7 +6,7 @@ namespace GoldenAxe;
 internal static class Live3DCoverage
 {
     public static bool ActorHasPixels(ReadOnlySpan<int> live3D, int width, int height, ActorSnapshot actor,
-        SceneSnapshot snapshot, int minOpaque = 24)
+        SceneSnapshot snapshot, int minOpaque = 24, ReadOnlySpan<int> environment = default)
     {
         if (live3D.Length < width * height || snapshot == null)
             return false;
@@ -48,16 +48,32 @@ internal static class Live3DCoverage
             return false;
 
         var opaque = 0;
+        var againstWorld = environment.Length >= width * height;
         for (var y = top; y <= bottom; y++)
         {
             var row = y * width;
             for (var x = left; x <= right; x++)
             {
-                if (((live3D[row + x] >> 24) & 255) >= 250 && ++opaque >= minOpaque)
+                var pixel = live3D[row + x];
+                if (((pixel >> 24) & 255) < 250)
+                    continue;
+                if (againstWorld && !DiffersFromWorld(pixel, environment[row + x]))
+                    continue;
+                if (++opaque >= minOpaque)
                     return true;
             }
         }
         return false;
+    }
+
+    private static bool DiffersFromWorld(int pixel, int world)
+    {
+        if (pixel == world)
+            return false;
+        var dr = Math.Abs((pixel & 255) - (world & 255));
+        var dg = Math.Abs(((pixel >> 8) & 255) - ((world >> 8) & 255));
+        var db = Math.Abs(((pixel >> 16) & 255) - ((world >> 16) & 255));
+        return dr + dg + db > 18;
     }
 
     public static bool ActorOnScreen(ActorSnapshot actor, SceneSnapshot snapshot)

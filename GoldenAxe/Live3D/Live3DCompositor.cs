@@ -42,6 +42,25 @@ internal sealed class Live3DCompositor
         }
     }
 
+    public void RestoreHud(ReadOnlySpan<int> classicHd, int classicWidth, int classicHeight,
+        HdDrawLog log, Span<int> destination, int destWidth, int destHeight, int scale)
+    {
+        if (log == null || !log.HasHudMask || log.HudMask == null || log.HudMask.Length != classicWidth * classicHeight)
+            return;
+        var mask = log.HudMask;
+        for (var y = 0; y < classicHeight; y++)
+        for (var x = 0; x < classicWidth; x++)
+        {
+            if (mask[y * classicWidth + x] == 0)
+                continue;
+            var left = x * scale;
+            var top = y * scale;
+            for (var row = 0; row < scale; row++)
+                classicHd.Slice((top + row) * destWidth + left, scale)
+                    .CopyTo(destination.Slice((top + row) * destWidth + left, scale));
+        }
+    }
+
     public void RestorePriority(ReadOnlySpan<int> classicHd, ReadOnlySpan<int> classic, int classicWidth, int classicHeight,
         HdDrawLog log, HdAssetCatalog catalog, Span<int> destination, int destWidth, int destHeight, int scale)
     {

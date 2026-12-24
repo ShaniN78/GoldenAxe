@@ -20,9 +20,15 @@ internal sealed class GltfPrimitive
     public GltfTexture BaseColorTexture;
     public GltfTexture NormalTexture;
     public GltfTexture MetallicRoughnessTexture;
+    public GltfTexture EmissiveTexture;
+    public Vector3 EmissiveFactor;
+    public float EmissiveStrength = 1f;
     public float NormalScale = 1f;
     public float MetallicFactor = 1f;
     public float RoughnessFactor = 1f;
+    public bool AlphaBlend;
+    public bool AlphaMask;
+    public float AlphaCutoff = 0.5f;
 }
 
 internal sealed class GltfModel
@@ -118,9 +124,15 @@ internal sealed class GltfModelCache
                     BaseColorTexture = ReadTexture(primitive.Material, "BaseColor") ?? GltfTexture.White,
                     NormalTexture = ReadTexture(primitive.Material, "Normal") ?? GltfTexture.FlatNormal,
                     MetallicRoughnessTexture = ReadTexture(primitive.Material, "MetallicRoughness") ?? GltfTexture.DefaultMetalRough,
+                    EmissiveTexture = ReadTexture(primitive.Material, "Emissive"),
+                    EmissiveFactor = ReadEmissiveFactor(primitive.Material),
+                    EmissiveStrength = ReadFactor(primitive.Material, "Emissive", "EmissiveStrength", 1f),
                     NormalScale = ReadFactor(primitive.Material, "Normal", "NormalScale", 1f),
                     MetallicFactor = ReadFactor(primitive.Material, "MetallicRoughness", "MetallicFactor", 1f),
-                    RoughnessFactor = ReadFactor(primitive.Material, "MetallicRoughness", "RoughnessFactor", 1f)
+                    RoughnessFactor = ReadFactor(primitive.Material, "MetallicRoughness", "RoughnessFactor", 1f),
+                    AlphaBlend = primitive.Material?.Alpha == AlphaMode.BLEND,
+                    AlphaMask = primitive.Material?.Alpha == AlphaMode.MASK,
+                    AlphaCutoff = primitive.Material?.AlphaCutoff ?? 0.5f
                 };
                 if (model.Texture == null && decoded.BaseColorTexture != GltfTexture.White)
                     model.Texture = decoded.BaseColorTexture;
@@ -280,6 +292,21 @@ internal sealed class GltfModelCache
         if (parameters == null || parameters.Count == 0)
             return Vector4.One;
         return parameters[0].Value is Vector4 color ? color : Vector4.One;
+    }
+
+    internal static Vector3 ReadEmissiveFactor(SharpGLTF.Schema2.Material material)
+    {
+        var channel = material?.FindChannel("Emissive");
+        if (channel == null)
+            return Vector3.Zero;
+        var parameters = channel.Value.Parameters;
+        if (parameters == null || parameters.Count == 0)
+            return Vector3.Zero;
+        if (parameters[0].Value is Vector3 rgb)
+            return rgb;
+        if (parameters[0].Value is Vector4 rgba)
+            return new Vector3(rgba.X, rgba.Y, rgba.Z);
+        return Vector3.Zero;
     }
 
     private static GltfTexture ReadTexture(SharpGLTF.Schema2.Material material, string channelName)

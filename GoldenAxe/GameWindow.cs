@@ -46,6 +46,7 @@ internal sealed class GameWindow : Window
     private bool m_overlayKeyHeld;
     private bool m_helpKeyHeld;
     private bool m_vfxKeyHeld;
+    private bool m_stage1KeyHeld;
     private readonly GameBackdrop m_backdrop = new();
     private readonly Cursor m_hiddenCursor = new(StandardCursorType.None);
     private WindowState m_windowedState;
@@ -175,6 +176,17 @@ internal sealed class GameWindow : Window
             }
             m_vfxKeyHeld = true;
         }
+        else if (e.Key == Key.F8 && m_display.UseLive3D)
+        {
+            if (!m_stage1KeyHeld)
+            {
+                Stage1Environment3D.Enabled = !Stage1Environment3D.Enabled;
+                m_help.ShowToast(Stage1Environment3D.Enabled
+                    ? "Stage 1 full 3D environment on"
+                    : "Stage 1 full 3D environment off");
+            }
+            m_stage1KeyHeld = true;
+        }
         else if (e.Key == Key.F7 && m_display.UseLive3D)
         {
             if (!m_tunerKeyHeld)
@@ -226,11 +238,13 @@ internal sealed class GameWindow : Window
             m_vfxKeyHeld = false;
         else if (e.Key == Key.F7)
             m_tunerKeyHeld = false;
+        else if (e.Key == Key.F8)
+            m_stage1KeyHeld = false;
         else if (e.Key == Key.Enter && m_fullscreenKeyHeld)
             m_fullscreenKeyHeld = false;
         if (e.Key != Key.F5 || !m_display.UseLive3D)
         {
-            if (!IsDisplayModifier(e.Key) && e.Key is not (Key.F1 or Key.F2 or Key.F3 or Key.F4 or Key.F6 or Key.F7) &&
+            if (!IsDisplayModifier(e.Key) && e.Key is not (Key.F1 or Key.F2 or Key.F3 or Key.F4 or Key.F6 or Key.F7 or Key.F8) &&
                 !(Live3DCameraTuner.Visible && e.Key is Key.I or Key.K or Key.J or Key.L or Key.U or Key.O or Key.Y or Key.H or Key.R))
                 m_campaign.SetKey(e.Key, false);
         }
