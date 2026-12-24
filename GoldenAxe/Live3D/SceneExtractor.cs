@@ -17,8 +17,19 @@ internal static class SceneExtractor
             IsCamp = game.IsCamp,
             SceneShake = log?.SceneShake ?? default
         };
-        foreach (var actor in game.Actors.Concat(game.StoneBodies))
+        foreach (var actor in game.Actors.Concat(game.StoneBodies).Concat(game.FadingPickups))
         {
+            if (Stage1Environment3D.IsPickup(actor.Kind))
+            {
+                if (actor.State == FighterState.Gone && actor.PickupTick < 0)
+                    continue;
+                if (snapshot.Pickups.Exists(p => p.Id == actor.Id))
+                    continue;
+                var ground = game.Ground(actor.X, actor.Z);
+                var drawY = Stage1Environment3D.PickupDrawY(actor.Y, ground, actor.Kind);
+                snapshot.Pickups.Add(new PickupSnapshot(actor.Id, actor.Kind, actor.X, actor.Z, actor.Y, ground, drawY));
+                continue;
+            }
             if (actor.State == FighterState.Gone || !Live3DDefeat.ArcadeVisible(actor, game.TickCount))
                 continue;
             var steps = actor.Animation.Steps;

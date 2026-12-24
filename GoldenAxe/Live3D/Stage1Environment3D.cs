@@ -13,7 +13,8 @@ internal enum Stage1PropKind : byte
     CottageIntact,
     CottageBurning,
     Fence,
-    FirePile
+    FirePile,
+    TurtleVillageSign
 }
 
 internal readonly record struct Stage1Instance(
@@ -49,7 +50,16 @@ internal static class Stage1Environment3D
     public const float CottageCenterZ = 4182f;
     public const float PlateauEndX = 5207f;
     public const float RidgeCottageScale = 0.18f;
-    public const float RidgeCottageCenterZ = 4162f;
+    public const float RidgeCottageCenterZ = 4118f;
+    public const float TurtleVillageSignX = 5444f;
+    public const float TurtleVillageSignZ = 4134f;
+    public const float TurtleVillageSignScale = 0.92f;
+    public const float PickupDepthBias = 3.5f;
+    public const float PotionHeightArcade = 20f;
+    public const float FoodHeightArcade = 12f;
+    public const string PotionModel = "props/magic_potion.glb";
+    public const string FoodModel = "props/roast_meat.glb";
+    public const string TurtleVillageSignModel = "environment/stage1/turtle_village_sign.glb";
     public const float FirePileScale = 0.42f;
     public const float TreeScale = 0.17f;
     public const float BoulderScale = 0.22f;
@@ -64,12 +74,12 @@ internal static class Stage1Environment3D
     public static bool Enabled { get; set; } = true;
 
     public static readonly StageLighting WildernessMood = new(
-        0.22f, 0.26f, 0.34f, 0.92f, 0.98f, 1.08f, -0.42f, 0.70f, -0.48f,
-        0.72f, 0.80f, 0.96f, 0.40f, 0.96f, 1.00f, 1.08f, 0.24f, false, true);
+        0.36f, 0.46f, 0.64f, 1.18f, 1.16f, 1.04f, -0.42f, 0.74f, -0.46f,
+        0.70f, 0.84f, 1.06f, 0.34f, 1.00f, 1.02f, 1.08f, 0.16f, false, true);
 
     public static readonly StageLighting VillageMood = new(
-        0.30f, 0.20f, 0.14f, 1.34f, 0.86f, 0.48f, -0.30f, 0.66f, -0.56f,
-        1.00f, 0.62f, 0.28f, 0.50f, 1.12f, 0.94f, 0.78f, 0.26f, true, false);
+        0.48f, 0.34f, 0.30f, 1.42f, 0.96f, 0.52f, -0.28f, 0.70f, -0.54f,
+        1.06f, 0.74f, 0.56f, 0.36f, 1.10f, 0.96f, 0.82f, 0.18f, true, false);
 
     private static readonly Stage1Instance[] s_instances = BuildLayout();
 
@@ -127,7 +137,7 @@ internal static class Stage1Environment3D
         var progress = game.Progress;
         foreach (var instance in s_instances)
         {
-            if (instance.Kind is not (Stage1PropKind.CottageBurning or Stage1PropKind.FirePile or Stage1PropKind.CottageIntact))
+            if (instance.Kind is not (Stage1PropKind.CottageBurning or Stage1PropKind.FirePile or Stage1PropKind.CottageIntact or Stage1PropKind.TurtleVillageSign))
                 continue;
             if (!Visible(instance, progress))
                 continue;
@@ -168,6 +178,19 @@ internal static class Stage1Environment3D
                 Kind = PointLightKind.Torch
             };
         }
+        if (instance.Kind == Stage1PropKind.TurtleVillageSign)
+        {
+            return new PointLight
+            {
+                X = instance.X,
+                Y = instance.Y - 0.72f * ArcadeUnitsPerMeter,
+                Z = instance.Z + 22f,
+                R = 1f, G = 0.86f, B = 0.62f,
+                Radius = 96f,
+                Intensity = 1.15f,
+                Kind = PointLightKind.Torch
+            };
+        }
         return new PointLight
         {
             X = instance.X,
@@ -190,6 +213,7 @@ internal static class Stage1Environment3D
         Stage1PropKind.CottageBurning => "environment/stage1/stage1_cottage_burning.glb",
         Stage1PropKind.Fence => "environment/stage1/stage1_fence_post.glb",
         Stage1PropKind.FirePile => "environment/stage1/stage1_fire_pile.glb",
+        Stage1PropKind.TurtleVillageSign => TurtleVillageSignModel,
         _ => null
     };
 
@@ -202,6 +226,7 @@ internal static class Stage1Environment3D
         Stage1PropKind.CottageBurning => 2.66f,
         Stage1PropKind.Fence => 0.17f,
         Stage1PropKind.FirePile => 1.05f,
+        Stage1PropKind.TurtleVillageSign => 0.38f,
         _ => 1f
     };
 
@@ -219,6 +244,7 @@ internal static class Stage1Environment3D
             Stage1PropKind.CottageIntact or Stage1PropKind.CottageBurning => 2.8f,
             Stage1PropKind.Fence => 1.8f,
             Stage1PropKind.FirePile => 1.1f,
+            Stage1PropKind.TurtleVillageSign => 1.05f,
             _ => 2f
         };
         return meters * ArcadeUnitsPerMeter * instance.Scale;
@@ -251,17 +277,6 @@ internal static class Stage1Environment3D
                 x, groundZ, originY, 1f, 1f, 0));
         }
 
-        var ledgeY = InstanceOriginY(LedgeY);
-        var ledgeZ = LedgeFrontZ - VillageFrontLocalZ * ArcadeUnitsPerMeter * LedgeScaleZ;
-        var ruinsLedgeZ = RuinsLedgeFrontZ - VillageFrontLocalZ * ArcadeUnitsPerMeter * LedgeScaleZ;
-        // Plateau terrace matches the arcade ledge. The ruins ridge stays behind the
-        // boss spawn line so floor-height fighters are not trapped behind the front beam.
-        var ledgeHalf = 4.0f * ArcadeUnitsPerMeter;
-        list.Add(new Stage1Instance(Stage1PropKind.Ledge, 4832f + ledgeHalf, ledgeZ, ledgeY, 1f, LedgeScaleZ, 0));
-        list.Add(new Stage1Instance(Stage1PropKind.Ledge, PlateauEndX - ledgeHalf, ledgeZ, ledgeY, 1f, LedgeScaleZ, 0));
-        list.Add(new Stage1Instance(Stage1PropKind.Ledge, PlateauEndX + ledgeHalf, ruinsLedgeZ, ledgeY, 1f, LedgeScaleZ, 0));
-        list.Add(new Stage1Instance(Stage1PropKind.Ledge, 5623f - ledgeHalf, ruinsLedgeZ, ledgeY, 1f, LedgeScaleZ, 0));
-
         float[] treeX = [4128, 4210, 4295, 4388, 4460, 4555, 4610, 4705, 4740];
         float[] treeZ = [4142, 4136, 4140, 4146, 4138, 4134, 4144, 4148, 4140];
         for (var i = 0; i < treeX.Length; i++)
@@ -272,18 +287,19 @@ internal static class Stage1Environment3D
         for (var i = 0; i < boulderX.Length; i++)
             list.Add(Prop(Stage1PropKind.Boulder, boulderX[i], boulderZ[i], FloorY, BoulderScale + (i % 2) * 0.015f, i));
 
-        // Foundations sit on the raised back terrace, in front of the retaining wall
-        // and behind the front beam, so the full house reads against the sky.
+        // Plateau cottages sit on the real HeightMap cliff. After the cliff drops,
+        // cottages stay behind the walkable 4864 lane so the boss arena stays flat.
         list.Add(Prop(Stage1PropKind.CottageIntact, 4860, CottageCenterZ, LedgeY, CottageScale, 1));
         list.Add(Prop(Stage1PropKind.CottageBurning, 5010, CottageCenterZ - 2f, LedgeY, CottageScale, 2));
         list.Add(Prop(Stage1PropKind.CottageIntact, 5160, CottageCenterZ + 2f, LedgeY, CottageScale, 3));
-        list.Add(Prop(Stage1PropKind.CottageBurning, 5310, RidgeCottageCenterZ - 2f, LedgeY, RidgeCottageScale, 4));
-        list.Add(Prop(Stage1PropKind.CottageIntact, 5460, RidgeCottageCenterZ, LedgeY, RidgeCottageScale, 5));
-        list.Add(Prop(Stage1PropKind.CottageBurning, 5600, RidgeCottageCenterZ - 2f, LedgeY, RidgeCottageScale, 6));
+        list.Add(Prop(Stage1PropKind.CottageBurning, 5310, RidgeCottageCenterZ - 2f, FloorY, RidgeCottageScale, 4));
+        list.Add(Prop(Stage1PropKind.CottageIntact, 5528, RidgeCottageCenterZ, FloorY, RidgeCottageScale, 5));
+        list.Add(Prop(Stage1PropKind.CottageBurning, 5600, RidgeCottageCenterZ - 2f, FloorY, RidgeCottageScale, 6));
+        list.Add(Prop(Stage1PropKind.TurtleVillageSign, TurtleVillageSignX, TurtleVillageSignZ, FloorY, TurtleVillageSignScale, 0));
 
         list.Add(Prop(Stage1PropKind.FirePile, 4935, 4190, LedgeY, FirePileScale, 7));
         list.Add(Prop(Stage1PropKind.FirePile, 5120, 4188, LedgeY, FirePileScale, 8));
-        list.Add(Prop(Stage1PropKind.FirePile, 5288, 4160, LedgeY, FirePileScale, 9));
+        list.Add(Prop(Stage1PropKind.FirePile, 5288, 4122, FloorY, FirePileScale, 9));
         list.Add(Prop(Stage1PropKind.FirePile, 5350, 4254, FloorY, FirePileScale, 10));
         list.Add(Prop(Stage1PropKind.FirePile, 5535, 4250, FloorY, FirePileScale - 0.02f, 11));
 
@@ -293,6 +309,23 @@ internal static class Stage1Environment3D
             list.Add(Prop(Stage1PropKind.Fence, x, 4324f, originY, 1f, fenceId++));
 
         return list.ToArray();
+    }
+
+    public static bool IsPickup(ActorKind kind) =>
+        kind is ActorKind.Potion or ActorKind.CampPotion or ActorKind.Food;
+
+    public static string PickupModel(ActorKind kind) =>
+        kind == ActorKind.Food ? FoodModel : PotionModel;
+
+    public static float PickupHeight(ActorKind kind) =>
+        kind == ActorKind.Food ? FoodHeightArcade : PotionHeightArcade;
+
+    /// <summary>Arcade Y (down) of a pickup so the mesh sits on the HeightMap floor.</summary>
+    public static float PickupDrawY(double actorY, double groundY, ActorKind kind)
+    {
+        var floor = groundY > 3840 && groundY < 5248 ? groundY : FloorY;
+        var y = Math.Min(actorY, floor);
+        return (float)(y - PickupHeight(kind) - PickupDepthBias);
     }
 
     private static Stage1Instance Prop(Stage1PropKind kind, float x, float z, float y, float scale, int lightId) =>

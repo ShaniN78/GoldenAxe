@@ -42,6 +42,34 @@ internal sealed class Live3DCompositor
         }
     }
 
+    public void RestoreGameplayOverlay(ReadOnlySpan<int> classicHd, int classicWidth, int classicHeight,
+        HdDrawLog log, ReadOnlySpan<int> actorCoverage, Span<int> destination, int destWidth, int destHeight, int scale)
+    {
+        if (log == null || !log.HasGameplayMask || log.GameplayMask == null || log.GameplayMask.Length != classicWidth * classicHeight)
+            return;
+        var mask = log.GameplayMask;
+        var hasCoverage = actorCoverage.Length >= destWidth * destHeight;
+        for (var y = 0; y < classicHeight; y++)
+        for (var x = 0; x < classicWidth; x++)
+        {
+            if (mask[y * classicWidth + x] == 0)
+                continue;
+            var left = x * scale;
+            var top = y * scale;
+            for (var row = 0; row < scale; row++)
+            {
+                var destRow = (top + row) * destWidth + left;
+                for (var col = 0; col < scale; col++)
+                {
+                    var dest = destRow + col;
+                    if (hasCoverage && ((actorCoverage[dest] >> 24) & 255) >= 200)
+                        continue;
+                    destination[dest] = classicHd[dest];
+                }
+            }
+        }
+    }
+
     public void RestoreHud(ReadOnlySpan<int> classicHd, int classicWidth, int classicHeight,
         HdDrawLog log, Span<int> destination, int destWidth, int destHeight, int scale)
     {

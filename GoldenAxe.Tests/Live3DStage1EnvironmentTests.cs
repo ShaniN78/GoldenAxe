@@ -42,26 +42,19 @@ public class Live3DStage1EnvironmentTests
                 "ground walk surface must sit on arcade floor Y=4864");
         }
 
-        var ledge = Stage1Environment3D.Instances.Where(i => i.Kind == Stage1PropKind.Ledge).ToArray();
-        Assert.That(ledge, Is.Not.Empty);
-        foreach (var tile in ledge)
-        {
-            var walkY = tile.Y - Stage1Environment3D.WalkSurfaceMeters * Stage1Environment3D.ArcadeUnitsPerMeter;
-            Assert.That(walkY, Is.EqualTo(Stage1Environment3D.LedgeY).Within(0.05f));
-            Assert.That(tile.X, Is.InRange(4832f, 5623f));
-            if (tile.X <= Stage1Environment3D.PlateauEndX)
-            {
-                Assert.That(tile.X + Stage1Environment3D.HalfWidth(tile), Is.LessThanOrEqualTo(Stage1Environment3D.PlateauEndX + 1f),
-                    "plateau ledge tiles must end with the arcade plateau");
-                Assert.That(Stage1Environment3D.FrontZ(tile), Is.LessThanOrEqualTo(Stage1Environment3D.LedgeFrontZ + 1f),
-                    "plateau ledge tiles must stay on the back strip and leave the floor lane clear");
-            }
-            else
-            {
-                Assert.That(Stage1Environment3D.FrontZ(tile), Is.LessThanOrEqualTo(Stage1Environment3D.RuinsLedgeFrontZ + 1f),
-                    "ruins ridge tiles must stay behind the boss spawn line");
-            }
-        }
+        Assert.That(Stage1Environment3D.Instances.Any(i => i.Kind == Stage1PropKind.Ledge), Is.False,
+            "the real cliff is HeightMap geometry, not stretched village ledge tiles");
+        Stage1HeightField.CliffBounds(out var cliffMinX, out var cliffMaxX, out var cliffMinZ, out var cliffMaxZ);
+        Assert.That(cliffMinX, Is.EqualTo(4832));
+        Assert.That(cliffMaxX, Is.EqualTo(5207));
+        Assert.That(cliffMinZ, Is.EqualTo(4168));
+        Assert.That(cliffMaxZ, Is.EqualTo(4223));
+        Assert.That(Stage1CliffMesh.HasGeometry, Is.True);
+        Assert.That(Stage1CliffMesh.CoversOnlyCliffCells(), Is.True);
+        Assert.That(Stage1CliffMesh.BossArenaHasNoCliff(), Is.True);
+        Assert.That(Stage1HeightField.Ground(5000, 4200), Is.EqualTo(Stage1HeightField.LedgeY));
+        Assert.That(Stage1HeightField.Ground(5000, 4240), Is.EqualTo(Stage1HeightField.FloorY));
+        Assert.That(Stage1HeightField.Ground(5400, 4200), Is.EqualTo(Stage1HeightField.FloorY));
 
         Assert.That(Stage1Environment3D.Instances.Any(i => i.Kind == Stage1PropKind.Tree), Is.True);
         Assert.That(Stage1Environment3D.Instances.Any(i => i.Kind == Stage1PropKind.CottageBurning), Is.True);
@@ -84,17 +77,12 @@ public class Live3DStage1EnvironmentTests
         {
             Assert.That(fire.Scale, Is.LessThan(0.6f), "fire piles must stay smaller than a fighter");
             var onPlateauTerrace = fire.X <= Stage1Environment3D.PlateauEndX && fire.Z < Stage1Environment3D.LedgeFrontZ && fire.Z > 4160f;
-            var onRuinsRidge = fire.X > Stage1Environment3D.PlateauEndX && fire.Z < Stage1Environment3D.RuinsLedgeFrontZ;
-            var onTerrace = onPlateauTerrace || onRuinsRidge;
-            Assert.That(fire.Y, Is.EqualTo(onTerrace ? Stage1Environment3D.LedgeY : Stage1Environment3D.FloorY).Within(0.05f),
-                "fire piles must rest on the terrace or the street, not sink through either surface");
+            Assert.That(fire.Y, Is.EqualTo(onPlateauTerrace ? Stage1Environment3D.LedgeY : Stage1Environment3D.FloorY).Within(0.05f),
+                "fire piles must rest on the real cliff or the flat street");
             if (onPlateauTerrace)
                 Assert.That(Stage1Environment3D.FrontZ(fire), Is.LessThanOrEqualTo(Stage1Environment3D.LedgeFrontZ - 8f),
                     "terrace fire piles must sit behind the front beam");
-            if (onRuinsRidge)
-                Assert.That(Stage1Environment3D.FrontZ(fire), Is.LessThanOrEqualTo(Stage1Environment3D.RuinsLedgeFrontZ - 4f),
-                    "ruins ridge fire piles must sit behind the ridge front beam");
-            if (!onTerrace)
+            if (!onPlateauTerrace)
                 Assert.That(fire.Z, Is.LessThan(4304f), "street fire piles must stay on the cobbles above the front fence");
         }
 
@@ -102,16 +90,12 @@ public class Live3DStage1EnvironmentTests
         {
             var back = cottage.Z - 2.1f * Stage1Environment3D.ArcadeUnitsPerMeter * cottage.Scale;
             var front = Stage1Environment3D.FrontZ(cottage);
-            Assert.That(cottage.Y, Is.EqualTo(Stage1Environment3D.LedgeY).Within(0.05f),
-                "cottage foundations must sit on the raised back terrace");
             if (cottage.X <= Stage1Environment3D.PlateauEndX)
             {
-                var ledgeZ = Stage1Environment3D.LedgeFrontZ
-                    - Stage1Environment3D.VillageFrontLocalZ * Stage1Environment3D.ArcadeUnitsPerMeter * Stage1Environment3D.LedgeScaleZ;
-                var wallZ = ledgeZ + Stage1Environment3D.VillageWallLocalZ * Stage1Environment3D.ArcadeUnitsPerMeter * Stage1Environment3D.LedgeScaleZ;
+                Assert.That(cottage.Y, Is.EqualTo(Stage1Environment3D.LedgeY).Within(0.05f),
+                    "plateau cottage foundations must sit on the real HeightMap cliff");
                 var villageGroundZ = Stage1Environment3D.LaneZ - Stage1Environment3D.VillageWalkMeshZ * Stage1Environment3D.ArcadeUnitsPerMeter;
                 var villageWallLipZ = villageGroundZ + Stage1Environment3D.VillageWallLipLocalZ * Stage1Environment3D.ArcadeUnitsPerMeter;
-                Assert.That(back, Is.GreaterThan(wallZ + 2f), "plateau cottages must stay in front of the terrace retaining wall");
                 Assert.That(back, Is.GreaterThan(villageWallLipZ + 8f), "plateau cottages must sit fully in front of the street retaining wall lip");
                 Assert.That(cottage.Scale, Is.LessThanOrEqualTo(0.24f), "cottage roofs must fit above the terrace inside the arcade frame");
                 Assert.That(front, Is.LessThanOrEqualTo(Stage1Environment3D.LedgeFrontZ - 12f),
@@ -119,12 +103,12 @@ public class Live3DStage1EnvironmentTests
             }
             else
             {
-                var ruinsGroundZ = Stage1Environment3D.LaneZ - Stage1Environment3D.RuinsWalkMeshZ * Stage1Environment3D.ArcadeUnitsPerMeter;
-                var ruinsWallLipZ = ruinsGroundZ + Stage1Environment3D.VillageWallLipLocalZ * Stage1Environment3D.ArcadeUnitsPerMeter;
-                Assert.That(back, Is.GreaterThan(ruinsWallLipZ + 6f),
-                    "ruins cottages must sit fully in front of the shifted back retaining wall lip");
-                Assert.That(front, Is.LessThanOrEqualTo(Stage1Environment3D.RuinsLedgeFrontZ - 6f),
-                    "ruins cottages must stay on the back ridge behind the fight line");
+                Assert.That(cottage.Y, Is.EqualTo(Stage1Environment3D.FloorY).Within(0.05f),
+                    "ruins cottages must sit on the flat floor behind the walk lane");
+                Assert.That(cottage.Z, Is.LessThan(4136f),
+                    "ruins cottages must stay behind the boss-arena walkable back edge");
+                Assert.That(front, Is.LessThan(4168f),
+                    "ruins cottages must not create a fake raised ledge inside the walkable lane");
             }
         }
 
@@ -192,6 +176,103 @@ public class Live3DStage1EnvironmentTests
         var fire = Decode(catalog, "environment/stage1/stage1_fire_pile.glb");
         Assert.That(fire.Primitives.Any(p => p.EmissiveTexture != null), Is.True);
         Assert.That(fire.Primitives.Any(p => p.AlphaBlend), Is.True);
+
+        var potion = Decode(catalog, Stage1Environment3D.PotionModel);
+        Assert.That(potion.Primitives, Is.Not.Empty);
+        var meat = Decode(catalog, Stage1Environment3D.FoodModel);
+        Assert.That(meat.Primitives, Is.Not.Empty);
+        var sign = Decode(catalog, Stage1Environment3D.TurtleVillageSignModel);
+        Assert.That(sign.Primitives, Is.Not.Empty);
+        Assert.That(sign.Primitives[0].BaseColorTexture, Is.Not.Null);
+        Assert.That(sign.Primitives[0].NormalTexture, Is.Not.Null);
+        Assert.That(sign.Primitives[0].MetallicRoughnessTexture, Is.Not.Null);
+        Assert.That(sign.Primitives[0].EmissiveTexture, Is.Null);
+        Assert.That(sign.Primitives[0].EmissiveFactor.LengthSquared(), Is.EqualTo(0f),
+            "Turtle Village tombstone must stay carved stone with zero emissive");
+
+        var wall = Decode(catalog, Stage1CliffRocks.WallModel);
+        Assert.That(wall.Primitives, Is.Not.Empty);
+        Assert.That(wall.Primitives[0].BaseColorTexture, Is.Not.Null);
+        Assert.That(wall.Primitives[0].NormalTexture, Is.Not.Null);
+        Assert.That(wall.Primitives[0].MetallicRoughnessTexture, Is.Not.Null);
+        Assert.That(wall.Primitives[0].EmissiveFactor.LengthSquared(), Is.EqualTo(0f));
+        var end = Decode(catalog, Stage1CliffRocks.EndModel);
+        Assert.That(end.Primitives, Is.Not.Empty);
+        Assert.That(end.Primitives[0].NormalTexture, Is.Not.Null);
+    }
+
+    [Test]
+    public void Stage1CliffRocksTileTheHeightMapLedgeWithoutEnteringTheBossArena()
+    {
+        Assert.That(Stage1CliffRocks.Instances, Is.Not.Empty);
+        Assert.That(Stage1CliffRocks.CoversOnlyCliffBounds(), Is.True);
+        Assert.That(Stage1CliffRocks.BossArenaHasNoRocks(), Is.True);
+        Assert.That(Stage1CliffMesh.BossArenaHasNoCliff(), Is.True);
+
+        var walls = Stage1CliffRocks.Instances.Where(r => r.Model == Stage1CliffRocks.WallModel).ToArray();
+        var ends = Stage1CliffRocks.Instances.Where(r => r.Model == Stage1CliffRocks.EndModel).ToArray();
+        Assert.That(walls, Is.Not.Empty);
+        Assert.That(walls.Any(w => Math.Abs(w.Yaw) < 0.01f), Is.True, "front cliff walls face the camera");
+        Assert.That(walls.All(w => w.ClipMaxX - w.ClipMinX >= Stage1CliffRocks.WallTileArcade - 0.1f), Is.True,
+            "GLB walls must cover long HeightMap runs; short step faces stay on the solid cliff mesh");
+        Assert.That(ends.All(e => e.ClipMaxZ - e.ClipMinZ >= Stage1CliffRocks.EndTileArcade - 0.1f), Is.True,
+            "GLB end caps are reserved for full-depth cliff sides");
+        Assert.That(Stage1CliffMesh.Faces.Indices.Length, Is.GreaterThan(0),
+            "stepped cliff ends keep solid HeightMap faces so the stair stays readable");
+
+        foreach (var wall in walls)
+        {
+            Assert.That(wall.Y, Is.EqualTo(Stage1Environment3D.FloorY).Within(0.05f));
+            Assert.That(wall.ClipMaxX, Is.GreaterThan(wall.ClipMinX));
+            Assert.That(wall.X, Is.GreaterThanOrEqualTo(wall.ClipMinX - 0.1f));
+            Assert.That(wall.ClipMaxX, Is.LessThanOrEqualTo(5208.05f));
+        }
+
+        var front = walls.Where(w => Math.Abs(w.Yaw) < 0.01f).OrderBy(w => w.X).ToArray();
+        Assert.That(front.Length, Is.GreaterThanOrEqualTo(4));
+        for (var i = 1; i < front.Length; i++)
+        {
+            if (Math.Abs(front[i].Z - front[i - 1].Z) > 0.1f)
+                continue;
+            if (Math.Abs(front[i].ClipMinX - front[i - 1].ClipMinX) > 0.1f)
+                continue;
+            Assert.That(front[i].X - front[i - 1].X, Is.EqualTo(Stage1CliffRocks.WallTileArcade).Within(0.05f),
+                "front wall tiles must stay 82 arcade units apart so rock proportions are not stretched");
+        }
+    }
+
+    [Test]
+    public void TurtleVillageSignSitsAtTheArcadeBackdropX()
+    {
+        var sign = Stage1Environment3D.Instances.Single(i => i.Kind == Stage1PropKind.TurtleVillageSign);
+        Assert.That(sign.X, Is.EqualTo(Stage1Environment3D.TurtleVillageSignX).Within(0.1f));
+        Assert.That(sign.X, Is.InRange(5400f, 5490f));
+        Assert.That(sign.Z, Is.LessThan(4136f), "the sign must sit behind the flat boss-arena walk lane");
+        Assert.That(sign.Y, Is.EqualTo(Stage1Environment3D.FloorY).Within(0.05f));
+        Assert.That(Stage1HeightField.Ground(sign.X, 4240), Is.EqualTo(Stage1HeightField.FloorY));
+    }
+
+    [Test]
+    public void DroppedPickupsExtractAboveTheHeightMapFloor()
+    {
+        var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
+        var game = new Game(data);
+        var potion = game.Add(ActorKind.Potion, Moves.Thief, 0x4a, 1, 4980, 4240);
+        potion.Y = game.Ground(potion.X, potion.Z) + 12;
+        var meat = game.Add(ActorKind.Food, Moves.Thief, 0x7f, 1, 5010, 4210);
+        meat.Y = game.Ground(meat.X, meat.Z);
+        var snapshot = SceneExtractor.Extract(game, null);
+        Assert.That(snapshot.Pickups.Any(p => p.Kind == ActorKind.Potion), Is.True);
+        Assert.That(snapshot.Pickups.Any(p => p.Kind == ActorKind.Food), Is.True);
+        foreach (var pickup in snapshot.Pickups)
+        {
+            Assert.That(pickup.DrawY, Is.LessThan(pickup.Ground - 4),
+                "pickup draw Y must sit above the floor (arcade Y grows downward)");
+            Assert.That(pickup.Ground, Is.EqualTo(game.Ground(pickup.X, pickup.Z)).Within(0.01));
+        }
+        var cliffPotion = snapshot.Pickups.Single(p => p.Kind == ActorKind.Food);
+        Assert.That(cliffPotion.Ground, Is.EqualTo(Stage1HeightField.LedgeY).Within(0.01),
+            "a pickup on the raised cliff must use HeightMap 4816");
     }
 
     [Test]
@@ -236,6 +317,38 @@ public class Live3DStage1EnvironmentTests
             });
         }
         Assert.That(rig.PointCount, Is.EqualTo(LightingRig.MaxPointLights));
+    }
+
+    [Test]
+    public void Stage1BackdropWallsLeaveOpenSkyAndBadBrothersKeepWarmSkin()
+    {
+        var catalog = Assets3DCatalog.CreateDefault();
+        var wilderness = Decode(catalog, "environment/stage1/stage1_ground_wilderness.glb");
+        var village = Decode(catalog, "environment/stage1/stage1_ground_village.glb");
+        Assert.That(MaxY(wilderness), Is.LessThan(0.90f),
+            "wilderness rock wall must sit low enough for an open outdoor sky");
+        Assert.That(MaxY(village), Is.LessThan(0.82f),
+            "village wall and timber must not form an indoor ceiling across the top of the frame");
+
+        var olive = catalog.TintFor(catalog.TryBind(ActorKind.BadBrother, 0x38), 0x38);
+        var ruddy = catalog.TintFor(catalog.TryBind(ActorKind.BadBrother, 0x39), 0x39);
+        Assert.That(olive[1], Is.LessThanOrEqualTo(olive[0] + 0.02f),
+            "palette 0x38 must not wash Bad Brother skin green");
+        Assert.That(olive[1], Is.LessThanOrEqualTo(Math.Max(olive[0], olive[2]) + 0.02f));
+        Assert.That(ruddy[0], Is.GreaterThan(ruddy[2]));
+        Assert.That(olive[0], Is.GreaterThan(0.90f));
+        Assert.That(ruddy[0], Is.GreaterThan(0.90f));
+
+        var brother = Decode(catalog, "characters/bad_brother.glb");
+        Assert.That(brother.Primitives[0].BaseColorTexture, Is.Not.Null);
+        Assert.That(brother.Primitives[0].MetallicRoughnessTexture, Is.Not.Null);
+        var skinRough = MeanSkinRoughness(brother);
+        Assert.That(skinRough, Is.InRange(0.55f, 0.65f),
+            "Bad Brother skin roughness must catch sunset and firelight on the muscles");
+
+        Assert.That(Live3DRenderer.FragmentSource, Does.Contain("mix(groundAmbient, skyAmbient, hemi)"));
+        Assert.That(Stage1Environment3D.WildernessMood.AmbientB, Is.GreaterThan(Stage1Environment3D.WildernessMood.AmbientR));
+        Assert.That(Stage1Environment3D.VillageMood.SunR, Is.GreaterThan(Stage1Environment3D.VillageMood.SunB));
     }
 
     [Test]
@@ -327,5 +440,43 @@ public class Live3DStage1EnvironmentTests
         var bytes = catalog.TryReadModel(path);
         using var stream = new MemoryStream(bytes);
         return GltfModelCache.Decode(path, ModelRoot.ReadGLB(stream));
+    }
+
+    private static float MaxY(GltfModel model)
+    {
+        var max = float.NegativeInfinity;
+        foreach (var primitive in model.Primitives)
+        {
+            for (var i = 1; i < primitive.Positions.Length; i += 3)
+                max = Math.Max(max, primitive.Positions[i]);
+        }
+        return max;
+    }
+
+    private static float MeanSkinRoughness(GltfModel model)
+    {
+        var albedo = model.Primitives[0].BaseColorTexture;
+        var mr = model.Primitives[0].MetallicRoughnessTexture;
+        var sum = 0f;
+        var count = 0;
+        var width = Math.Min(albedo.Width, mr.Width);
+        var height = Math.Min(albedo.Height, mr.Height);
+        for (var y = 0; y < height; y += 4)
+        {
+            for (var x = 0; x < width; x += 4)
+            {
+                var ai = (y * albedo.Width + x) * 4;
+                var r = albedo.Rgba[ai];
+                var g = albedo.Rgba[ai + 1];
+                var b = albedo.Rgba[ai + 2];
+                if (r < 90 || r < g + 8 || g < b || r - b < 18)
+                    continue;
+                var mi = (y * mr.Width + x) * 4;
+                sum += mr.Rgba[mi + 1] / 255f;
+                count++;
+            }
+        }
+        Assert.That(count, Is.GreaterThan(40), "Bad Brother albedo must still contain warm skin islands");
+        return sum / count;
     }
 }

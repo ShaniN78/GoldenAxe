@@ -36,12 +36,12 @@ internal static class Live3DShading
         roughness = Math.Clamp(roughness, 0.045f, 1f);
 
         var hemi = Math.Clamp(ny * 0.5f + 0.5f, 0f, 1f);
-        var skyR = stage.AmbientR * 0.72f + 0.10f;
-        var skyG = stage.AmbientG * 0.78f + 0.12f;
-        var skyB = stage.AmbientB * 0.92f + 0.16f;
-        var gndR = stage.AmbientR * 0.38f + 0.06f;
-        var gndG = stage.AmbientG * 0.30f + 0.04f;
-        var gndB = stage.AmbientB * 0.24f + 0.03f;
+        var skyR = stage.AmbientR * 0.78f + 0.16f;
+        var skyG = stage.AmbientG * 0.88f + 0.20f;
+        var skyB = stage.AmbientB * 1.10f + 0.28f;
+        var gndR = stage.AmbientR * 0.64f + 0.12f;
+        var gndG = stage.AmbientG * 0.48f + 0.08f;
+        var gndB = stage.AmbientB * 0.32f + 0.05f;
         var irrR = Lerp(gndR, skyR, hemi);
         var irrG = Lerp(gndG, skyG, hemi);
         var irrB = Lerp(gndB, skyB, hemi);
@@ -60,9 +60,9 @@ internal static class Live3DShading
         EvalBrdf(nx, ny, nz, lx, ly, lz, viewX, viewY, viewZ, albedoR, albedoG, albedoB, metallic, roughness,
             out var dR, out var dG, out var dB, out var sR, out var sG, out var sB, out var ndotl);
 
-        var sunR = stage.SunR * 0.92f;
-        var sunG = stage.SunG * 0.82f;
-        var sunB = stage.SunB * 0.68f;
+        var sunR = stage.SunR * 1.00f;
+        var sunG = stage.SunG * 0.96f;
+        var sunB = stage.SunB * 0.90f;
         SpecularIbl(nx, ny, nz, viewX, viewY, viewZ, albedoR, albedoG, albedoB, metallic, roughness,
             skyR, skyG, skyB, gndR, gndG, gndB, irrR, irrG, irrB,
             out var iblR, out var iblG, out var iblB);

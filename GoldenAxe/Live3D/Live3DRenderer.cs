@@ -227,9 +227,12 @@ internal sealed class Live3DRenderer : IDisposable
         if (stage1)
         {
             m_environment.Draw(snapshot, m_lighting, blendPass: false, foreground: true);
+            m_environment.DrawPickups(snapshot, game, m_lighting);
             m_environment.Draw(snapshot, m_lighting, blendPass: true, foreground: false);
             m_environment.Draw(snapshot, m_lighting, blendPass: true, foreground: true);
         }
+        else
+            m_environment.DrawPickups(snapshot, game, m_lighting);
 
         UnbindShadowSampler(gl);
         m_device.ReadBgra(m_readback);
@@ -1086,9 +1089,11 @@ internal sealed class Live3DRenderer : IDisposable
                 roughness = min(roughness, 0.38);
             }
             float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
-            vec3 sky = uAmbient * vec3(0.72, 0.78, 0.92) + vec3(0.10, 0.12, 0.16);
-            vec3 ground = uAmbient * vec3(0.38, 0.30, 0.24) + vec3(0.06, 0.04, 0.03);
-            vec3 irradiance = mix(ground, sky, hemi);
+            vec3 skyAmbient = uAmbient * vec3(0.78, 0.88, 1.10) + vec3(0.16, 0.20, 0.28);
+            vec3 groundAmbient = uAmbient * vec3(0.64, 0.48, 0.32) + vec3(0.12, 0.08, 0.05);
+            vec3 sky = skyAmbient;
+            vec3 ground = groundAmbient;
+            vec3 irradiance = mix(groundAmbient, skyAmbient, hemi);
             vec3 l = SafeNormalize(uSunDir, vec3(0.0, 0.35, 1.0));
             vec3 view = SafeNormalize(vec3(0.0, 0.18, 1.0), vec3(0.0, 0.0, 1.0));
             float ndotl = max(dot(n, l), 0.0);
@@ -1104,7 +1109,7 @@ internal sealed class Live3DRenderer : IDisposable
             vec3 kd = (1.0 - F) * (1.0 - metallic);
             vec3 diffuse = kd * albedo / 3.14159265;
             float shadow = ShadowPCF(vShadow, ndotl);
-            vec3 sun = uSunColor * vec3(0.92, 0.82, 0.68);
+            vec3 sun = uSunColor * vec3(1.00, 0.96, 0.90);
             vec3 specularIbl = SpecularIbl(n, view, f0, roughness, sky, ground, irradiance);
             vec3 lit = albedo * irradiance * (1.0 - metallic) + specularIbl;
             lit += (diffuse + spec) * sun * ndotl * shadow;

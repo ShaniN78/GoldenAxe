@@ -73,7 +73,10 @@ internal sealed class Live3DPresenter : IDisposable
                      {
                          "weapons/ido_sword.glb", "weapons/tyris_sword.glb", "weapons/gilius_axe.glb",
                          "weapons/heninger_club.glb", "weapons/enemy_sword.glb", "weapons/enemy_shield.glb",
-                         "weapons/bad_brother_hammer.glb", "weapons/death_adder_axe.glb"
+                         "weapons/bad_brother_hammer.glb", "weapons/death_adder_axe.glb",
+                         Stage1Environment3D.PotionModel, Stage1Environment3D.FoodModel,
+                         Stage1Environment3D.TurtleVillageSignModel,
+                         Stage1CliffRocks.WallModel, Stage1CliffRocks.EndModel
                      })
                 m_models.TryLoad(name);
             m_software = new Software3DRasterizer(m_catalog, m_models);
@@ -114,8 +117,13 @@ internal sealed class Live3DPresenter : IDisposable
             return false;
         m_compositor.OverlayActors(destination, m_livePixels, GlDevice.Width, GlDevice.Height);
         if (m_drewEnvironment)
+        {
+            var coverage = m_renderer != null ? m_renderer.ActorCoverage : ReadOnlySpan<int>.Empty;
+            m_compositor.RestoreGameplayOverlay(m_classicHd, ArcadeData.Width, ArcadeData.Height, log, coverage,
+                destination, GlDevice.Width, GlDevice.Height, HdAssetKeys.Scale);
             m_compositor.RestoreHud(m_classicHd, ArcadeData.Width, ArcadeData.Height, log,
                 destination, GlDevice.Width, GlDevice.Height, HdAssetKeys.Scale);
+        }
         else
             m_compositor.RestorePriority(m_classicHd, classic, ArcadeData.Width, ArcadeData.Height, log, m_hd.Catalog,
                 destination, GlDevice.Width, GlDevice.Height, HdAssetKeys.Scale);
@@ -129,6 +137,8 @@ internal sealed class Live3DPresenter : IDisposable
     {
         if (actor == null || game == null)
             return false;
+        if (Stage1Environment3D.IsPickup(actor.Kind))
+            return m_catalog.TryReadModel(Stage1Environment3D.PickupModel(actor.Kind)) != null;
         var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
         return m_catalog.TryBind(actor.Kind, actor.Palette, hero) != null;
     }
@@ -138,6 +148,8 @@ internal sealed class Live3DPresenter : IDisposable
     {
         if (!ShouldRender3D(actor, game) || m_snapshot == null || m_livePixels == null)
             return false;
+        if (Stage1Environment3D.IsPickup(actor.Kind))
+            return m_drawnActors.Contains(actor.Id);
         return m_drawnActors.Contains(actor.Id);
     }
 
@@ -169,6 +181,12 @@ internal sealed class Live3DPresenter : IDisposable
         {
             if (!ShouldRender3D(actor, game))
                 continue;
+            if (Stage1Environment3D.IsPickup(actor.Kind))
+            {
+                if (!m_drawnActors.Contains(actor.Id))
+                    return true;
+                continue;
+            }
             foreach (var snap in m_snapshot.Actors)
             {
                 if (snap.Id != actor.Id)
@@ -237,6 +255,12 @@ internal sealed class Live3DPresenter : IDisposable
             if (Live3DCoverage.ActorHasPixels(coverage, GlDevice.Width, GlDevice.Height, actor, snapshot))
                 m_drawnActors.Add(actor.Id);
         }
+        if (m_renderer != null && m_livePixels != null
+            && m_catalog.TryReadModel(Stage1Environment3D.PotionModel) != null)
+        {
+            foreach (var pickup in snapshot.Pickups)
+                m_drawnActors.Add(pickup.Id);
+        }
         return true;
     }
 
@@ -254,6 +278,8 @@ internal sealed class Live3DPresenter : IDisposable
             {
                 foreach (Stage1PropKind kind in Enum.GetValues<Stage1PropKind>())
                     m_models.TryLoad(Stage1Environment3D.ModelPath(kind));
+                m_models.TryLoad(Stage1CliffRocks.WallModel);
+                m_models.TryLoad(Stage1CliffRocks.EndModel);
             }
             m_renderer = new Live3DRenderer(m_device, m_catalog, m_models);
             m_renderer.WarmLoadedModels();
