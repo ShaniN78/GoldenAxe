@@ -40,11 +40,14 @@ internal static class Stage1Environment3D
     public const float VillageWalkMeshZ = 0.29f;
     public const float VillageWallLocalZ = -1.98f;
     public const float VillageFrontLocalZ = 3.0f;
-    public const float LedgeScaleZ = 0.27f;
+    public const float LedgeScaleZ = 0.42f;
     public const float LedgeFrontZ = 4223f;
-    public const float CottageScale = 0.38f;
-    public const float FirePileScale = 0.46f;
-    public const float BoulderScale = 0.74f;
+    public const float CottageScale = 0.24f;
+    public const float CottageCenterZ = 4168f;
+    public const float FirePileScale = 0.42f;
+    public const float TreeScale = 0.36f;
+    public const float BoulderScale = 0.40f;
+    public const float HeroHeightArcade = 46f;
     public const float ActorDepthBias = 22f;
     public const float WorldXMin = 4000f;
     public const float WorldXMax = 5700f;
@@ -242,33 +245,32 @@ internal static class Stage1Environment3D
 
         var ledgeY = InstanceOriginY(LedgeY);
         var ledgeZ = LedgeFrontZ - VillageFrontLocalZ * ArcadeUnitsPerMeter * LedgeScaleZ;
-        list.Add(new Stage1Instance(Stage1PropKind.Ledge, 4900f, ledgeZ, ledgeY, 1f, LedgeScaleZ, 0));
-        list.Add(new Stage1Instance(Stage1PropKind.Ledge, 5140f, ledgeZ, ledgeY, 1f, LedgeScaleZ, 0));
+        for (var x = 4900f; x <= 5560f; x += GroundTileArcade)
+            list.Add(new Stage1Instance(Stage1PropKind.Ledge, x, ledgeZ, ledgeY, 1f, LedgeScaleZ, 0));
 
         float[] treeX = [4128, 4210, 4295, 4388, 4460, 4555, 4610, 4705, 4740];
-        float[] treeZ = [4118, 4102, 4106, 4120, 4124, 4108, 4110, 4126, 4128];
+        float[] treeZ = [4142, 4136, 4140, 4146, 4138, 4134, 4144, 4148, 4140];
         for (var i = 0; i < treeX.Length; i++)
-            list.Add(Prop(Stage1PropKind.Tree, treeX[i], treeZ[i], originY, 0.98f + (i % 3) * 0.05f, i));
+            list.Add(Prop(Stage1PropKind.Tree, treeX[i], treeZ[i], FloorY, TreeScale + (i % 3) * 0.015f, i));
 
-        float[] boulderX = [4190, 4375, 4530, 4695, 4760];
-        float[] boulderZ = [4148, 4136, 4152, 4140, 4156];
+        float[] boulderX = [4188, 4368, 4524, 4688, 4290, 4475, 4640];
+        float[] boulderZ = [4166, 4158, 4164, 4160, 4296, 4302, 4294];
         for (var i = 0; i < boulderX.Length; i++)
-            list.Add(Prop(Stage1PropKind.Boulder, boulderX[i], boulderZ[i], originY, BoulderScale + (i % 2) * 0.06f, i));
+            list.Add(Prop(Stage1PropKind.Boulder, boulderX[i], boulderZ[i], FloorY, BoulderScale + (i % 2) * 0.03f, i));
 
-        // Sit the houses on the back lip of the lane so the retaining wall does not hide them
-        // and the roofs stay inside the 224-line arcade frame.
-        const float cottageZ = 4162f;
-        list.Add(Prop(Stage1PropKind.CottageIntact, 4840, cottageZ, originY, CottageScale, 1));
-        list.Add(Prop(Stage1PropKind.CottageBurning, 5000, cottageZ - 4f, originY, CottageScale, 2));
-        list.Add(Prop(Stage1PropKind.CottageIntact, 5160, cottageZ + 2f, originY, CottageScale, 3));
-        list.Add(Prop(Stage1PropKind.CottageBurning, 5320, cottageZ - 6f, originY, CottageScale, 4));
-        list.Add(Prop(Stage1PropKind.CottageIntact, 5480, cottageZ, originY, CottageScale, 5));
-        list.Add(Prop(Stage1PropKind.CottageBurning, 5620, cottageZ - 4f, originY, CottageScale, 6));
+        // Foundations sit on the raised back terrace, in front of the retaining wall
+        // and behind the front beam, so the full house reads against the sky.
+        list.Add(Prop(Stage1PropKind.CottageIntact, 4860, CottageCenterZ, LedgeY, CottageScale, 1));
+        list.Add(Prop(Stage1PropKind.CottageBurning, 5010, CottageCenterZ - 2f, LedgeY, CottageScale, 2));
+        list.Add(Prop(Stage1PropKind.CottageIntact, 5160, CottageCenterZ + 2f, LedgeY, CottageScale, 3));
+        list.Add(Prop(Stage1PropKind.CottageBurning, 5310, CottageCenterZ - 2f, LedgeY, CottageScale, 4));
+        list.Add(Prop(Stage1PropKind.CottageIntact, 5460, CottageCenterZ, LedgeY, CottageScale, 5));
+        list.Add(Prop(Stage1PropKind.CottageBurning, 5600, CottageCenterZ - 2f, LedgeY, CottageScale, 6));
 
-        list.Add(Prop(Stage1PropKind.FirePile, 5060, 4190, originY, FirePileScale, 7));
-        list.Add(Prop(Stage1PropKind.FirePile, 5195, 4188, originY, FirePileScale + 0.04f, 8));
-        list.Add(Prop(Stage1PropKind.FirePile, 5350, 4288, originY, FirePileScale, 9));
-        list.Add(Prop(Stage1PropKind.FirePile, 5445, 4176, originY, FirePileScale - 0.04f, 10));
+        list.Add(Prop(Stage1PropKind.FirePile, 4935, 4174, LedgeY, FirePileScale, 7));
+        list.Add(Prop(Stage1PropKind.FirePile, 5235, 4172, LedgeY, FirePileScale, 8));
+        list.Add(Prop(Stage1PropKind.FirePile, 5350, 4276, FloorY, FirePileScale, 9));
+        list.Add(Prop(Stage1PropKind.FirePile, 5535, 4268, FloorY, FirePileScale - 0.02f, 10));
 
         var fenceStep = 3.5f * ArcadeUnitsPerMeter;
         var fenceId = 11;
