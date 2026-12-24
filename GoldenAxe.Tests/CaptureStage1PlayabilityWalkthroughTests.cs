@@ -25,7 +25,7 @@ public class CaptureStage1PlayabilityWalkthroughTests
             game.Tick(controller.Read(game));
         for (var i = 0; i < 24; i++)
             game.Tick(default);
-        SavePresent(data, game, "/opt/cursor/artifacts/walkthrough_01_wilderness_start.png");
+        SavePresent(data, game, "/opt/cursor/artifacts/walkthrough_01_wilderness_start_rock.png");
         captured[0] = true;
 
         var lastProgress = game.Progress;
@@ -47,27 +47,27 @@ public class CaptureStage1PlayabilityWalkthroughTests
 
             if (!captured[1] && game.Progress >= 4760 && game.Progress < 4880)
             {
-                SavePresent(data, game, "/opt/cursor/artifacts/walkthrough_02_cliff_ascent.png");
+                SavePresent(data, game, "/opt/cursor/artifacts/walkthrough_02_cliff_ascent_rock.png");
                 captured[1] = true;
             }
 
             if (!captured[2] && game.Progress >= 4920 && game.Progress < 5100)
             {
                 EnsureCliffPickups(game);
-                SavePresent(data, game, "/opt/cursor/artifacts/walkthrough_03_cliff_potions.png");
+                SavePresent(data, game, "/opt/cursor/artifacts/walkthrough_03_cliff_potions_rock.png");
                 game.Actors.RemoveAll(a => a.Kind is ActorKind.Potion or ActorKind.Food);
                 captured[2] = true;
             }
 
             if (!captured[3] && game.Progress >= 5180 && game.Progress < 5312)
             {
-                SavePresent(data, game, "/opt/cursor/artifacts/walkthrough_04_cliff_end_turtle_sign.png");
+                SavePresent(data, game, "/opt/cursor/artifacts/walkthrough_04_cliff_end_turtle_sign_rock.png");
                 captured[3] = true;
             }
 
             if (game.Progress >= 5312)
             {
-                SavePresent(data, game, "/opt/cursor/artifacts/walkthrough_05_boss_arena_flat.png");
+                SavePresent(data, game, "/opt/cursor/artifacts/walkthrough_05_boss_arena_flat_rock.png");
                 captured[4] = true;
                 break;
             }

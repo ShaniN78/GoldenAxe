@@ -59,7 +59,7 @@ internal static class Stage1Environment3D
     public const float FoodHeightArcade = 12f;
     public const string PotionModel = "props/magic_potion.glb";
     public const string FoodModel = "props/roast_meat.glb";
-    public const string TurtleVillageSignModel = "environment/stage1/stage1_turtle_village_sign.glb";
+    public const string TurtleVillageSignModel = "environment/stage1/turtle_village_sign.glb";
     public const float FirePileScale = 0.42f;
     public const float TreeScale = 0.17f;
     public const float BoulderScale = 0.22f;
@@ -137,7 +137,7 @@ internal static class Stage1Environment3D
         var progress = game.Progress;
         foreach (var instance in s_instances)
         {
-            if (instance.Kind is not (Stage1PropKind.CottageBurning or Stage1PropKind.FirePile or Stage1PropKind.CottageIntact))
+            if (instance.Kind is not (Stage1PropKind.CottageBurning or Stage1PropKind.FirePile or Stage1PropKind.CottageIntact or Stage1PropKind.TurtleVillageSign))
                 continue;
             if (!Visible(instance, progress))
                 continue;
@@ -178,6 +178,19 @@ internal static class Stage1Environment3D
                 Kind = PointLightKind.Torch
             };
         }
+        if (instance.Kind == Stage1PropKind.TurtleVillageSign)
+        {
+            return new PointLight
+            {
+                X = instance.X,
+                Y = instance.Y - 0.72f * ArcadeUnitsPerMeter,
+                Z = instance.Z + 22f,
+                R = 1f, G = 0.86f, B = 0.62f,
+                Radius = 96f,
+                Intensity = 1.15f,
+                Kind = PointLightKind.Torch
+            };
+        }
         return new PointLight
         {
             X = instance.X,
@@ -213,7 +226,7 @@ internal static class Stage1Environment3D
         Stage1PropKind.CottageBurning => 2.66f,
         Stage1PropKind.Fence => 0.17f,
         Stage1PropKind.FirePile => 1.05f,
-        Stage1PropKind.TurtleVillageSign => 0.16f,
+        Stage1PropKind.TurtleVillageSign => 0.38f,
         _ => 1f
     };
 

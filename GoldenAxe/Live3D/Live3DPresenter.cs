@@ -75,7 +75,8 @@ internal sealed class Live3DPresenter : IDisposable
                          "weapons/heninger_club.glb", "weapons/enemy_sword.glb", "weapons/enemy_shield.glb",
                          "weapons/bad_brother_hammer.glb", "weapons/death_adder_axe.glb",
                          Stage1Environment3D.PotionModel, Stage1Environment3D.FoodModel,
-                         Stage1Environment3D.TurtleVillageSignModel
+                         Stage1Environment3D.TurtleVillageSignModel,
+                         Stage1CliffRocks.WallModel, Stage1CliffRocks.EndModel
                      })
                 m_models.TryLoad(name);
             m_software = new Software3DRasterizer(m_catalog, m_models);
@@ -277,6 +278,8 @@ internal sealed class Live3DPresenter : IDisposable
             {
                 foreach (Stage1PropKind kind in Enum.GetValues<Stage1PropKind>())
                     m_models.TryLoad(Stage1Environment3D.ModelPath(kind));
+                m_models.TryLoad(Stage1CliffRocks.WallModel);
+                m_models.TryLoad(Stage1CliffRocks.EndModel);
             }
             m_renderer = new Live3DRenderer(m_device, m_catalog, m_models);
             m_renderer.WarmLoadedModels();

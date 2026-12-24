@@ -77,7 +77,11 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
                 Texture(gl, primitive.EmissiveTexture, m_black);
             }
         }
-        foreach (var path in new[] { Stage1Environment3D.PotionModel, Stage1Environment3D.FoodModel })
+        foreach (var path in new[]
+                 {
+                     Stage1Environment3D.PotionModel, Stage1Environment3D.FoodModel,
+                     Stage1CliffRocks.WallModel, Stage1CliffRocks.EndModel
+                 })
         {
             var model = m_models.TryLoad(path);
             if (model == null)
@@ -121,6 +125,9 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         gl.UseProgram(m_program);
         SetUniforms(gl, snapshot, lighting);
         gl.Uniform1(m_locs.Cliff, 0f);
+        gl.Uniform1(m_locs.CliffBias, 0f);
+        gl.Uniform1(m_locs.Yaw, 0f);
+        gl.Uniform1(m_locs.ClipEnable, 0f);
         gl.Uniform1(m_locs.BlendPass, blendPass ? 1f : 0f);
         if (blendPass)
         {
@@ -180,6 +187,8 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         if (model == null)
             return;
         gl.Uniform1(m_locs.Cliff, 0f);
+        gl.Uniform1(m_locs.Yaw, 0f);
+        gl.Uniform1(m_locs.ClipEnable, 0f);
         gl.Uniform3(m_locs.Instance, instance.X, instance.Z, instance.Y);
         gl.Uniform1(m_locs.Scale, Stage1Environment3D.ArcadeUnitsPerMeter * instance.Scale);
         gl.Uniform1(m_locs.ScaleZ, instance.ScaleZ);
@@ -270,6 +279,8 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         GltfPrimitive topMat = village?.Primitives.Count > 0 ? village.Primitives[0] : null;
         GltfPrimitive faceMat = village != null && village.Primitives.Count > 1 ? village.Primitives[1] : topMat;
         gl.Uniform1(m_locs.Cliff, 1f);
+        gl.Uniform1(m_locs.Yaw, 0f);
+        gl.Uniform1(m_locs.ClipEnable, 0f);
         gl.Uniform3(m_locs.Instance, 0f, 0f, 0f);
         gl.Uniform1(m_locs.Scale, 1f);
         gl.Uniform1(m_locs.ScaleZ, 1f);
@@ -284,20 +295,65 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
                 gl.DrawElements(PrimitiveType.Triangles, (uint)m_cliffTop.IndexCount, DrawElementsType.UnsignedInt, null);
             }
         }
+        gl.Uniform1(m_locs.Cliff, 0f);
+        var drewRocks = DrawCliffRocks(gl);
         if (m_cliffFaces.IndexCount > 0)
         {
+            gl.Uniform1(m_locs.Cliff, 1f);
+            gl.Uniform1(m_locs.Yaw, 0f);
+            gl.Uniform1(m_locs.ClipEnable, 0f);
+            gl.Uniform1(m_locs.CliffBias, drewRocks ? -4f : 0f);
             if (faceMat != null)
                 BindMaterial(gl, faceMat);
             gl.Uniform1(m_locs.HasTexture, faceMat != null ? 1f : 0f);
-            gl.Uniform4(m_locs.BaseColor, 0.62f, 0.58f, 0.52f, 1f);
+            gl.Uniform4(m_locs.BaseColor, drewRocks ? 0.42f : 0.62f, drewRocks ? 0.36f : 0.58f, drewRocks ? 0.30f : 0.52f, 1f);
             gl.BindVertexArray(m_cliffFaces.Vao);
             unsafe
             {
                 gl.DrawElements(PrimitiveType.Triangles, (uint)m_cliffFaces.IndexCount, DrawElementsType.UnsignedInt, null);
             }
+            gl.Uniform1(m_locs.Cliff, 0f);
+            gl.Uniform1(m_locs.CliffBias, 0f);
         }
-        gl.Uniform1(m_locs.Cliff, 0f);
+        gl.Uniform1(m_locs.Yaw, 0f);
+        gl.Uniform1(m_locs.ClipEnable, 0f);
         gl.Uniform4(m_locs.BaseColor, 1f, 1f, 1f, 1f);
+    }
+
+    private bool DrawCliffRocks(GL gl)
+    {
+        var wall = m_models.TryLoad(Stage1CliffRocks.WallModel);
+        var end = m_models.TryLoad(Stage1CliffRocks.EndModel);
+        if (wall == null || end == null)
+            return false;
+        gl.Uniform1(m_locs.Cliff, 0f);
+        gl.Uniform1(m_locs.Scale, Stage1Environment3D.ArcadeUnitsPerMeter);
+        gl.Uniform1(m_locs.ScaleZ, 1f);
+        gl.Uniform1(m_locs.ClipEnable, 1f);
+        foreach (var rock in Stage1CliffRocks.Instances)
+        {
+            var model = rock.Model == Stage1CliffRocks.EndModel ? end : wall;
+            gl.Uniform3(m_locs.Instance, rock.X, rock.Z, rock.Y);
+            gl.Uniform1(m_locs.Yaw, rock.Yaw);
+            gl.Uniform4(m_locs.ClipXz, rock.ClipMinX, rock.ClipMaxX, rock.ClipMinZ, rock.ClipMaxZ);
+            foreach (var primitive in model.Primitives)
+            {
+                if (primitive.AlphaBlend)
+                    continue;
+                BindMaterial(gl, primitive);
+                gl.Uniform3(m_locs.EmissiveFactor, 0f, 0f, 0f);
+                gl.Uniform1(m_locs.HasEmissive, 0f);
+                var mesh = Mesh(gl, primitive);
+                gl.BindVertexArray(mesh.Vao);
+                unsafe
+                {
+                    gl.DrawElements(PrimitiveType.Triangles, (uint)mesh.IndexCount, DrawElementsType.UnsignedInt, null);
+                }
+            }
+        }
+        gl.Uniform1(m_locs.ClipEnable, 0f);
+        gl.Uniform1(m_locs.Yaw, 0f);
+        return true;
     }
 
     private void DrawPickup(GL gl, Game game, Fighter actor)
@@ -316,6 +372,8 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         var sitY = Math.Min(actor.Y, ground > 3840 && ground < 5248 ? ground : Stage1Environment3D.FloorY);
         var originY = (float)(sitY - Stage1Environment3D.PickupDepthBias) + minY * scale;
         gl.Uniform1(m_locs.Cliff, 0f);
+        gl.Uniform1(m_locs.Yaw, 0f);
+        gl.Uniform1(m_locs.ClipEnable, 0f);
         gl.Uniform3(m_locs.Instance, (float)actor.X, (float)actor.Z, originY);
         gl.Uniform1(m_locs.Scale, scale);
         gl.Uniform1(m_locs.ScaleZ, 1f);
@@ -527,7 +585,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
 
     private readonly struct EnvLocs
     {
-        public readonly int Instance, Scale, ScaleZ, Camera, Shake, CameraX, Cliff;
+        public readonly int Instance, Scale, ScaleZ, Camera, Shake, CameraX, Cliff, CliffBias, Yaw, ClipEnable, ClipXz;
         public readonly int BaseColor, HasTexture, NormalScale, MetallicFactor, RoughnessFactor;
         public readonly int EmissiveFactor, EmissiveStrength, HasEmissive, HasEmissiveMap, AlphaBlend, BlendPass;
         public readonly int Albedo, NormalMap, MetalRough, ShadowMap, HasShadow, EmissiveMap;
@@ -542,6 +600,10 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             Shake = gl.GetUniformLocation(program, "uShake");
             CameraX = gl.GetUniformLocation(program, "uCameraX");
             Cliff = gl.GetUniformLocation(program, "uCliff");
+            CliffBias = gl.GetUniformLocation(program, "uCliffBias");
+            Yaw = gl.GetUniformLocation(program, "uYaw");
+            ClipEnable = gl.GetUniformLocation(program, "uClipEnable");
+            ClipXz = gl.GetUniformLocation(program, "uClipXz");
             BaseColor = gl.GetUniformLocation(program, "uBaseColor");
             HasTexture = gl.GetUniformLocation(program, "uHasTexture");
             NormalScale = gl.GetUniformLocation(program, "uNormalScale");
@@ -581,6 +643,8 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         uniform vec2 uShake;
         uniform float uCameraX;
         uniform float uCliff;
+        uniform float uCliffBias;
+        uniform float uYaw;
         out vec3 vNrm;
         out vec3 vWorld;
         out vec3 vLocal;
@@ -588,15 +652,19 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         out vec4 vShadow;
         void main() {
             vUv = aUv;
-            float mx = aPos.x * uScale;
+            float c = cos(uYaw);
+            float s = sin(uYaw);
+            float lx = aPos.x * c + aPos.z * s;
+            float lz = -aPos.x * s + aPos.z * c;
+            float mx = lx * uScale;
             float my = aPos.y * uScale;
-            float mz = aPos.z * uScale * uScaleZ;
+            float mz = lz * uScale * uScaleZ;
             float arcadeX = uInstance.x + mx;
             float arcadeZ = uInstance.y + mz;
             float arcadeY = uInstance.z - my;
             if (uCliff > 0.5) {
                 arcadeX = aPos.x;
-                arcadeZ = aPos.z;
+                arcadeZ = aPos.z + uCliffBias;
                 arcadeY = 4864.0 - aPos.y;
                 my = aPos.y;
             }
@@ -606,7 +674,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             float t = clamp((arcadeZ - 3840.0) / 1408.0, 0.0, 1.0);
             float ndcZ = 1.0 - t * 2.0;
             gl_Position = vec4(sx / 160.0 - 1.0, 1.0 - sy / 112.0, ndcZ, 1.0);
-            vNrm = vec3(aNrm.x, aNrm.y, aNrm.z);
+            vNrm = vec3(aNrm.x * c + aNrm.z * s, aNrm.y, -aNrm.x * s + aNrm.z * c);
             vWorld = vec3(arcadeX, my, arcadeZ);
             vLocal = vec3(mx, my, mz);
             float shadowU = ((arcadeX - 4096.0 + uCameraX + 8.0) + 40.0) / 400.0;
@@ -643,6 +711,8 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         uniform float uHasEmissiveMap;
         uniform float uAlphaBlend;
         uniform float uHasShadow;
+        uniform float uClipEnable;
+        uniform vec4 uClipXz;
         uniform sampler2D uAlbedo;
         uniform sampler2D uNormalMap;
         uniform sampler2D uMetalRough;
@@ -719,6 +789,8 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         }
 
         void main() {
+            if (uClipEnable > 0.5 && (vWorld.x < uClipXz.x || vWorld.x > uClipXz.y || vWorld.z < uClipXz.z || vWorld.z > uClipXz.w))
+                discard;
             vec4 albedoSample = uHasTexture > 0.5 ? texture(uAlbedo, vUv) : uBaseColor;
             float alpha = albedoSample.a * uBaseColor.a;
             if (uAlphaBlend > 0.5 && alpha < 0.08) discard;

@@ -184,6 +184,61 @@ public class Live3DStage1EnvironmentTests
         var sign = Decode(catalog, Stage1Environment3D.TurtleVillageSignModel);
         Assert.That(sign.Primitives, Is.Not.Empty);
         Assert.That(sign.Primitives[0].BaseColorTexture, Is.Not.Null);
+        Assert.That(sign.Primitives[0].NormalTexture, Is.Not.Null);
+        Assert.That(sign.Primitives[0].MetallicRoughnessTexture, Is.Not.Null);
+        Assert.That(sign.Primitives[0].EmissiveTexture, Is.Null);
+        Assert.That(sign.Primitives[0].EmissiveFactor.LengthSquared(), Is.EqualTo(0f),
+            "Turtle Village tombstone must stay carved stone with zero emissive");
+
+        var wall = Decode(catalog, Stage1CliffRocks.WallModel);
+        Assert.That(wall.Primitives, Is.Not.Empty);
+        Assert.That(wall.Primitives[0].BaseColorTexture, Is.Not.Null);
+        Assert.That(wall.Primitives[0].NormalTexture, Is.Not.Null);
+        Assert.That(wall.Primitives[0].MetallicRoughnessTexture, Is.Not.Null);
+        Assert.That(wall.Primitives[0].EmissiveFactor.LengthSquared(), Is.EqualTo(0f));
+        var end = Decode(catalog, Stage1CliffRocks.EndModel);
+        Assert.That(end.Primitives, Is.Not.Empty);
+        Assert.That(end.Primitives[0].NormalTexture, Is.Not.Null);
+    }
+
+    [Test]
+    public void Stage1CliffRocksTileTheHeightMapLedgeWithoutEnteringTheBossArena()
+    {
+        Assert.That(Stage1CliffRocks.Instances, Is.Not.Empty);
+        Assert.That(Stage1CliffRocks.CoversOnlyCliffBounds(), Is.True);
+        Assert.That(Stage1CliffRocks.BossArenaHasNoRocks(), Is.True);
+        Assert.That(Stage1CliffMesh.BossArenaHasNoCliff(), Is.True);
+
+        var walls = Stage1CliffRocks.Instances.Where(r => r.Model == Stage1CliffRocks.WallModel).ToArray();
+        var ends = Stage1CliffRocks.Instances.Where(r => r.Model == Stage1CliffRocks.EndModel).ToArray();
+        Assert.That(walls, Is.Not.Empty);
+        Assert.That(walls.Any(w => Math.Abs(w.Yaw) < 0.01f), Is.True, "front cliff walls face the camera");
+        Assert.That(walls.All(w => w.ClipMaxX - w.ClipMinX >= Stage1CliffRocks.WallTileArcade - 0.1f), Is.True,
+            "GLB walls must cover long HeightMap runs; short step faces stay on the solid cliff mesh");
+        Assert.That(ends.All(e => e.ClipMaxZ - e.ClipMinZ >= Stage1CliffRocks.EndTileArcade - 0.1f), Is.True,
+            "GLB end caps are reserved for full-depth cliff sides");
+        Assert.That(Stage1CliffMesh.Faces.Indices.Length, Is.GreaterThan(0),
+            "stepped cliff ends keep solid HeightMap faces so the stair stays readable");
+
+        foreach (var wall in walls)
+        {
+            Assert.That(wall.Y, Is.EqualTo(Stage1Environment3D.FloorY).Within(0.05f));
+            Assert.That(wall.ClipMaxX, Is.GreaterThan(wall.ClipMinX));
+            Assert.That(wall.X, Is.GreaterThanOrEqualTo(wall.ClipMinX - 0.1f));
+            Assert.That(wall.ClipMaxX, Is.LessThanOrEqualTo(5208.05f));
+        }
+
+        var front = walls.Where(w => Math.Abs(w.Yaw) < 0.01f).OrderBy(w => w.X).ToArray();
+        Assert.That(front.Length, Is.GreaterThanOrEqualTo(4));
+        for (var i = 1; i < front.Length; i++)
+        {
+            if (Math.Abs(front[i].Z - front[i - 1].Z) > 0.1f)
+                continue;
+            if (Math.Abs(front[i].ClipMinX - front[i - 1].ClipMinX) > 0.1f)
+                continue;
+            Assert.That(front[i].X - front[i - 1].X, Is.EqualTo(Stage1CliffRocks.WallTileArcade).Within(0.05f),
+                "front wall tiles must stay 82 arcade units apart so rock proportions are not stretched");
+        }
     }
 
     [Test]
