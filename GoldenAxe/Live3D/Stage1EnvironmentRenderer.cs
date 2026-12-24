@@ -802,9 +802,9 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             float roughness = clamp(mr.g * uRoughnessFactor, 0.045, 1.0);
             float metallic = clamp(mr.b * uMetallicFactor, 0.0, 1.0);
             float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
-            vec3 sky = uAmbient * vec3(0.72, 0.78, 0.92) + vec3(0.10, 0.12, 0.16);
-            vec3 ground = uAmbient * vec3(0.38, 0.30, 0.24) + vec3(0.06, 0.04, 0.03);
-            vec3 irradiance = mix(ground, sky, hemi);
+            vec3 skyAmbient = uAmbient * vec3(0.78, 0.88, 1.10) + vec3(0.16, 0.20, 0.28);
+            vec3 groundAmbient = uAmbient * vec3(0.64, 0.48, 0.32) + vec3(0.12, 0.08, 0.05);
+            vec3 irradiance = mix(groundAmbient, skyAmbient, hemi);
             vec3 l = SafeNormalize(uSunDir, vec3(0.0, 0.35, 1.0));
             vec3 view = SafeNormalize(vec3(0.0, 0.18, 1.0), vec3(0.0, 0.0, 1.0));
             float ndotl = max(dot(n, l), 0.0);
@@ -818,7 +818,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             vec3 kd = (1.0 - F) * (1.0 - metallic);
             vec3 diffuse = kd * albedo / 3.14159265;
             float shadow = ShadowPCF(vShadow, ndotl);
-            vec3 sun = uSunColor * vec3(0.92, 0.82, 0.68);
+            vec3 sun = uSunColor * vec3(1.00, 0.96, 0.90);
             vec3 lit = albedo * irradiance * (1.0 - metallic);
             lit += (diffuse + spec) * sun * ndotl * shadow;
             float rim = pow(max(1.0 - ndotv, 0.0), 3.1) * uRimStrength * 0.22;
@@ -873,10 +873,10 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         out vec4 fragColor;
         void main() {
             float y = clamp(vUv.y, 0.0, 1.0);
-            vec3 zenithWild = vec3(0.18, 0.24, 0.38);
-            vec3 horizonWild = vec3(0.40, 0.42, 0.46);
-            vec3 zenithFire = vec3(0.22, 0.10, 0.08);
-            vec3 horizonFire = vec3(0.72, 0.34, 0.12);
+            vec3 zenithWild = vec3(0.26, 0.52, 0.94);
+            vec3 horizonWild = vec3(0.64, 0.76, 0.94);
+            vec3 zenithFire = vec3(0.46, 0.30, 0.56);
+            vec3 horizonFire = vec3(0.98, 0.64, 0.38);
             vec3 zenith = mix(zenithWild, zenithFire, uMood);
             vec3 horizon = mix(horizonWild, horizonFire, uMood);
             vec3 sky = mix(horizon, zenith, smoothstep(0.18, 0.92, y));

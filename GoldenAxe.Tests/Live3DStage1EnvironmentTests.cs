@@ -320,6 +320,38 @@ public class Live3DStage1EnvironmentTests
     }
 
     [Test]
+    public void Stage1BackdropWallsLeaveOpenSkyAndBadBrothersKeepWarmSkin()
+    {
+        var catalog = Assets3DCatalog.CreateDefault();
+        var wilderness = Decode(catalog, "environment/stage1/stage1_ground_wilderness.glb");
+        var village = Decode(catalog, "environment/stage1/stage1_ground_village.glb");
+        Assert.That(MaxY(wilderness), Is.LessThan(0.90f),
+            "wilderness rock wall must sit low enough for an open outdoor sky");
+        Assert.That(MaxY(village), Is.LessThan(0.82f),
+            "village wall and timber must not form an indoor ceiling across the top of the frame");
+
+        var olive = catalog.TintFor(catalog.TryBind(ActorKind.BadBrother, 0x38), 0x38);
+        var ruddy = catalog.TintFor(catalog.TryBind(ActorKind.BadBrother, 0x39), 0x39);
+        Assert.That(olive[1], Is.LessThanOrEqualTo(olive[0] + 0.02f),
+            "palette 0x38 must not wash Bad Brother skin green");
+        Assert.That(olive[1], Is.LessThanOrEqualTo(Math.Max(olive[0], olive[2]) + 0.02f));
+        Assert.That(ruddy[0], Is.GreaterThan(ruddy[2]));
+        Assert.That(olive[0], Is.GreaterThan(0.90f));
+        Assert.That(ruddy[0], Is.GreaterThan(0.90f));
+
+        var brother = Decode(catalog, "characters/bad_brother.glb");
+        Assert.That(brother.Primitives[0].BaseColorTexture, Is.Not.Null);
+        Assert.That(brother.Primitives[0].MetallicRoughnessTexture, Is.Not.Null);
+        var skinRough = MeanSkinRoughness(brother);
+        Assert.That(skinRough, Is.InRange(0.55f, 0.65f),
+            "Bad Brother skin roughness must catch sunset and firelight on the muscles");
+
+        Assert.That(Live3DRenderer.FragmentSource, Does.Contain("mix(groundAmbient, skyAmbient, hemi)"));
+        Assert.That(Stage1Environment3D.WildernessMood.AmbientB, Is.GreaterThan(Stage1Environment3D.WildernessMood.AmbientR));
+        Assert.That(Stage1Environment3D.VillageMood.SunR, Is.GreaterThan(Stage1Environment3D.VillageMood.SunB));
+    }
+
+    [Test]
     public void Stage1FireLightsFlickerAndStayInsideTheVillageScroll()
     {
         var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
@@ -408,5 +440,43 @@ public class Live3DStage1EnvironmentTests
         var bytes = catalog.TryReadModel(path);
         using var stream = new MemoryStream(bytes);
         return GltfModelCache.Decode(path, ModelRoot.ReadGLB(stream));
+    }
+
+    private static float MaxY(GltfModel model)
+    {
+        var max = float.NegativeInfinity;
+        foreach (var primitive in model.Primitives)
+        {
+            for (var i = 1; i < primitive.Positions.Length; i += 3)
+                max = Math.Max(max, primitive.Positions[i]);
+        }
+        return max;
+    }
+
+    private static float MeanSkinRoughness(GltfModel model)
+    {
+        var albedo = model.Primitives[0].BaseColorTexture;
+        var mr = model.Primitives[0].MetallicRoughnessTexture;
+        var sum = 0f;
+        var count = 0;
+        var width = Math.Min(albedo.Width, mr.Width);
+        var height = Math.Min(albedo.Height, mr.Height);
+        for (var y = 0; y < height; y += 4)
+        {
+            for (var x = 0; x < width; x += 4)
+            {
+                var ai = (y * albedo.Width + x) * 4;
+                var r = albedo.Rgba[ai];
+                var g = albedo.Rgba[ai + 1];
+                var b = albedo.Rgba[ai + 2];
+                if (r < 90 || r < g + 8 || g < b || r - b < 18)
+                    continue;
+                var mi = (y * mr.Width + x) * 4;
+                sum += mr.Rgba[mi + 1] / 255f;
+                count++;
+            }
+        }
+        Assert.That(count, Is.GreaterThan(40), "Bad Brother albedo must still contain warm skin islands");
+        return sum / count;
     }
 }
