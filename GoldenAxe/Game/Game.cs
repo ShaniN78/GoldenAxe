@@ -1669,7 +1669,14 @@ internal sealed class Game
                 if (FellIntoPit(actor))
                     return;
                 var plunging = actor == Hero && actor.Animation.Address == Character.Plunge;
-                if (!plunging && input.Attack && actor.Moves.JumpAttack != 0 && actor.Animation.Address != actor.Moves.JumpAttack)
+                // Down + Attack starts the classic downward stab from a standing or running jump.
+                if (!plunging && actor == Hero && input.Z > 0 && input.Attack)
+                {
+                    actor.Animation.Play(Character.Plunge, true, true);
+                    actor.Struck.Clear();
+                    plunging = true;
+                }
+                else if (!plunging && input.Attack && actor.Moves.JumpAttack != 0 && actor.Animation.Address != actor.Moves.JumpAttack)
                 {
                     actor.Animation.Play(actor.Moves.JumpAttack, true, true);
                     actor.Struck.Clear();

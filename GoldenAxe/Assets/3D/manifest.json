@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "clips": ["Idle", "Walk", "Run", "Jump", "Attack", "JumpAttack", "Dash", "Magic", "Hurt", "Sleep", "Cry"],
+  "clips": ["Idle", "Walk", "Run", "Jump", "Attack", "JumpAttack", "Plunge", "Dash", "Magic", "Hurt", "Sleep", "Cry"],
   "actors": [
     {
       "kind": "Hero",

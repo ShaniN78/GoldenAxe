@@ -37,6 +37,7 @@ internal sealed class HelpOverlay
         body.Children.Add(Line("Double-tap Left / Right  -  Run"));
         body.Children.Add(Line("Ctrl or S  -  Attack, choose a hero, advance dialogue, skip the map"));
         body.Children.Add(Line("Space or D  -  Jump"));
+        body.Children.Add(Line("Down + Attack in air  -  Plunge (downward stab)"));
         body.Children.Add(Line("Tab or A  -  Cast magic"));
         body.Children.Add(Line("Shift + Space or Shift + D  -  Dismount"));
         body.Children.Add(Line("P  -  Pause or resume"));

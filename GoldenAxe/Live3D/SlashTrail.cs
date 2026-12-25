@@ -9,7 +9,7 @@ internal static class SlashTrail
 {
     public static bool Active(ActorSnapshot actor, Live3DClip clip, float time)
     {
-        if (clip != Live3DClip.Slash)
+        if (clip is not (Live3DClip.Slash or Live3DClip.Plunge))
             return false;
         if (actor.Kind == ActorKind.Hero)
         {

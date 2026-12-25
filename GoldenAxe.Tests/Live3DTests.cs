@@ -55,8 +55,8 @@ public class Live3DTests
             var model = GltfModelCache.Decode(name, gltf);
             Assert.That(model.Primitives, Is.Not.Empty, name);
             Assert.That(model.Texture, Is.Not.Null, name + " missing baseColorTexture");
-            Assert.That(model.Texture.Width, Is.EqualTo(name.Contains("ido") ? 2048 : 1024), name);
-            Assert.That(model.Texture.Height, Is.EqualTo(name.Contains("ido") ? 2048 : 1024), name);
+            Assert.That(model.Texture.Width, Is.EqualTo(name.Contains("ido") ? 4096 : 1024), name);
+            Assert.That(model.Texture.Height, Is.EqualTo(name.Contains("ido") ? 4096 : 1024), name);
             var expectedJoints = name.Contains("red_dragon") ? 22 : name.Contains("dragon") ? 75 : name.Contains("chicken") ? 18 : 28;
             Assert.That(model.JointCount, Is.GreaterThanOrEqualTo(expectedJoints), name);
             foreach (var clip in ExpectedClips(name))
@@ -166,6 +166,8 @@ public class Live3DTests
             return ["Idle", "Walk", "Run", "Jump", "Hurt", "Sleep"];
         if (name.Contains("villager") || name.Contains("king") || name.Contains("princess"))
             return ["Idle", "Walk", "Run", "Cry", "Hurt", "Sleep"];
+        if (name.Contains("ido"))
+            return ["Idle", "Walk", "Run", "Jump", "Attack", "JumpAttack", "Plunge", "Dash", "Magic", "Hurt", "Sleep"];
         return ["Idle", "Walk", "Run", "Jump", "Attack", "JumpAttack", "Dash", "Magic", "Hurt", "Sleep"];
     }
 

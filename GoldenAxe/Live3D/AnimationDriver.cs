@@ -5,7 +5,7 @@ namespace GoldenAxe;
 
 internal enum Live3DClip
 {
-    Idle, Walk, Run, Slash, Jump, Hurt, Knockdown, Magic, Ride, Laugh, Sleep, GetUp
+    Idle, Walk, Run, Slash, Jump, Hurt, Knockdown, Magic, Ride, Laugh, Sleep, GetUp, Plunge
 }
 
 /// <summary>
@@ -84,7 +84,9 @@ internal sealed class AnimationDriver
             return Live3DClip.Magic;
         if (actor.State is FighterState.Jumping or FighterState.Falling or FighterState.Crouching)
         {
-            if (moves != null && (actor.AnimationAddress == moves.JumpAttack || IsHeroPlunge(actor)))
+            if (IsHeroPlunge(actor))
+                return Live3DClip.Plunge;
+            if (moves != null && actor.AnimationAddress == moves.JumpAttack)
                 return Live3DClip.Slash;
             return Live3DClip.Jump;
         }
@@ -100,6 +102,8 @@ internal sealed class AnimationDriver
                 return Live3DClip.Walk;
             if (Array.IndexOf(moves.Attacks ?? [], actor.AnimationAddress) >= 0)
                 return Live3DClip.Slash;
+            if (IsHeroPlunge(actor))
+                return Live3DClip.Plunge;
             if (actor.AnimationAddress == moves.Jump || actor.AnimationAddress == moves.JumpAttack)
                 return Live3DClip.Jump;
             if (actor.AnimationAddress == moves.Hurt || actor.AnimationAddress == moves.FollowUpHurt)
@@ -144,10 +148,11 @@ internal sealed class AnimationDriver
         Live3DClip.Laugh => "laugh",
         Live3DClip.Sleep => "sleep",
         Live3DClip.GetUp => "getup",
+        Live3DClip.Plunge => "plunge",
         _ => "idle"
     };
 
-    private static bool IsHeroPlunge(ActorSnapshot actor)
+    internal static bool IsHeroPlunge(ActorSnapshot actor)
     {
         if (actor.Kind != ActorKind.Hero)
             return false;
