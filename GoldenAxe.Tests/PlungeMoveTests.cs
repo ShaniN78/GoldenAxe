@@ -85,8 +85,8 @@ public class PlungeMoveTests
     }
 
     [TestCase(0, "characters/ido.glb")]
-    [TestCase(1, "characters/tyris.glb")]
-    [TestCase(2, "characters/gilius.glb")]
+    [TestCase(1, "characters/hero_amazon.glb")]
+    [TestCase(2, "characters/shani.glb")]
     public void Live3DResolvesPlungeClipWithSafeFallback(int character, string modelPath)
     {
         var game = new Game(new ArcadeData(ArcadeData.AssetDirectory, 0), character, new Random(0));
@@ -118,9 +118,8 @@ public class PlungeMoveTests
                 "a GLB without Plunge must fall back without selecting Idle");
             Assert.That(selected, Is.Not.EqualTo("Idle"));
         }
-        if (character == 0)
-            Assert.That(model.ClipIndex.ContainsKey("Plunge"), Is.True,
-                "Ido v2 ships a baked Plunge clip, so Live 3D must not need the fallback");
+        Assert.That(model.ClipIndex.ContainsKey("Plunge"), Is.True,
+            "v2 hero GLBs ship a baked Plunge clip, so Live 3D must not need the fallback");
 
         game.Hero.SetState(FighterState.Jumping, game.Character.Moves.JumpAttack, attack: true);
         var jumpAttack = SceneExtractor.Extract(game, null).Actors.First(a => a.Kind == ActorKind.Hero);

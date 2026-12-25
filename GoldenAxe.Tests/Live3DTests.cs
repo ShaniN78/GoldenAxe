@@ -37,8 +37,9 @@ public class Live3DTests
         var catalog = new Assets3DCatalog([root]);
         Assert.That(catalog.Actors.Count, Is.GreaterThanOrEqualTo(15));
         Assert.That(catalog.TryBind(ActorKind.Hero, 0x13, "ax")?.Model, Is.EqualTo("characters/ido.glb"));
-        Assert.That(catalog.TryBind(ActorKind.Hero, 0x14, "tyris")?.Model, Is.EqualTo("characters/tyris.glb"));
-        Assert.That(catalog.TryBind(ActorKind.Hero, 0x15, "gilius")?.Model, Is.EqualTo("characters/gilius.glb"));
+        Assert.That(catalog.TryBind(ActorKind.Hero, 0x14, "tyris")?.Model, Is.EqualTo("characters/hero_amazon.glb"));
+        Assert.That(catalog.TryBind(ActorKind.Hero, 0x15, "gilius")?.Model, Is.EqualTo("characters/shani.glb"));
+        Assert.That(catalog.TryBind(ActorKind.Amazon, 0x63)?.Model, Is.EqualTo("characters/amazon.glb"));
         Assert.That(catalog.TryBind(ActorKind.Heninger, 0x1a)?.Model, Is.EqualTo("characters/heninger.glb"));
         Assert.That(catalog.TryBind(ActorKind.Skeleton, 0x71)?.Model, Is.EqualTo("characters/skeleton.glb"));
         Assert.That(catalog.TryBind(ActorKind.Skeleton, 0x6f)?.Model, Is.EqualTo("characters/armored_skeleton.glb"));
@@ -55,8 +56,9 @@ public class Live3DTests
             var model = GltfModelCache.Decode(name, gltf);
             Assert.That(model.Primitives, Is.Not.Empty, name);
             Assert.That(model.Texture, Is.Not.Null, name + " missing baseColorTexture");
-            Assert.That(model.Texture.Width, Is.EqualTo(name.Contains("ido") ? 4096 : 1024), name);
-            Assert.That(model.Texture.Height, Is.EqualTo(name.Contains("ido") ? 4096 : 1024), name);
+            var expectedTexture = ExpectedTexture(name);
+            Assert.That(model.Texture.Width, Is.EqualTo(expectedTexture), name);
+            Assert.That(model.Texture.Height, Is.EqualTo(expectedTexture), name);
             var expectedJoints = name.Contains("red_dragon") ? 22 : name.Contains("dragon") ? 75 : name.Contains("chicken") ? 18 : 28;
             Assert.That(model.JointCount, Is.GreaterThanOrEqualTo(expectedJoints), name);
             foreach (var clip in ExpectedClips(name))
@@ -149,7 +151,8 @@ public class Live3DTests
 
     private static readonly string[] CharacterFiles =
     [
-        "characters/ido.glb", "characters/tyris.glb", "characters/gilius.glb", "characters/death_adder.glb",
+        "characters/ido.glb", "characters/hero_amazon.glb", "characters/shani.glb",
+        "characters/tyris.glb", "characters/gilius.glb", "characters/death_adder.glb",
         "characters/heninger.glb", "characters/longmoan.glb", "characters/amazon.glb", "characters/bad_brother.glb",
         "characters/skeleton.glb", "characters/armored_skeleton.glb", "characters/knight.glb", "characters/thief_gnome.glb",
         "characters/chicken_leg.glb", "characters/dragon.glb", "characters/red_dragon.glb",
@@ -166,10 +169,14 @@ public class Live3DTests
             return ["Idle", "Walk", "Run", "Jump", "Hurt", "Sleep"];
         if (name.Contains("villager") || name.Contains("king") || name.Contains("princess"))
             return ["Idle", "Walk", "Run", "Cry", "Hurt", "Sleep"];
-        if (name.Contains("ido"))
+        if (name.Contains("ido") || name.Contains("shani") || name.Contains("hero_amazon"))
             return ["Idle", "Walk", "Run", "Jump", "Attack", "JumpAttack", "Plunge", "Dash", "Magic", "Hurt", "Sleep"];
         return ["Idle", "Walk", "Run", "Jump", "Attack", "JumpAttack", "Dash", "Magic", "Hurt", "Sleep"];
     }
+
+    private static int ExpectedTexture(string name) =>
+        name.Contains("shani") || name.Contains("hero_amazon") || name.Contains("ido") ? 4096
+        : 1024;
 
     private static readonly string[] WeaponFiles =
     [

@@ -14,14 +14,16 @@ public class Live3DPhase3BakedClipTests
 {
     private static readonly string[] CombatClips =
         ["Idle", "Walk", "Run", "Jump", "Attack", "JumpAttack", "Dash", "Magic", "Hurt", "Sleep"];
-    private static readonly string[] IdoClips =
+    private static readonly string[] HeroV2Clips =
         ["Idle", "Walk", "Run", "Jump", "Attack", "JumpAttack", "Plunge", "Dash", "Magic", "Hurt", "Sleep"];
     private static readonly string[] VillagerClips = ["Idle", "Walk", "Run", "Cry", "Hurt", "Sleep"];
     private static readonly string[] MountClips = ["Idle", "Walk", "Run", "Attack", "Hurt"];
 
     private static readonly (string File, string[] Clips, int Joints, int Texture)[] Cast =
     [
-        ("characters/ido.glb", IdoClips, 28, 4096),
+        ("characters/ido.glb", HeroV2Clips, 28, 4096),
+        ("characters/hero_amazon.glb", HeroV2Clips, 28, 4096),
+        ("characters/shani.glb", HeroV2Clips, 28, 4096),
         ("characters/tyris.glb", CombatClips, 28, 1024),
         ("characters/gilius.glb", CombatClips, 28, 1024),
         ("characters/heninger.glb", CombatClips, 28, 1024),

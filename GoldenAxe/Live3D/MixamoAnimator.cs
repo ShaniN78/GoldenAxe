@@ -435,7 +435,9 @@ internal static partial class MixamoAnimator
         {
             var style = AttackStyleFor(actor);
             if (style == AttackStyle.JumpSlash)
-                return ["JumpAttack", "Attack", "Idle"];
+                return AnimationDriver.IsHeroPlunge(actor)
+                    ? ["Plunge", "JumpAttack", "Attack", "Idle"]
+                    : ["JumpAttack", "Attack", "Idle"];
             if (style == AttackStyle.DashLunge)
                 return ["Dash", "Attack", "Run", "Idle"];
             return ["Attack", "Idle"];
@@ -502,13 +504,13 @@ internal static partial class MixamoAnimator
     }
 
     private static bool IsLoopingBakedClip(string name) =>
-        name is "Idle" or "Walk" or "Run" or "Jump" or "Dash" or "Magic" or "Sleep" or "Cry";
+        name is "Idle" or "Walk" or "Run" or "Jump" or "Dash" or "Magic" or "Sleep" or "Cry" or "Plunge";
 
     private static float BakedClipTime(string name, Live3DClip clip, float normalized, int tick, float duration, bool loop)
     {
         if (loop && (clip is Live3DClip.Idle or Live3DClip.Walk or Live3DClip.Run or Live3DClip.Sleep or Live3DClip.GetUp
                 or Live3DClip.Magic or Live3DClip.Laugh or Live3DClip.Knockdown
-            || name is "Dash" or "Cry" or "Jump"))
+            || name is "Dash" or "Cry" or "Jump" or "Plunge"))
             return (tick / 60f) % duration;
         return Math.Clamp(normalized, 0f, 1f) * duration;
     }

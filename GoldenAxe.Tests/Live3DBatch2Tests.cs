@@ -331,7 +331,7 @@ public class Live3DBatch2Tests
     {
         var characters = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Assets", "3D", "characters"), "*.glb");
         var weapons = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Assets", "3D", "weapons"), "*.glb");
-        Assert.That(characters, Has.Length.EqualTo(22));
+        Assert.That(characters, Has.Length.EqualTo(24));
         Assert.That(weapons, Has.Length.EqualTo(8));
         foreach (var name in Batch2Files)
             Assert.That(File.Exists(Path.Combine(AppContext.BaseDirectory, "Assets", "3D", name)), Is.True, name);
