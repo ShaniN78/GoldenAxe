@@ -31,6 +31,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
     private double m_progress;
     private bool m_loaded;
     private bool m_disposed;
+    internal float WorldFloorY { get; set; } = Stage1Environment3D.FloorY;
 
     public Stage1EnvironmentRenderer(GlDevice device, GltfModelCache models, Live3DTextures textures)
     {
@@ -110,6 +111,8 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         gl.Uniform1(m_locs.CliffBias, 0f);
         gl.Uniform1(m_locs.Yaw, 0f);
         gl.Uniform1(m_locs.ClipEnable, 0f);
+        gl.Uniform1(m_locs.FloorY, WorldFloorY);
+        gl.Uniform1(m_locs.CampFlatten, 0f);
         if (blendPass)
         {
             gl.ColorMask(true, true, true, false);
@@ -140,6 +143,13 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             gl.Disable(EnableCap.Blend);
             gl.ColorMask(true, true, true, true);
         }
+    }
+
+    internal void BindWorldUniforms(SceneSnapshot snapshot, LightingRig lighting, bool opaqueWorld)
+    {
+        var gl = m_device.Gl;
+        gl.UseProgram(m_program);
+        SetUniforms(gl, snapshot, lighting, opaqueWorld);
     }
 
     public void DrawPickups(SceneSnapshot snapshot, LightingRig lighting, bool stage1)
@@ -247,6 +257,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         gl.Uniform1(m_locs.WorldAlpha, stage1 ? 0f : 1f);
         gl.Uniform1(m_locs.HasShadow, stage1 && m_device.ShadowFramebuffer != 0 && m_device.Quality != Live3DQuality.Low ? 1f : 0f);
         gl.Uniform1(m_locs.Time, (snapshot.TickCount % 36000) / 60f);
+        gl.Uniform1(m_locs.FloorY, WorldFloorY);
         Live3DRenderer.SetShadowTransform(gl, m_locs.WorldToShadow, snapshot, lighting);
         gl.Uniform2(m_locs.Camera, (float)snapshot.CameraX, (float)snapshot.CameraY);
         gl.Uniform2(m_locs.Shake, snapshot.SceneShake.X, snapshot.SceneShake.Y);
@@ -627,7 +638,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
     private readonly struct EnvLocs
     {
         public readonly int WorldAlpha, Time, WorldToShadow, Backdrop;
-        public readonly int Instance, Scale, ScaleZ, Camera, Shake, Cliff, CliffBias, Yaw, ClipEnable, ClipXz;
+        public readonly int Instance, Scale, ScaleZ, Camera, Shake, Cliff, CliffBias, Yaw, ClipEnable, ClipXz, FloorY, CampFlatten;
         public readonly int BaseColor, HasTexture, NormalScale, MetallicFactor, RoughnessFactor;
         public readonly int EmissiveFactor, EmissiveStrength, HasEmissive, HasEmissiveMap, AlphaBlend;
         public readonly int Albedo, NormalMap, MetalRough, ShadowMap, HasShadow, EmissiveMap;
@@ -647,7 +658,9 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             Cliff = gl.GetUniformLocation(program, "uCliff");
             CliffBias = gl.GetUniformLocation(program, "uCliffBias");
             Yaw = gl.GetUniformLocation(program, "uYaw");
+            FloorY = gl.GetUniformLocation(program, "uFloorY");
             ClipEnable = gl.GetUniformLocation(program, "uClipEnable");
+            CampFlatten = gl.GetUniformLocation(program, "uCampFlatten");
             ClipXz = gl.GetUniformLocation(program, "uClipXz");
             BaseColor = gl.GetUniformLocation(program, "uBaseColor");
             HasTexture = gl.GetUniformLocation(program, "uHasTexture");
@@ -676,7 +689,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         public static EnvLocs Capture(GL gl, uint program) => new(gl, program);
     }
 
-    private const string VertexSource = """
+    internal const string VertexSource = """
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 aNrm;
         layout(location = 2) in vec2 aUv;
@@ -692,6 +705,8 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         uniform float uCliffBias;
         uniform float uBackdrop;
         uniform float uYaw;
+        uniform float uFloorY;
+        uniform float uCampFlatten;
         out vec3 vNrm;
         out vec3 vWorld;
         out vec3 vLocal;
@@ -708,6 +723,14 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             // Lower only the distant rim of the ground kit. Keep the walk surface and ledges fixed.
             if (uBackdrop > 0.5 && my > 8.0)
                 my = 8.0 + (my - 8.0) * 0.49;
+            if (uCampFlatten > 0.5 && uBackdrop > 0.5)
+            {
+                // Keep the dirt nearly flat in the clearing, and shorten the back wall so night sky reads.
+                if (my < 12.0)
+                    my = min(my, 5.4);
+                else
+                    my = 8.0 + (my - 8.0) * 0.22;
+            }
             float mz = lz * uScale * uScaleZ;
             if (uAlphaBlend > 0.5) {
                 float phase = uTime * 5.3 + uInstance.x * 0.17 + my * 0.12;
@@ -720,7 +743,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             if (uCliff > 0.5) {
                 arcadeX = aPos.x;
                 arcadeZ = aPos.z + uCliffBias;
-                arcadeY = 4864.0 - aPos.y;
+                arcadeY = uFloorY - aPos.y;
                 my = aPos.y;
             }
             float dz0 = arcadeZ - 4096.0;
@@ -730,13 +753,13 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             float ndcZ = 1.0 - t * 2.0;
             gl_Position = vec4(sx / 160.0 - 1.0, 1.0 - sy / 112.0, ndcZ, 1.0);
             vNrm = vec3(aNrm.x * c + aNrm.z * s, aNrm.y, -aNrm.x * s + aNrm.z * c);
-            vWorld = vec3(arcadeX, 4864.0 - arcadeY, arcadeZ);
+            vWorld = vec3(arcadeX, uFloorY - arcadeY, arcadeZ);
             vLocal = vec3(mx, my, mz);
             vShadow = uWorldToShadow * vec4(vWorld, 1.0);
         }
         """;
 
-    private const string FragmentSource = """
+    internal const string FragmentSource = """
         in vec3 vNrm;
         in vec3 vWorld;
         in vec3 vLocal;

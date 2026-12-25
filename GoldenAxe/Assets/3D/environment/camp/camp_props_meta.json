@@ -1,0 +1,144 @@
+{
+  "generated": "2026-12-25 Asia/Jerusalem",
+  "generator": "Meshy Text-to-3D v2, legacy preview + refine",
+  "ai_model_preview": "latest (Meshy 7.5)",
+  "refine": {
+    "enable_pbr": true,
+    "texture_resolution": "4k"
+  },
+  "credits": {
+    "balance_before": 883,
+    "preview_each": 20,
+    "refine_each": 10,
+    "total_spent": 60,
+    "balance_after": 823
+  },
+  "props": {
+    "camp_bedroll.glb": {
+      "triangles": 16000,
+      "vertices": 12667,
+      "rigged": false,
+      "animations": 0,
+      "up_axis": "Y (glTF)",
+      "bounding_box_gltf": {
+        "min": [
+          -0.9511,
+          0.0,
+          -0.6613
+        ],
+        "max": [
+          0.9511,
+          0.4408,
+          0.6613
+        ]
+      },
+      "dimensions_m": {
+        "length_x": 1.902,
+        "height_y": 0.441,
+        "depth_z": 1.323
+      },
+      "textures": {
+        "base_color": {
+          "mime": "image/jpeg",
+          "size": [
+            4096,
+            4096
+          ]
+        },
+        "metallic_roughness": {
+          "mime": "image/png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        "normal": {
+          "mime": "image/png",
+          "size": [
+            4096,
+            4096
+          ]
+        }
+      },
+      "pbr": true,
+      "file_bytes": 38711112,
+      "validator": {
+        "errors": 0,
+        "warnings": 1,
+        "infos": 1,
+        "messages": [
+          "NODE_MATRIX_DEFAULT",
+          "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+        ]
+      },
+      "notes": "Native Meshy scale kept (length already ~1.90 m). Translated so bottom is at glTF Y=0 and footprint is centered on X/Z. Runtime copy downscales 4K maps to 2K JPEG/PNG for the environment prop budget.",
+      "meshy_tasks": {
+        "preview": "01a2ad06-56c2-7022-83f6-c392871ff44d",
+        "refine": "01a2ad07-b839-7580-8c85-7e83df798a36"
+      }
+    },
+    "camp_fallen_log.glb": {
+      "triangles": 16000,
+      "vertices": 13283,
+      "rigged": false,
+      "animations": 0,
+      "up_axis": "Y (glTF)",
+      "bounding_box_gltf": {
+        "min": [
+          -1.3,
+          0.0,
+          -0.3586
+        ],
+        "max": [
+          1.3,
+          1.0298,
+          0.3586
+        ]
+      },
+      "dimensions_m": {
+        "length_x": 2.6,
+        "height_y": 1.03,
+        "depth_z": 0.717
+      },
+      "textures": {
+        "base_color": {
+          "mime": "image/jpeg",
+          "size": [
+            4096,
+            4096
+          ]
+        },
+        "metallic_roughness": {
+          "mime": "image/png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        "normal": {
+          "mime": "image/png",
+          "size": [
+            4096,
+            4096
+          ]
+        }
+      },
+      "pbr": true,
+      "file_bytes": 41065336,
+      "validator": {
+        "errors": 0,
+        "warnings": 1,
+        "infos": 1,
+        "messages": [
+          "NODE_MATRIX_DEFAULT",
+          "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+        ]
+      },
+      "notes": "Uniformly scaled x1.36594 so length is 2.60 m. Translated so bottom is at glTF Y=0 and footprint is centered on X/Z. Bounding-box height 1.03 m includes the broken branch stub rising from the trunk; trunk body is about 0.66 m across (Z) and about 0.80 m tall. Runtime copy downscales 4K maps to 2K JPEG/PNG for the environment prop budget.",
+      "meshy_tasks": {
+        "preview": "01a2ad06-5ffd-75f9-baa6-17a2923f11cf",
+        "refine": "01a2ad07-b94e-72bd-bdd8-475bf7a84a53"
+      }
+    }
+  }
+}

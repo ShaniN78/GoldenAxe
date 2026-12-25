@@ -10,5 +10,9 @@ namespace GoldenAxe.Tests;
 public sealed class Live3DLegacyActorDefaults
 {
     [OneTimeSetUp]
-    public void KeepLegacyLive3DTestsOnActorOverlay() => Stage1Environment3D.Enabled = false;
+    public void KeepLegacyLive3DTestsOnActorOverlay()
+    {
+        Stage1Environment3D.Enabled = false;
+        CampEnvironment3D.Enabled = false;
+    }
 }

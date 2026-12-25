@@ -210,10 +210,12 @@ internal sealed class GameWindow : Window
         {
             if (!m_stage1KeyHeld)
             {
-                Stage1Environment3D.Enabled = !Stage1Environment3D.Enabled;
-                m_help.ShowToast(Stage1Environment3D.Enabled
-                    ? "Stage 1 full 3D environment on"
-                    : "Stage 1 full 3D environment off");
+                var enabled = !(Stage1Environment3D.Enabled && CampEnvironment3D.Enabled);
+                Stage1Environment3D.Enabled = enabled;
+                CampEnvironment3D.Enabled = enabled;
+                m_help.ShowToast(enabled
+                    ? "Full 3D Stage 1 / Camp environment on"
+                    : "Full 3D Stage 1 / Camp environment off");
             }
             m_stage1KeyHeld = true;
         }
@@ -367,7 +369,7 @@ internal sealed class GameWindow : Window
 
         var live = m_display.UseLive3D && m_live3D.Available;
         // Stage 1 uploads classic HUD and gameplay pixels directly. Keep those pixels even with an HD pack.
-        m_hdLog.Catalog = m_display.UseHd && !(live && Stage1Environment3D.IsActive(m_campaign.ActiveGame)) ? m_hd.Catalog : null;
+        m_hdLog.Catalog = m_display.UseHd && !(live && Live3DWorld.IsActive(m_campaign.ActiveGame)) ? m_hd.Catalog : null;
         m_campaign.HdLog = m_display.UseHd ? m_hdLog : null;
         m_campaign.HideLive3DActor = live ? actor => m_live3D.ShouldRender3D(actor, m_campaign.ActiveGame) : null;
         m_campaign.HideLive3DCaptives = live;
@@ -379,7 +381,7 @@ internal sealed class GameWindow : Window
         {
             try
             {
-                m_effects.Update(game, (float)elapsed, live && Stage1Environment3D.IsActive(game) && m_live3D.Adapter != null);
+                m_effects.Update(game, (float)elapsed, live && Live3DWorld.IsActive(game) && m_live3D.Adapter != null);
             }
             catch (Exception ex)
             {
