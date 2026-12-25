@@ -12,25 +12,51 @@ internal static class WeaponBinder
     /// Blender RightHand-local sword transform from ido_uncrossed_meta.json,
     /// converted from Blender Z-up bone space into the glTF Y-up hand frame.
     /// </summary>
-    public static readonly Matrix4x4 IdoSwordHandLocal = BuildIdoSwordHandLocal();
+    public static readonly Matrix4x4 IdoSwordHandLocal = BuildHandLocal(
+        0.7f, -0.036f, 0.198026f, 0.470301f, 0.683651f, 0.150403f);
+    public static readonly Matrix4x4 HeroAmazonSwordHandLocal = BuildHandLocal(
+        0.7f, -0.03f, 0.183026f, 0.470301f, 0.683651f, 0.150403f);
+    public static readonly Matrix4x4 ShaniAxeHandLocal = BuildHandLocal(
+        0.56f, -0.03f, 0.182421f, 0.374641f, 0.546921f, 0.120323f);
+
+    /// <summary>Closed-fist RightHand-local weapon seat for the v2 hero pipeline.</summary>
+    public static Matrix4x4? HeroHandLocal(int palette) => palette switch
+    {
+        0x13 => IdoSwordHandLocal,
+        0x14 => HeroAmazonSwordHandLocal,
+        0x15 => ShaniAxeHandLocal,
+        _ => null
+    };
 
     public static void Transform(GltfPrimitive primitive, Matrix4x4 socket, Vector3 palmWorld, Vector3 bladeDir,
         float characterScale, bool shield, Span<float> positions, Span<float> normals)
     {
-        Transform(primitive, socket, palmWorld, bladeDir, characterScale, shield, positions, normals, handLocal: false);
+        Transform(primitive, socket, palmWorld, bladeDir, characterScale, shield, positions, normals, handLocal: (Matrix4x4?)null);
     }
 
     public static void Transform(GltfPrimitive primitive, Matrix4x4 socket, Vector3 palmWorld, Vector3 bladeDir,
         float characterScale, bool shield, Span<float> positions, Span<float> normals, bool handLocal)
     {
+        Transform(primitive, socket, palmWorld, bladeDir, characterScale, shield, positions, normals,
+            handLocal ? IdoSwordHandLocal : null);
+    }
+
+    public static void Transform(GltfPrimitive primitive, Matrix4x4 socket, Vector3 palmWorld, Vector3 bladeDir,
+        float characterScale, bool shield, Span<float> positions, Span<float> normals, Matrix4x4? handLocal)
+    {
         Apply(primitive, SocketTransform(primitive, socket, palmWorld, bladeDir, characterScale, shield, handLocal), positions, normals);
     }
 
     public static Matrix4x4 SocketTransform(GltfPrimitive primitive, Matrix4x4 socket, Vector3 palmWorld, Vector3 bladeDir,
-        float characterScale, bool shield, bool handLocal)
+        float characterScale, bool shield, bool handLocal) =>
+        SocketTransform(primitive, socket, palmWorld, bladeDir, characterScale, shield,
+            handLocal ? IdoSwordHandLocal : null);
+
+    public static Matrix4x4 SocketTransform(GltfPrimitive primitive, Matrix4x4 socket, Vector3 palmWorld, Vector3 bladeDir,
+        float characterScale, bool shield, Matrix4x4? handLocal)
     {
         var world = shield ? ShieldGrip(socket, palmWorld)
-            : handLocal ? IdoSwordHandLocal * socket
+            : handLocal is Matrix4x4 local ? local * socket
             : WeaponGrip(primitive, palmWorld, bladeDir);
         return world * Matrix4x4.CreateScale(characterScale);
     }
@@ -150,19 +176,19 @@ internal static class WeaponBinder
         return oriented * Matrix4x4.CreateTranslation(palmWorld - handleLocal);
     }
 
-    private static Matrix4x4 BuildIdoSwordHandLocal()
+    private static Matrix4x4 BuildHandLocal(float scale, float tx, float ty, float tz, float yawCos, float yawSin)
     {
-        // ido_uncrossed_meta.json blender_bone_head_local. The recorded matrix
-        // seats Blender sword -Z at the lower leather grip in the right fist.
-        // The exported glTF sword uses -Y for that same grip, so convert glTF
+        // blender_bone_head_local from the v2 hero metas. The recorded matrix
+        // seats Blender weapon -Z at the lower leather grip in the right fist.
+        // The exported glTF weapon uses -Y for that same grip, so convert glTF
         // (x, y, z) to Blender (x, -z, y) before applying the RightHand-local
         // transform. The loaded hand frame already matches the recorded fist
         // center, so no second basis change.
         var blender = new Matrix4x4(
-            0f, 0.683651f, -0.150403f, 0f,
-            -0.7f, 0f, 0f, 0f,
-            0f, 0.150403f, 0.683651f, 0f,
-            -0.036f, 0.198026f, 0.470301f, 1f);
+            0f, yawCos, -yawSin, 0f,
+            -scale, 0f, 0f, 0f,
+            0f, yawSin, yawCos, 0f,
+            tx, ty, tz, 1f);
         var gltfToBlenderSword = new Matrix4x4(
             1f, 0f, 0f, 0f,
             0f, 0f, 1f, 0f,

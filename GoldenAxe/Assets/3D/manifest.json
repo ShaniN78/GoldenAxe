@@ -15,7 +15,7 @@
       "kind": "Hero",
       "hero": "tyris",
       "palette": 20,
-      "model": "characters/tyris.glb",
+      "model": "characters/hero_amazon.glb",
       "weapon": "weapons/tyris_sword.glb",
       "height": 46,
       "tint": [1.0, 1.0, 1.0]
@@ -24,7 +24,7 @@
       "kind": "Hero",
       "hero": "gilius",
       "palette": 21,
-      "model": "characters/gilius.glb",
+      "model": "characters/shani.glb",
       "weapon": "weapons/gilius_axe.glb",
       "height": 34,
       "tint": [1.0, 1.0, 1.0]

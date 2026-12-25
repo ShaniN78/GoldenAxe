@@ -82,10 +82,12 @@ internal sealed class Live3DActorDraw
                 Drop(scratch, binding.Weapon, model.Scale, false, stone, actor.Facing, skinOnCpu);
             else
             {
-                var handLocal = actor.Kind == ActorKind.Hero && actor.Palette == 0x13 && MixamoAnimator.HasBakedIdoClips(model);
+                var handLocal = actor.Kind == ActorKind.Hero && MixamoAnimator.HasBakedClips(model)
+                    ? WeaponBinder.HeroHandLocal(actor.Palette)
+                    : null;
                 Attach(scratch, binding.Weapon, MixamoAnimator.JointWorld(instance, "mixamorig:RightHand"),
-                    handLocal ? default : MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4"),
-                    handLocal ? default : MixamoAnimator.BladeDirection(instance, "mixamorig:RightForeArm", "mixamorig:RightHand", "mixamorig:RightHandMiddle4",
+                    handLocal != null ? default : MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4"),
+                    handLocal != null ? default : MixamoAnimator.BladeDirection(instance, "mixamorig:RightForeArm", "mixamorig:RightHand", "mixamorig:RightHandMiddle4",
                         clip is Live3DClip.Slash or Live3DClip.Plunge || actor.Kind == ActorKind.Hero && actor.Palette == 0x13 && clip is Live3DClip.Idle or Live3DClip.Jump or Live3DClip.GetUp or Live3DClip.Run or Live3DClip.Hurt or Live3DClip.Walk or Live3DClip.Magic,
                         actor.Kind == ActorKind.Hero && actor.Palette == 0x13 && clip is Live3DClip.Idle or Live3DClip.Jump or Live3DClip.GetUp or Live3DClip.Run or Live3DClip.Hurt or Live3DClip.Walk or Live3DClip.Magic or Live3DClip.Slash or Live3DClip.Plunge),
                     model.Scale, false, stone, skinOnCpu, handLocal);
@@ -139,7 +141,7 @@ internal sealed class Live3DActorDraw
     }
 
     private void Attach(ActorScratch scratch, string relative, Matrix4x4? socket, Vector3 palm, Vector3 bladeDir,
-        float scale, bool shield, bool stone, bool cpu, bool handLocal = false)
+        float scale, bool shield, bool stone, bool cpu, Matrix4x4? handLocal = null)
     {
         if (socket == null)
             return;

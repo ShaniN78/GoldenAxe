@@ -110,8 +110,9 @@ internal sealed class Live3DPresenter : IDisposable
     }
 
     private static bool IsOpeningAsset(GltfModel model) =>
-        model.Path.StartsWith("environment/") || model.Path is "characters/ido.glb" or "characters/tyris.glb"
-            or "characters/gilius.glb" or "characters/alex.glb" or "characters/heninger.glb" or "weapons/ido_sword.glb";
+        model.Path.StartsWith("environment/") || model.Path is "characters/ido.glb" or "characters/hero_amazon.glb"
+            or "characters/shani.glb" or "characters/alex.glb" or "characters/heninger.glb" or "weapons/ido_sword.glb"
+            or "weapons/tyris_sword.glb" or "weapons/gilius_axe.glb";
 
     public void UploadNext()
     {
