@@ -140,6 +140,9 @@ public class Live3DPr17RegressionTests
 
         var presenter = new Live3DPresenter(HdPresenter.CreateDefault());
         Assert.That(presenter.TryInitialize(), Is.True, presenter.FallbackReason);
+        if (presenter.BackendName is null ||
+            !(presenter.BackendName.Contains("OpenGL") || presenter.BackendName.Contains("GLES")))
+            Assert.Ignore("OpenGL context unavailable");
         PresentLikeGame(data, game, presenter);
 
         edge.SetState(FighterState.Down, Moves.Heninger.Collapse);

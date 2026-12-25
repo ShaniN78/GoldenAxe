@@ -27,7 +27,7 @@ Start with `dotnet run -c Release --project GoldenAxe -- --quality=low --fps` fo
 | **F5** | In Live 3D, toggle the hitbox / foot-anchor overlay. In Classic and HD, F5 still saves. |
 | **F6** | Toggle Lighting & VFX on Live 3D and HD Modern |
 | **F7** | Toggle the Live 3D Camera Tuner. While it is on: I/K pitch ±1°, J/L yaw ±2°, U/O scale ±0.05, Y/H foot Y ±2px, R reset. |
-| **F8** | In Live 3D on Stage 1, toggle the full 3D wilderness / burning-village environment. On by default. Stages 2–5 and Camp keep the 2D backdrop. |
+| **F8** | In Live 3D on Stage 1, toggle the full 3D wilderness / burning-village environment. On by default. Stages 2–5 and Camp keep the 2D backdrop. Camp still draws the 3D campfire, bedside potions, and warm firelight on that backdrop. |
 | **F9** | Load the saved area |
 | **F10** | Cycle Low, Balanced and High |
 | **F11** | Toggle FPS and adapter display |
@@ -59,6 +59,8 @@ Live 3D shading uses Cook-Torrance GGX with a warm key sun, cool sky/ground hemi
 Feet use the same `Game.Project` formula as the arcade sprites. `foreground-priority` tiles still cover 3D characters.
 
 Live 3D and HD Modern share a presentation lighting rig and a 1024-particle overlay. Stage palettes, torch flicker, impact flashes, magic bursts and dragon breath light the 3D models and wash the HD frame. Classic 320×224 output stays untouched. F6 turns the lighting and particles off for an A/B comparison.
+
+On the Camp bonus stage, Live 3D keeps the night 2D clearing and draws `props/campfire.glb` at the arcade campfire, with a flickering warm point light and rising embers. The sleeping hero is drawn beside the logs so the body stays clear of the fire, then settles back onto the arcade rest spot as he stands up to chase the thieves.
 
 On Stage 1 in Live 3D, a full 3D wilderness and burning-village kit replaces the 2D backdrop. The backdrop walls sit low enough for an open sky: bright blue over the wilderness, then a golden-peach and twilight-lavender sunset over the burning village. Walkable ground follows the arcade HeightMap: the raised cliff is the real `4816` ledge with sculpted 48-unit rocky wall and end-cap GLBs, and the Bad Brothers arena stays flat at `4864`. Dropped magic potions and roast meat draw as 3D props on top of that floor, and remaining gameplay sprites stay composited above the opaque world. The carved granite Turtle Village tombstone stands at its arcade backdrop position after the cliff descent. Outdoor hemisphere ambient mixes sky light from above with warm ground bounce from below, while a directional sun and the cottage fire point lights keep the fighters dimensional. The kit uses PBR maps, glTF emissive flames and windows, and up to twelve dynamic point lights so cottage fires, fire piles, magic and dragon breath light both the ground and the fighters. Characters and Stage 1 props share hardware depth, and fighters cast PCF shadows onto the 3D ground. F8 toggles that Stage 1 world.
 

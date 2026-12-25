@@ -94,6 +94,8 @@ internal sealed class Live3DRenderer : IDisposable
     internal bool SkipReadback { get; set; }
     internal bool CanDrawPickup(ActorKind kind) => m_environment.CanDrawPickup(kind);
     internal bool DrewPickup(int id) => m_environment.DrewPickup(id);
+    internal bool CanDrawCampfire() => m_environment.CanDrawCampfire();
+    internal bool DrewCampfire(int id) => m_environment.DrewCampfire(id);
 
     internal void WarmLoadedModels()
     {

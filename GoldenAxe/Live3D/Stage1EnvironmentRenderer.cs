@@ -24,7 +24,9 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
     private readonly EnvLocs m_locs;
     private readonly int m_skyMood, m_skyAmbient, m_skyScroll;
     private readonly HashSet<int> m_drawnPickups = [];
+    private readonly HashSet<int> m_drawnCampfires = [];
     private readonly Dictionary<GltfModel, (float MinY, float MaxY)> m_pickupBounds = [];
+    private readonly Dictionary<GltfModel, (float MinX, float MaxX, float MinY, float MaxY, float MinZ, float MaxZ)> m_campfireBounds = [];
     private int m_visibleCount;
     private double m_progress;
     private bool m_loaded;
@@ -143,7 +145,8 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
     public void DrawPickups(SceneSnapshot snapshot, LightingRig lighting, bool stage1)
     {
         m_drawnPickups.Clear();
-        if (snapshot.Pickups.Count == 0)
+        m_drawnCampfires.Clear();
+        if (snapshot.Pickups.Count == 0 && snapshot.Campfires.Count == 0)
             return;
         var gl = m_device.Gl;
         gl.UseProgram(m_program);
@@ -155,6 +158,8 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         gl.DepthMask(true);
         foreach (var pickup in snapshot.Pickups)
             DrawPickup(gl, pickup);
+        foreach (var fire in snapshot.Campfires)
+            DrawCampfire(gl, fire, snapshot.TickCount);
     }
 
     internal bool CanDrawPickup(ActorKind kind)
@@ -171,6 +176,18 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
     }
 
     internal bool DrewPickup(int id) => m_drawnPickups.Contains(id);
+
+    internal bool CanDrawCampfire()
+    {
+        if (!m_models.IsLoaded(CampScene3D.CampfireModel) && m_models.TryLoad(CampScene3D.CampfireModel) == null)
+            return false;
+        foreach (var primitive in m_models.TryLoad(CampScene3D.CampfireModel).Primitives)
+            if (!primitive.AlphaBlend && primitive.Indices.Length >= 3)
+                return true;
+        return false;
+    }
+
+    internal bool DrewCampfire(int id) => m_drawnCampfires.Contains(id);
 
     private void DrawInstance(GL gl, in Stage1Instance instance, bool blendPass)
     {
@@ -392,6 +409,75 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
                 gl.DrawElements(PrimitiveType.Triangles, (uint)mesh.IndexCount, DrawElementsType.UnsignedInt, null);
             }
         }
+    }
+
+    private void DrawCampfire(GL gl, CampfireSnapshot fire, int tick)
+    {
+        var model = m_models.TryLoad(CampScene3D.CampfireModel);
+        if (model == null)
+            return;
+        if (!m_campfireBounds.TryGetValue(model, out var bounds))
+        {
+            FullMeshBounds(model, out bounds);
+            m_campfireBounds[model] = bounds;
+        }
+        var meshHeight = Math.Max(0.05f, bounds.MaxY - bounds.MinY);
+        var scale = CampScene3D.CampfireHeightArcade / meshHeight;
+        var sitY = fire.Ground > 3840 && fire.Ground < 5248 ? fire.Ground : fire.Y;
+        var originY = (float)(sitY - CampScene3D.CampfireDepthBias) + bounds.MinY * scale;
+        var flicker = 0.78f + 0.22f * MathF.Sin(tick * 0.37f + fire.Id * 1.7f);
+        gl.Uniform1(m_locs.Cliff, 0f);
+        gl.Uniform1(m_locs.Yaw, 0.35f);
+        gl.Uniform1(m_locs.ClipEnable, 0f);
+        gl.Uniform3(m_locs.Instance, (float)fire.X, (float)fire.Z, originY);
+        gl.Uniform1(m_locs.Scale, scale);
+        gl.Uniform1(m_locs.ScaleZ, 1f);
+        foreach (var primitive in model.Primitives)
+        {
+            if (primitive.AlphaBlend || primitive.Indices.Length < 3)
+                continue;
+            m_drawnCampfires.Add(fire.Id);
+            BindMaterial(gl, primitive);
+            gl.Uniform1(m_locs.HasEmissive, 1f);
+            gl.Uniform3(m_locs.EmissiveFactor, 0.22f * flicker, 0.09f * flicker, 0.02f * flicker);
+            gl.Uniform1(m_locs.EmissiveStrength, 0.95f * flicker);
+            var mesh = Mesh(gl, primitive);
+            gl.BindVertexArray(mesh.Vao);
+            unsafe
+            {
+                gl.DrawElements(PrimitiveType.Triangles, (uint)mesh.IndexCount, DrawElementsType.UnsignedInt, null);
+            }
+        }
+        gl.Uniform1(m_locs.Yaw, 0f);
+    }
+
+    private static void FullMeshBounds(GltfModel model,
+        out (float MinX, float MaxX, float MinY, float MaxY, float MinZ, float MaxZ) bounds)
+    {
+        var minX = float.PositiveInfinity;
+        var maxX = float.NegativeInfinity;
+        var minY = float.PositiveInfinity;
+        var maxY = float.NegativeInfinity;
+        var minZ = float.PositiveInfinity;
+        var maxZ = float.NegativeInfinity;
+        foreach (var primitive in model.Primitives)
+        {
+            for (var i = 0; i < primitive.Positions.Length; i += 3)
+            {
+                minX = Math.Min(minX, primitive.Positions[i]);
+                maxX = Math.Max(maxX, primitive.Positions[i]);
+                minY = Math.Min(minY, primitive.Positions[i + 1]);
+                maxY = Math.Max(maxY, primitive.Positions[i + 1]);
+                minZ = Math.Min(minZ, primitive.Positions[i + 2]);
+                maxZ = Math.Max(maxZ, primitive.Positions[i + 2]);
+            }
+        }
+        if (float.IsInfinity(minY))
+        {
+            minX = minY = minZ = 0;
+            maxX = maxY = maxZ = 1;
+        }
+        bounds = (minX, maxX, minY, maxY, minZ, maxZ);
     }
 
     private static void MeshBounds(GltfModel model, out float minY, out float maxY)

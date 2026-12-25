@@ -219,16 +219,29 @@ internal sealed class PresentationEffects
         {
             if (actor.Kind != ActorKind.Campfire || actor.IsGone)
                 continue;
-            var screen = game.ProjectView(actor.X, actor.Z, actor.Y - 12);
+            var screen = game.ProjectView(actor.X, actor.Z, actor.Y - 14);
+            var flicker = Hash(game.TickCount, actor.Id);
             m_pool.TrySpawn(new Particle
             {
-                X = (float)screen.X * HdAssetKeys.Scale + (Hash(game.TickCount, actor.Id) % 9) - 4,
-                Y = (float)screen.Y * HdAssetKeys.Scale,
-                Vx = 4f - Hash(game.TickCount, actor.Id + 3) % 8,
-                Vy = -28f,
-                Life = 0.9f, MaxLife = 0.9f, Size = 2.4f, R = 255, G = 150, B = 40,
+                X = (float)screen.X * HdAssetKeys.Scale + (flicker % 11) - 5,
+                Y = (float)screen.Y * HdAssetKeys.Scale - 4,
+                Vx = 5f - Hash(game.TickCount, actor.Id + 3) % 10,
+                Vy = -32f - flicker % 10,
+                Life = 0.95f, MaxLife = 0.95f, Size = 2.8f, R = 255, G = 156, B = 42,
                 Kind = ParticleKind.Ember, Additive = true
             });
+            if (game.TickCount % 2 == 0)
+            {
+                m_pool.TrySpawn(new Particle
+                {
+                    X = (float)screen.X * HdAssetKeys.Scale + (Hash(game.TickCount, actor.Id + 9) % 7) - 3,
+                    Y = (float)screen.Y * HdAssetKeys.Scale - 10,
+                    Vx = 3f - Hash(game.TickCount, actor.Id + 5) % 6,
+                    Vy = -22f,
+                    Life = 0.45f, MaxLife = 0.45f, Size = 4.2f, R = 255, G = 188, B = 72,
+                    Kind = ParticleKind.Ember, Additive = true
+                });
+            }
         }
     }
 

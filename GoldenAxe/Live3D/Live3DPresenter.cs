@@ -81,7 +81,7 @@ internal sealed class Live3DPresenter : IDisposable
             }
             paths.AddRange(Enum.GetValues<Stage1PropKind>().Select(Stage1Environment3D.ModelPath));
             paths.AddRange([Stage1CliffRocks.WallModel, Stage1CliffRocks.EndModel,
-                Stage1Environment3D.PotionModel, Stage1Environment3D.FoodModel]);
+                Stage1Environment3D.PotionModel, Stage1Environment3D.FoodModel, CampScene3D.CampfireModel]);
             foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 if (token.IsCancellationRequested) return;
@@ -137,6 +137,7 @@ internal sealed class Live3DPresenter : IDisposable
         }
         m_models.TryLoad(Stage1Environment3D.PotionModel);
         m_models.TryLoad(Stage1Environment3D.FoodModel);
+        m_models.TryLoad(CampScene3D.CampfireModel);
         m_decoded = m_models.Loaded.Count(m => m.Skinned);
         Available = true;
         Hosted = host != null;
@@ -248,6 +249,8 @@ internal sealed class Live3DPresenter : IDisposable
             return false;
         if (Stage1Environment3D.IsPickup(actor.Kind))
             return m_renderer?.CanDrawPickup(actor.Kind) == true;
+        if (CampScene3D.IsCampfire(actor.Kind))
+            return m_renderer?.CanDrawCampfire() == true;
         var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
         var binding = m_catalog.TryBind(actor.Kind, actor.Palette, hero);
         return binding != null && m_models.TryLoad(binding.Model) != null;
@@ -284,6 +287,9 @@ internal sealed class Live3DPresenter : IDisposable
         }
         foreach (var p in m_snapshot.Pickups)
             if (m_renderer?.CanDrawPickup(p.Kind) == true && !m_drawnActors.Contains(p.Id))
+                return true;
+        foreach (var fire in m_snapshot.Campfires)
+            if (m_renderer?.CanDrawCampfire() == true && !m_drawnActors.Contains(fire.Id))
                 return true;
         return false;
     }
@@ -327,6 +333,9 @@ internal sealed class Live3DPresenter : IDisposable
         foreach (var pickup in m_snapshot.Pickups)
             if (m_renderer?.DrewPickup(pickup.Id) == true)
                 m_drawnActors.Add(pickup.Id);
+        foreach (var fire in m_snapshot.Campfires)
+            if (m_renderer?.DrewCampfire(fire.Id) == true)
+                m_drawnActors.Add(fire.Id);
         return true;
     }
 

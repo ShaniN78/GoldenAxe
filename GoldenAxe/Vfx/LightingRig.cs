@@ -63,7 +63,8 @@ internal sealed class LightingRig
             if (actor.IsGone)
                 continue;
             if (actor.Kind == ActorKind.Campfire)
-                TryAdd(Torch(actor.X, actor.Y - 10, actor.Z, tick, actor.Id, 1.15f, 92f));
+                TryAdd(Torch(actor.X, actor.Y - 12, actor.Z, tick, actor.Id,
+                    CampScene3D.CampfireLightIntensity, CampScene3D.CampfireLightRadius));
             else if (actor.Kind == ActorKind.Flame)
                 TryAdd(Dragon(actor.X, actor.Y - 8, actor.Z, tick, actor.Id));
             else if (actor.IsMount && actor.FlameStarted)
