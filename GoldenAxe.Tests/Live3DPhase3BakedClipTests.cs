@@ -14,12 +14,14 @@ public class Live3DPhase3BakedClipTests
 {
     private static readonly string[] CombatClips =
         ["Idle", "Walk", "Run", "Jump", "Attack", "JumpAttack", "Dash", "Magic", "Hurt", "Sleep"];
+    private static readonly string[] IdoClips =
+        ["Idle", "Walk", "Run", "Jump", "Attack", "JumpAttack", "Plunge", "Dash", "Magic", "Hurt", "Sleep"];
     private static readonly string[] VillagerClips = ["Idle", "Walk", "Run", "Cry", "Hurt", "Sleep"];
     private static readonly string[] MountClips = ["Idle", "Walk", "Run", "Attack", "Hurt"];
 
     private static readonly (string File, string[] Clips, int Joints, int Texture)[] Cast =
     [
-        ("characters/ido.glb", CombatClips, 28, 2048),
+        ("characters/ido.glb", IdoClips, 28, 4096),
         ("characters/tyris.glb", CombatClips, 28, 1024),
         ("characters/gilius.glb", CombatClips, 28, 1024),
         ("characters/heninger.glb", CombatClips, 28, 1024),
@@ -52,7 +54,7 @@ public class Live3DPhase3BakedClipTests
 
         var idoBytes = catalog.TryReadModel("characters/ido.glb");
         Assert.That(Convert.ToHexString(SHA256.HashData(idoBytes)).ToLowerInvariant(),
-            Is.EqualTo("54e5c3d06a832d1e9d8d8c2851000a820ff16ff6ea8c6d3cff7f0e45b5e191dc"));
+            Is.EqualTo("d3823e2df62dfcd5009a9416dd87689216c5efd2c9ee460280539cc95c3deabb"));
 
         foreach (var (file, clips, joints, texture) in Cast)
         {

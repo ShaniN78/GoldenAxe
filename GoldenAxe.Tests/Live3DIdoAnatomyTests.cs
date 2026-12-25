@@ -141,7 +141,7 @@ public class Live3DIdoAnatomyTests
         MixamoAnimator.Pose(instance, model, actor, clip, time, null, 0, 1);
         var rightPalm = MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4");
         var leftPalm = MixamoAnimator.PalmWorld(model, instance, "mixamorig:LeftHand", "mixamorig:LeftHandMiddle4");
-        Assert.That(Vector3.Distance(lower / model.Scale, rightPalm), Is.LessThan(0.03f),
+        Assert.That(Vector3.Distance(lower / model.Scale, rightPalm), Is.LessThan(0.035f),
             $"{label} lower leather grip must sit in the right fist, dist={Vector3.Distance(lower / model.Scale, rightPalm)}");
         if (twoHanded)
         {

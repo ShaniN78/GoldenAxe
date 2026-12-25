@@ -110,13 +110,17 @@ public class PlungeMoveTests
         Assert.That(model, Is.Not.Null);
         var selected = MixamoAnimator.BakedClipName(model, plunge, Live3DClip.Plunge);
         if (model.ClipIndex.ContainsKey("Plunge"))
-            Assert.That(selected, Is.EqualTo("Plunge"));
+            Assert.That(selected, Is.EqualTo("Plunge"),
+                "a GLB with a baked Plunge clip must play that clip directly");
         else
         {
             Assert.That(selected, Is.EqualTo("JumpAttack").Or.EqualTo("Jump").Or.EqualTo("Plunge"),
                 "a GLB without Plunge must fall back without selecting Idle");
             Assert.That(selected, Is.Not.EqualTo("Idle"));
         }
+        if (character == 0)
+            Assert.That(model.ClipIndex.ContainsKey("Plunge"), Is.True,
+                "Ido v2 ships a baked Plunge clip, so Live 3D must not need the fallback");
 
         game.Hero.SetState(FighterState.Jumping, game.Character.Moves.JumpAttack, attack: true);
         var jumpAttack = SceneExtractor.Extract(game, null).Actors.First(a => a.Kind == ActorKind.Hero);

@@ -1,92 +1,125 @@
 {
-  "model": "ido_uncrossed.glb",
-  "source_rig": "ido_fists.glb",
-  "texture_source": "/cursor/stores/store-15772372-635f-44a4-8a5b-71e3b26f2671/goldenaxe-3d-ready/highres_pbr/ido.glb",
-  "textures": {
-    "baseColor": {
-      "mimeType": "image/png",
-      "bytes": 5386027
-    },
-    "metallicRoughness": {
-      "mimeType": "image/png",
-      "bytes": 2207044
-    },
-    "normal": {
-      "mimeType": "image/png",
-      "bytes": 4532526
-    }
+  "model": "ido.glb",
+  "source": "Meshy multi-image-to-3d (latest/meshy-7.5, geometry_resolution 4k ultra, texture_model meshy-7, 4k textures, PBR, remesh triangle target 60000) + Meshy rigging (mixamo, height_meters 1.85)",
+  "meshy_tasks": {
+    "multi_image_to_3d": "01a2acd0-0495-733e-ab3a-16e3ab130795",
+    "rigging": "01a2acd2-40a6-7299-ab75-52dcac68b06f"
   },
-  "weapon_model": "ido_sword.glb",
+  "reference_views": [
+    "refs/ido_v2_front.jpg",
+    "refs/ido_v2_side.jpg",
+    "refs/ido_v2_back.jpg"
+  ],
+  "geometry": {
+    "vertices": 38893,
+    "triangles": 60000
+  },
+  "textures": {
+    "baseColor": "4096x4096 JPEG",
+    "normal": "4096x4096 PNG",
+    "metallicRoughness": "2048x2048 JPEG",
+    "images": [
+      {
+        "name": "normal",
+        "mimeType": "image/png",
+        "bytes": 15901408
+      },
+      {
+        "name": "Image_0",
+        "mimeType": "image/jpeg",
+        "bytes": 10295816
+      },
+      {
+        "name": "Image_1",
+        "mimeType": "image/jpeg",
+        "bytes": 1332881
+      }
+    ]
+  },
+  "conventions": {
+    "skeleton": "28 mixamorig:* joints identical names/order to highres_pbr/ido.glb",
+    "origin": "feet at Y=0 (glTF)",
+    "height_m": 1.85,
+    "facing": "glTF +Z (Blender -Y), same as v1",
+    "fists": "closed gripping fists sculpted in Blender on the rest mesh"
+  },
   "fps": 24,
   "clips": [
     {
       "name": "Idle",
       "frames": 48,
       "fps": 24,
-      "duration_sec": 1.9583,
+      "duration_sec": 2,
       "looping": true
     },
     {
       "name": "Walk",
       "frames": 32,
       "fps": 24,
-      "duration_sec": 1.2917,
+      "duration_sec": 1.3333,
       "looping": true
     },
     {
       "name": "Run",
       "frames": 24,
       "fps": 24,
-      "duration_sec": 0.9583,
+      "duration_sec": 1,
       "looping": true
     },
     {
       "name": "Jump",
       "frames": 24,
       "fps": 24,
-      "duration_sec": 0.9583,
+      "duration_sec": 1,
       "looping": true
     },
     {
       "name": "Attack",
       "frames": 24,
       "fps": 24,
-      "duration_sec": 0.9583,
+      "duration_sec": 1,
       "looping": false
     },
     {
       "name": "JumpAttack",
       "frames": 20,
       "fps": 24,
-      "duration_sec": 0.7917,
+      "duration_sec": 0.8333,
       "looping": false
+    },
+    {
+      "name": "Plunge",
+      "frames": 20,
+      "fps": 24,
+      "duration_sec": 0.8333,
+      "looping": true
     },
     {
       "name": "Dash",
       "frames": 20,
       "fps": 24,
-      "duration_sec": 0.7917,
+      "duration_sec": 0.8333,
       "looping": true
     },
     {
       "name": "Magic",
       "frames": 24,
       "fps": 24,
-      "duration_sec": 0.9583,
+      "duration_sec": 1,
       "looping": true
     },
     {
       "name": "Hurt",
       "frames": 20,
       "fps": 24,
-      "duration_sec": 0.7917,
+      "duration_sec": 0.8333,
       "looping": false
     },
     {
       "name": "Sleep",
       "frames": 24,
       "fps": 24,
-      "duration_sec": 0.9583,
+      "duration_sec": 1,
       "looping": true
     }
   ],
@@ -162,5 +195,8 @@
       ]
     },
     "note": "Uncrossed two-handed grip: RightHand (camera-side) grips LOWER leather handle (unscaled Z=-0.685, cleanly above pommel -0.793) and LeftHand grips UPPER leather handle (unscaled Z=-0.530, right below crossguard -0.476) using mirrored LeftHand +X palm-hollow basis (+0.017, +0.090, -0.010) so both fists wrap tightly around the leather handle with zero forearm/hand intersection."
-  }
+  },
+  "sword_attachment_note": "Same RightHand-local sword matrix as ido_uncrossed_meta.json (WeaponBinder.IdoSwordHandLocal); verified visually in Idle/Attack/Plunge renders.",
+  "height_note": "Rigged at 1.85 m (not 1.78) to match the existing Ido scale and the absolute IK targets used by the bake script.",
+  "source_asset": "ido_v2.glb"
 }

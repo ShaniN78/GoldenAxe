@@ -33,10 +33,10 @@ public class Live3DPbrEngineTests
                 Assert.That(primitive.BaseColorTexture, Is.Not.Null, name + " missing BaseColor");
                 Assert.That(primitive.NormalTexture, Is.Not.Null, name + " missing Normal");
                 Assert.That(primitive.MetallicRoughnessTexture, Is.Not.Null, name + " missing MetallicRoughness");
-                var expected = name.Contains("ido.glb") && !name.Contains("sword") ? 2048 : 1024;
-                Assert.That(primitive.BaseColorTexture.Width, Is.EqualTo(expected), name + " BaseColor");
-                Assert.That(primitive.NormalTexture.Width, Is.EqualTo(expected), name + " Normal");
-                Assert.That(primitive.MetallicRoughnessTexture.Width, Is.EqualTo(expected), name + " MetallicRoughness");
+                var ido = name.Contains("ido.glb") && !name.Contains("sword");
+                Assert.That(primitive.BaseColorTexture.Width, Is.EqualTo(ido ? 4096 : 1024), name + " BaseColor");
+                Assert.That(primitive.NormalTexture.Width, Is.EqualTo(ido ? 4096 : 1024), name + " Normal");
+                Assert.That(primitive.MetallicRoughnessTexture.Width, Is.EqualTo(ido ? 2048 : 1024), name + " MetallicRoughness");
                 Assert.That(primitive.NormalScale, Is.EqualTo(1f).Within(0.001f), name);
                 Assert.That(primitive.MetallicFactor, Is.EqualTo(1f).Within(0.001f), name);
                 Assert.That(primitive.RoughnessFactor, Is.EqualTo(1f).Within(0.001f), name);
