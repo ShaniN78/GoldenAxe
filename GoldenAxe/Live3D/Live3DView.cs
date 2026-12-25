@@ -1,38 +1,81 @@
 using System;
+using Avalonia;
 using Avalonia.OpenGL;
 using Avalonia.OpenGL.Controls;
+using Avalonia.Threading;
+using Silk.NET.OpenGL;
 
 namespace GoldenAxe;
 
-/// <summary>
-/// Hidden Avalonia OpenGL host. Live 3D draws offscreen and composites into the 1280×896 frame;
-/// this control proves an OpenGL ES 3 / desktop GL context can be created in the game window.
-/// </summary>
+/// <summary>Runs the GPU pass in Avalonia's own current context. The UI dispatcher
+/// coalesces pending frames, so we always consume the latest simulation state.</summary>
 internal sealed class Live3DView : OpenGlControlBase
 {
-    public bool ContextReady { get; private set; }
-    public bool IsGles { get; private set; }
+    private GlDevice m_device;
+    public bool ContextReady => m_device != null && Failure == null;
     public string Failure { get; private set; }
+    public Action<GlDevice, uint, int, int> Present { get; set; }
+    public Action<bool> Detached { get; set; }
 
     protected override void OnOpenGlInit(GlInterface gl)
     {
         try
         {
-            var version = gl.GetString(GlConsts.GL_VERSION) ?? "";
-            IsGles = version.Contains("OpenGL ES", StringComparison.OrdinalIgnoreCase);
-            ContextReady = true;
+            m_device = GlDevice.FromCurrentContext(gl.GetProcAddress);
+            Failure = null;
         }
         catch (Exception ex)
         {
             Failure = ex.Message;
-            ContextReady = false;
         }
     }
 
-    protected override void OnOpenGlDeinit(GlInterface gl) => ContextReady = false;
+    protected override void OnOpenGlDeinit(GlInterface gl)
+    {
+        Detached?.Invoke(false);
+        m_device?.Dispose();
+        m_device = null;
+    }
+
+    protected override void OnOpenGlLost()
+    {
+        Detached?.Invoke(true);
+        m_device = null;
+        Failure = "Graphics context lost";
+    }
 
     protected override void OnOpenGlRender(GlInterface gl, int fb)
     {
-        // The playable 3D pass renders to an offscreen FBO and is composited by Live3DPresenter.
+        if (!ContextReady) return;
+        var api = m_device.Gl;
+        var scale = VisualRoot?.RenderScaling ?? 1;
+        int w = Math.Max(1, (int)Math.Round(Bounds.Width * scale));
+        int h = Math.Max(1, (int)Math.Round(Bounds.Height * scale));
+        try
+        {
+            Dispatcher.UIThread.VerifyAccess();
+            api.Disable(EnableCap.ScissorTest);
+            api.Disable(EnableCap.StencilTest);
+            api.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)fb);
+            Present?.Invoke(m_device, (uint)fb, w, h);
+        }
+        catch (Exception ex)
+        {
+            Failure = ex.Message;
+            Detached?.Invoke(false);
+        }
+        finally
+        {
+            // Keep Avalonia's framebuffer current even after pre-warming or a fallback frame.
+            api.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)fb);
+            api.Viewport(0, 0, (uint)w, (uint)h);
+            api.ColorMask(true, true, true, true);
+            api.DepthMask(true);
+            api.Disable(EnableCap.DepthTest);
+            api.Disable(EnableCap.Blend);
+            api.UseProgram(0);
+            api.BindVertexArray(0);
+            api.ActiveTexture(TextureUnit.Texture0);
+        }
     }
 }

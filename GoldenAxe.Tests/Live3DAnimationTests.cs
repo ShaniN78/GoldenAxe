@@ -127,11 +127,10 @@ public class Live3DAnimationTests
         AssertWideSwing(0, ActorKind.Longmoan, Moves.Longmoan, 0x79, Moves.Longmoan.Attacks[0], "Longmoan");
     }
 
-    [Test]
+    [Test, Explicit("Generate Live 3D screenshot sheets under the NUnit work directory.")]
     public void WriteArcadePersonalityVerificationPngs()
     {
         Live3DCameraTuner.Reset();
-        Directory.CreateDirectory("/opt/cursor/artifacts");
         var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
 
         var laugh = new Game(data);
@@ -140,12 +139,12 @@ public class Live3DAnimationTests
         laugh.Spawn(new SpawnDefinition((int)laugh.Progress, (int)laugh.Hero.X + 80, (int)laugh.Hero.Z, 0, 0x282d4));
         laugh.Tick(default);
         laugh.Actors.RemoveAll(a => a.Kind == ActorKind.Villager);
-        SavePresent(data, laugh, "/opt/cursor/artifacts/anim_bad_brother_laugh.png");
+        SavePresent(data, laugh, TestArtifacts.Output("anim_bad_brother_laugh.png"));
 
         var camp = new Game(data, startInCamp: true);
         for (var i = 0; i < 8; i++)
             camp.Tick(default);
-        SavePresent(data, camp, "/opt/cursor/artifacts/anim_campfire_sleep.png");
+        SavePresent(data, camp, TestArtifacts.Output("anim_campfire_sleep.png"));
 
         var slash = new Game(data);
         slash.Tick(default);
@@ -153,7 +152,7 @@ public class Live3DAnimationTests
         slash.TryGetAttack(Moves.Ax.Attacks[0], out var attack);
         while (slash.Hero.Animation.Index < attack[2])
             slash.Hero.Animation.Tick();
-        SavePresent(data, slash, "/opt/cursor/artifacts/anim_hero_sword_arc.png");
+        SavePresent(data, slash, TestArtifacts.Output("anim_hero_sword_arc.png"));
 
         var smash = new Game(data);
         var brother = smash.Add(ActorKind.BadBrother, Moves.Brother, 0x38, 32, smash.Hero.X + 52, smash.Hero.Z);
@@ -164,12 +163,12 @@ public class Live3DAnimationTests
         while (brother.Animation.Index < hammer[2])
             brother.Animation.Tick();
         smash.Actors.RemoveAll(a => a.Kind == ActorKind.Villager);
-        SavePresent(data, smash, "/opt/cursor/artifacts/anim_boss_heavy_smash.png");
+        SavePresent(data, smash, TestArtifacts.Output("anim_boss_heavy_smash.png"));
 
-        Assert.That(File.Exists("/opt/cursor/artifacts/anim_bad_brother_laugh.png"), Is.True);
-        Assert.That(File.Exists("/opt/cursor/artifacts/anim_campfire_sleep.png"), Is.True);
-        Assert.That(File.Exists("/opt/cursor/artifacts/anim_hero_sword_arc.png"), Is.True);
-        Assert.That(File.Exists("/opt/cursor/artifacts/anim_boss_heavy_smash.png"), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("anim_bad_brother_laugh.png")), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("anim_campfire_sleep.png")), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("anim_hero_sword_arc.png")), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("anim_boss_heavy_smash.png")), Is.True);
     }
 
     private static void AssertWideSwing(int character, ActorKind kind, Moves moves, int palette, int address, string label)

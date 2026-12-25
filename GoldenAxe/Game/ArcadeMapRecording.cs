@@ -93,6 +93,8 @@ internal sealed class ArcadeMapRecording : IArcadeMap
                 BinaryPrimitives.ReadUInt16LittleEndian(header[10..]) != ArcadeData.Height)
                 return null;
 
+            if (!legacy && OperatingSystem.IsBrowser())
+                return null;
             if (!legacy)
                 stream = new BrotliStream(stream, CompressionMode.Decompress);
             var recording = new ArcadeMapRecording(new BinaryReader(stream), legacy, hasScanlineBounds);

@@ -123,12 +123,10 @@ public class Live3DPhase3BakedClipTests
             Is.EqualTo("Idle"), "thief has no Attack clip, so Slash falls back to Idle");
     }
 
-    [Test]
+    [Test, Explicit("Generate Live 3D screenshot sheets under the NUnit work directory.")]
     public void WritePhase3ShowcasePngs()
     {
         Live3DCameraTuner.Reset();
-        Directory.CreateDirectory("/opt/cursor/artifacts");
-        Directory.CreateDirectory("/tmp/phase3");
         var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
 
         using var idoSheet = new SKBitmap(1600, 720, SKColorType.Bgra8888, SKAlphaType.Opaque);
@@ -140,25 +138,25 @@ public class Live3DPhase3BakedClipTests
         var idleRight = new Game(data);
         idleRight.Tick(default);
         idleRight.Hero.Facing = 1;
-        SavePresent(data, idleRight, "/tmp/phase3/ido_right.png");
-        DrawCrop(idoCanvas, "/tmp/phase3/ido_right.png", 20, 52, 500, 620, 150, 390, 280, 340);
+        SavePresent(data, idleRight, TestArtifacts.Output("ido_right.png", "phase3"));
+        DrawCrop(idoCanvas, TestArtifacts.Output("ido_right.png", "phase3"), 20, 52, 500, 620, 150, 390, 280, 340);
         idoCanvas.DrawText("Facing right", 28, 700, paint);
 
         var idleLeft = new Game(data);
         idleLeft.Tick(default);
         idleLeft.Hero.Facing = -1;
-        SavePresent(data, idleLeft, "/tmp/phase3/ido_left.png");
-        DrawCrop(idoCanvas, "/tmp/phase3/ido_left.png", 540, 52, 500, 620, 150, 390, 280, 340);
+        SavePresent(data, idleLeft, TestArtifacts.Output("ido_left.png", "phase3"));
+        DrawCrop(idoCanvas, TestArtifacts.Output("ido_left.png", "phase3"), 540, 52, 500, 620, 150, 390, 280, 340);
         idoCanvas.DrawText("Facing left", 548, 700, paint);
 
         Live3DCameraTuner.SetYawDegrees(8f);
         var close = new Game(data);
         close.Tick(default);
-        SavePresent(data, close, "/tmp/phase3/ido_close.png");
-        DrawCrop(idoCanvas, "/tmp/phase3/ido_close.png", 1060, 52, 510, 620, 220, 430, 180, 180);
+        SavePresent(data, close, TestArtifacts.Output("ido_close.png", "phase3"));
+        DrawCrop(idoCanvas, TestArtifacts.Output("ido_close.png", "phase3"), 1060, 52, 510, 620, 220, 430, 180, 180);
         idoCanvas.DrawText("Grip close-up", 1068, 700, paint);
         Live3DCameraTuner.Reset();
-        SaveBitmap(idoSheet, "/opt/cursor/artifacts/phase3_ido_left_grip.png");
+        SaveBitmap(idoSheet, TestArtifacts.Output("phase3_ido_left_grip.png"));
 
         using var cast = new SKBitmap(1920, 1080, SKColorType.Bgra8888, SKAlphaType.Opaque);
         using var castCanvas = new SKCanvas(cast);
@@ -167,18 +165,18 @@ public class Live3DPhase3BakedClipTests
 
         var idoGame = new Game(data);
         idoGame.Tick(default);
-        SavePresent(data, idoGame, "/tmp/phase3/hero_ido.png");
+        SavePresent(data, idoGame, TestArtifacts.Output("hero_ido.png", "phase3"));
         var tyrisData = new ArcadeData(ArcadeData.AssetDirectory, 0);
         var tyrisGame = new Game(tyrisData, 1);
         tyrisGame.Tick(default);
-        SavePresent(tyrisData, tyrisGame, "/tmp/phase3/hero_tyris.png");
+        SavePresent(tyrisData, tyrisGame, TestArtifacts.Output("hero_tyris.png", "phase3"));
         var giliusData = new ArcadeData(ArcadeData.AssetDirectory, 0);
         var giliusGame = new Game(giliusData, 2);
         giliusGame.Tick(default);
-        SavePresent(giliusData, giliusGame, "/tmp/phase3/hero_gilius.png");
-        DrawCrop(castCanvas, "/tmp/phase3/hero_ido.png", 20, 52, 150, 300, 150, 390, 280, 340);
-        DrawCrop(castCanvas, "/tmp/phase3/hero_tyris.png", 175, 52, 150, 300, 150, 390, 280, 340);
-        DrawCrop(castCanvas, "/tmp/phase3/hero_gilius.png", 330, 52, 150, 300, 150, 390, 280, 340);
+        SavePresent(giliusData, giliusGame, TestArtifacts.Output("hero_gilius.png", "phase3"));
+        DrawCrop(castCanvas, TestArtifacts.Output("hero_ido.png", "phase3"), 20, 52, 150, 300, 150, 390, 280, 340);
+        DrawCrop(castCanvas, TestArtifacts.Output("hero_tyris.png", "phase3"), 175, 52, 150, 300, 150, 390, 280, 340);
+        DrawCrop(castCanvas, TestArtifacts.Output("hero_gilius.png", "phase3"), 330, 52, 150, 300, 150, 390, 280, 340);
         castCanvas.DrawText("Ido / Tyris / Gilius", 28, 370, paint);
 
         var foes = new Game(data);
@@ -186,15 +184,15 @@ public class Live3DPhase3BakedClipTests
         Place(foes, ActorKind.Skeleton, Moves.Skeleton, 0x71, 50);
         Place(foes, ActorKind.BadBrother, Moves.Brother, 0x38, 110);
         Place(foes, ActorKind.DeathAdder, Moves.DeathAdder, 0x50, 180);
-        SavePresent(data, foes, "/tmp/phase3/foes.png");
-        DrawCrop(castCanvas, "/tmp/phase3/foes.png", 500, 52, 460, 300, 150, 380, 900, 360);
+        SavePresent(data, foes, TestArtifacts.Output("foes.png", "phase3"));
+        DrawCrop(castCanvas, TestArtifacts.Output("foes.png", "phase3"), 500, 52, 460, 300, 150, 380, 900, 360);
         castCanvas.DrawText("Skeleton / Bad Brother / Death Adder", 508, 370, paint);
 
         var opening = new Game(data, playOpening: true);
         for (var tick = 0; tick < 140; tick++)
             opening.Tick(default);
-        SavePresent(data, opening, "/tmp/phase3/cry.png");
-        DrawCrop(castCanvas, "/tmp/phase3/cry.png", 980, 52, 440, 300, 680, 430, 420, 300);
+        SavePresent(data, opening, TestArtifacts.Output("cry.png", "phase3"));
+        DrawCrop(castCanvas, TestArtifacts.Output("cry.png", "phase3"), 980, 52, 440, 300, 680, 430, 420, 300);
         castCanvas.DrawText("Crying villager", 988, 370, paint);
 
         var village = new ArcadeData(ArcadeData.AssetDirectory, 1);
@@ -204,8 +202,8 @@ public class Live3DPhase3BakedClipTests
         Place(flee, ActorKind.Villager, Moves.Thief, 0x4e, 100);
         foreach (var villager in flee.Actors.Where(a => a.Kind == ActorKind.Villager))
             villager.SetState(FighterState.Fleeing, Moves.Thief.Run);
-        SavePresent(village, flee, "/tmp/phase3/flee.png");
-        DrawCrop(castCanvas, "/tmp/phase3/flee.png", 1440, 52, 450, 300, 150, 380, 520, 360);
+        SavePresent(village, flee, TestArtifacts.Output("flee.png", "phase3"));
+        DrawCrop(castCanvas, TestArtifacts.Output("flee.png", "phase3"), 1440, 52, 450, 300, 150, 380, 520, 360);
         castCanvas.DrawText("Fleeing villagers", 1448, 370, paint);
 
         var chickenGame = new Game(data);
@@ -216,8 +214,8 @@ public class Live3DPhase3BakedClipTests
         chickenGame.Hero.Mount = chicken;
         chicken.SetState(FighterState.Attacking, chickenGame.Character.MountedMoves.Attacks[0], attack: true);
         chicken.Animation.Seek(Math.Min(3, chicken.Animation.Steps.Length - 1));
-        SavePresent(data, chickenGame, "/tmp/phase3/chicken.png");
-        DrawCrop(castCanvas, "/tmp/phase3/chicken.png", 20, 400, 600, 620, 180, 300, 520, 460);
+        SavePresent(data, chickenGame, TestArtifacts.Output("chicken.png", "phase3"));
+        DrawCrop(castCanvas, TestArtifacts.Output("chicken.png", "phase3"), 20, 400, 600, 620, 180, 300, 520, 460);
         castCanvas.DrawText("Chicken Leg tail-whip", 28, 1048, paint);
 
         var blueGame = new Game(data);
@@ -228,8 +226,8 @@ public class Live3DPhase3BakedClipTests
         blueGame.Hero.Mount = blue;
         blue.SetState(FighterState.Attacking, blueGame.Character.DragonMoves.Attacks[0], attack: true);
         blue.Animation.Seek(Math.Min(4, blue.Animation.Steps.Length - 1));
-        SavePresent(data, blueGame, "/tmp/phase3/blue.png");
-        DrawCrop(castCanvas, "/tmp/phase3/blue.png", 650, 400, 600, 620, 160, 280, 560, 500);
+        SavePresent(data, blueGame, TestArtifacts.Output("blue.png", "phase3"));
+        DrawCrop(castCanvas, TestArtifacts.Output("blue.png", "phase3"), 650, 400, 600, 620, 160, 280, 560, 500);
         castCanvas.DrawText("Blue Dragon fire-breath", 658, 1048, paint);
 
         var redGame = new Game(data);
@@ -238,13 +236,13 @@ public class Live3DPhase3BakedClipTests
         red.Y = redGame.Ground(red.X, red.Z);
         red.SetState(FighterState.Attacking, redGame.Character.RedDragonMoves.Attacks[0], attack: true);
         red.Animation.Seek(Math.Min(4, red.Animation.Steps.Length - 1));
-        SavePresent(data, redGame, "/tmp/phase3/red.png");
-        DrawCrop(castCanvas, "/tmp/phase3/red.png", 1280, 400, 610, 620, 160, 280, 560, 500);
+        SavePresent(data, redGame, TestArtifacts.Output("red.png", "phase3"));
+        DrawCrop(castCanvas, TestArtifacts.Output("red.png", "phase3"), 1280, 400, 610, 620, 160, 280, 560, 500);
         castCanvas.DrawText("Red Dragon fire-breath", 1288, 1048, paint);
 
-        SaveBitmap(cast, "/opt/cursor/artifacts/phase3_cast_and_mounts_showcase.png");
-        Assert.That(File.Exists("/opt/cursor/artifacts/phase3_ido_left_grip.png"), Is.True);
-        Assert.That(File.Exists("/opt/cursor/artifacts/phase3_cast_and_mounts_showcase.png"), Is.True);
+        SaveBitmap(cast, TestArtifacts.Output("phase3_cast_and_mounts_showcase.png"));
+        Assert.That(File.Exists(TestArtifacts.Output("phase3_ido_left_grip.png")), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("phase3_cast_and_mounts_showcase.png")), Is.True);
     }
 
     private static void Place(Game game, ActorKind kind, Moves moves, int palette, float dx)

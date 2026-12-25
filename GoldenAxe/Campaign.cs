@@ -55,7 +55,6 @@ internal sealed class Campaign : IDisposable
     private AreaCheckpoint m_checkpoint;
     private double m_savedSeconds;
     private int m_lastFade = 30;
-    private double m_lastElapsed;
     private bool CanPause => m_introTicks == 0 && !m_titleSeconds.HasValue && m_selection == null;
 
     internal static int EndDelayTicks(Game game) => game.RescuingCaptives
@@ -164,7 +163,8 @@ internal sealed class Campaign : IDisposable
         if (m_pause.Paused)
         {
             m_keyboard.Read();
-            Draw(FadeLevel(m_game, m_endTicks));
+            m_lastFade = FadeLevel(m_game, m_endTicks);
+            Draw(m_lastFade);
             m_pause.Draw(m_pixels, m_renderer, m_game, elapsed);
             return;
         }
@@ -246,7 +246,6 @@ internal sealed class Campaign : IDisposable
         }
         var fade = FadeLevel(m_game, m_endTicks);
         m_lastFade = fade;
-        m_lastElapsed = elapsed;
         if (m_audio is { } audio)
         {
             var music = m_introTicks > 0 ? 0 : m_titleSeconds.HasValue || m_selection != null ? 0xc5 :
@@ -273,18 +272,17 @@ internal sealed class Campaign : IDisposable
 
     public void CopyFrame(Span<int> destination) => m_pixels.CopyToBgra(destination);
 
+    internal bool NeedsPresentedFrame => m_album?.NeedsPresentedFrame == true;
+
+    internal void CapturePresentedFrame(ReadOnlySpan<int> pixels, int width, int height) =>
+        m_album?.CapturePresentedFrame(pixels, width, height);
+
     /// <summary>Redraws the current picture without advancing simulation, used when Live 3D must restore sprites.</summary>
     internal void Redraw()
     {
-        if (m_renderer != null)
-        {
-            m_renderer.HdLog = HdLog;
-            m_renderer.HideLive3DActor = HideLive3DActor;
-            m_renderer.HideLive3DCaptives = HideLive3DCaptives;
-        }
         Draw(m_lastFade);
-        if (m_pause.Paused)
-            m_pause.Draw(m_pixels, m_renderer, m_game, m_lastElapsed);
+        if (m_pause.Paused || CanPause && m_map == null)
+            m_pause.Draw(m_pixels, m_renderer, m_game, elapsed: 0);
         if (CanSave && m_savedSeconds > 0)
             m_renderer.DrawSavedLabel(m_pixels, (byte)(255 * Math.Min(1, m_savedSeconds / 0.75)));
     }

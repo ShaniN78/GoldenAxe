@@ -23,8 +23,11 @@ internal sealed class PosedPrimitive
     public float RoughnessFactor = 1f;
     public bool Stone;
     public bool Metal;
+    public bool ForceMetal => Metal && MetallicRoughnessTexture == GltfTexture.DefaultMetalRough;
     public bool Trail;
     public bool GpuSkin;
+    public bool GpuRigid;
+    public Matrix4x4 RigidTransform = Matrix4x4.Identity;
 }
 
 /// <summary>Poses one actor, skins the mesh, and attaches weapons into reusable scratch buffers.</summary>
@@ -37,23 +40,31 @@ internal sealed class Live3DActorDraw
 
     public Live3DActorDraw(GltfModelCache models) => m_models = models;
 
+    public void Reset()
+    {
+        m_instances.Clear();
+        m_scratch.Clear();
+        m_bones.Clear();
+    }
+
     public IReadOnlyList<Matrix4x4> Bones(int actorId) =>
         m_bones.TryGetValue(actorId, out var bones) ? bones : Array.Empty<Matrix4x4>();
 
     public List<PosedPrimitive> Pose(GltfModel model, Actor3DBinding binding, ActorSnapshot actor, Live3DClip clip,
         float time, string previous, float previousWeight, int tick, bool stone, bool skinOnCpu = true)
     {
-        var scratch = ScratchFor(actor.Id);
+        var scratch = ScratchFor(actor.Id, model);
         scratch.Posed.Clear();
         var instance = Instance(actor.Id, model);
         MixamoAnimator.Pose(instance, model, actor, clip, time, previous, previousWeight, tick);
         var bones = MixamoAnimator.SkinMatrices(instance);
-        StoreBones(actor.Id, bones);
 
         var lying = Live3DDefeat.IsLying(actor);
         var sleeping = actor.State == FighterState.Sleeping || clip == Live3DClip.Sleep;
         var grounded = lying || sleeping;
         var cpuSkin = skinOnCpu || grounded;
+        if (!cpuSkin)
+            StoreBones(actor.Id, bones);
 
         foreach (var primitive in model.Primitives)
         {
@@ -63,35 +74,37 @@ internal sealed class Live3DActorDraw
             scratch.Posed.Add(item);
         }
 
+        if (grounded)
+            SettleOnGround(scratch.Posed);
         if (!string.IsNullOrEmpty(binding?.Weapon))
         {
             if (grounded)
-                Drop(scratch, binding.Weapon, model.Scale, false, stone, actor.Facing);
+                Drop(scratch, binding.Weapon, model.Scale, false, stone, actor.Facing, skinOnCpu);
             else
+            {
+                var handLocal = actor.Kind == ActorKind.Hero && actor.Palette == 0x13 && MixamoAnimator.HasBakedIdoClips(model);
                 Attach(scratch, binding.Weapon, MixamoAnimator.JointWorld(instance, "mixamorig:RightHand"),
-                    MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4"),
-                    MixamoAnimator.BladeDirection(instance, "mixamorig:RightForeArm", "mixamorig:RightHand", "mixamorig:RightHandMiddle4",
+                    handLocal ? default : MixamoAnimator.PalmWorld(model, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4"),
+                    handLocal ? default : MixamoAnimator.BladeDirection(instance, "mixamorig:RightForeArm", "mixamorig:RightHand", "mixamorig:RightHandMiddle4",
                         clip == Live3DClip.Slash || actor.Kind == ActorKind.Hero && actor.Palette == 0x13 && clip is Live3DClip.Idle or Live3DClip.Jump or Live3DClip.GetUp or Live3DClip.Run or Live3DClip.Hurt or Live3DClip.Walk or Live3DClip.Magic,
                         actor.Kind == ActorKind.Hero && actor.Palette == 0x13 && clip is Live3DClip.Idle or Live3DClip.Jump or Live3DClip.GetUp or Live3DClip.Run or Live3DClip.Hurt or Live3DClip.Walk or Live3DClip.Magic or Live3DClip.Slash),
-                    model.Scale, false, stone,
-                    actor.Kind == ActorKind.Hero && actor.Palette == 0x13 && MixamoAnimator.HasBakedIdoClips(model));
+                    model.Scale, false, stone, skinOnCpu, handLocal);
+            }
         }
         if (!string.IsNullOrEmpty(binding?.Shield))
         {
             if (grounded)
-                Drop(scratch, binding.Shield, model.Scale, true, stone, actor.Facing);
+                Drop(scratch, binding.Shield, model.Scale, true, stone, actor.Facing, skinOnCpu);
             else
             {
                 var socket = MixamoAnimator.JointWorld(instance, "mixamorig:LeftForeArm")
                     ?? MixamoAnimator.JointWorld(instance, "mixamorig:LeftHand");
                 Attach(scratch, binding.Shield, socket,
                     MixamoAnimator.PalmWorld(model, instance, "mixamorig:LeftHand", "mixamorig:LeftHandMiddle4"),
-                    Vector3.UnitY, model.Scale, true, stone, false);
+                    Vector3.UnitY, model.Scale, true, stone, skinOnCpu);
             }
         }
-        if (grounded)
-            SettleOnGround(scratch.Posed);
-        else
+        if (!grounded)
             AppendSlashTrail(scratch, model, binding, actor, clip, time, previous, previousWeight, tick, instance);
         return scratch.Posed;
     }
@@ -107,8 +120,8 @@ internal sealed class Live3DActorDraw
         var length = SlashTrail.BladeLength(weapon, model.Scale);
         var start = Math.Max(0.34f, time - 0.16f);
         const int samples = 8;
-        var inners = new Vector3[samples];
-        var tips = new Vector3[samples];
+        var inners = scratch.Inners;
+        var tips = scratch.Tips;
         for (var i = 0; i < samples; i++)
         {
             var sampleTime = start + (time - start) * (i / (float)(samples - 1));
@@ -120,14 +133,13 @@ internal sealed class Live3DActorDraw
             tips[i] = palm + dir * (length * 1.08f);
         }
         MixamoAnimator.Pose(instance, model, actor, clip, time, previous, previousWeight, tick);
-        StoreBones(actor.Id, MixamoAnimator.SkinMatrices(instance));
         var trail = SlashTrail.Build(inners, tips, actor.Kind == ActorKind.Hero && actor.Palette == 0x15);
         if (trail != null)
             scratch.Posed.Add(trail);
     }
 
     private void Attach(ActorScratch scratch, string relative, Matrix4x4? socket, Vector3 palm, Vector3 bladeDir,
-        float scale, bool shield, bool stone, bool handLocal = false)
+        float scale, bool shield, bool stone, bool cpu, bool handLocal = false)
     {
         if (socket == null)
             return;
@@ -136,24 +148,20 @@ internal sealed class Live3DActorDraw
             return;
         foreach (var primitive in weapon.Primitives)
         {
-            var item = ExtraScratch(scratch, primitive, stone);
-            item.Metal = true;
-            WeaponBinder.Transform(primitive, socket.Value, palm, bladeDir, scale, shield, item.Positions, item.Normals, handLocal);
-            scratch.Posed.Add(item);
+            var world = WeaponBinder.SocketTransform(primitive, socket.Value, palm, bladeDir, scale, shield, handLocal);
+            AddRigid(scratch, primitive, stone, cpu, world);
         }
     }
 
-    private void Drop(ActorScratch scratch, string relative, float scale, bool shield, bool stone, int facing)
+    private void Drop(ActorScratch scratch, string relative, float scale, bool shield, bool stone, int facing, bool cpu)
     {
         var weapon = m_models.TryLoad(relative);
         if (weapon == null)
             return;
         foreach (var primitive in weapon.Primitives)
         {
-            var item = ExtraScratch(scratch, primitive, stone);
-            item.Metal = true;
-            WeaponBinder.DropBeside(primitive, scale, shield, facing, item.Positions, item.Normals);
-            scratch.Posed.Add(item);
+            var world = WeaponBinder.DropTransform(primitive, scale, shield, facing);
+            AddRigid(scratch, primitive, stone, cpu, world);
         }
     }
 
@@ -187,11 +195,13 @@ internal sealed class Live3DActorDraw
         return created;
     }
 
-    private ActorScratch ScratchFor(int actorId)
+    private ActorScratch ScratchFor(int actorId, GltfModel model)
     {
-        if (m_scratch.TryGetValue(actorId, out var existing))
+        if (m_scratch.TryGetValue(actorId, out var existing) && existing.Model == model)
             return existing;
-        var created = new ActorScratch();
+        m_instances.Remove(actorId);
+        m_bones.Remove(actorId);
+        var created = new ActorScratch { Model = model };
         m_scratch[actorId] = created;
         return created;
     }
@@ -221,11 +231,12 @@ internal sealed class Live3DActorDraw
         // Always keep a private scratch copy. Aliasing the cached bind-pose arrays
         // lets a later grounded CPU skin overwrite the shared mesh, which drops
         // weapons, collapses standing twins, and hides 3D corpses.
-        EnsureBuffers(item, primitive);
+        if (cpuSkin)
+            EnsureBuffers(item, primitive);
         return item;
     }
 
-    private static PosedPrimitive ExtraScratch(ActorScratch scratch, GltfPrimitive primitive, bool stone)
+    private static void AddRigid(ActorScratch scratch, GltfPrimitive primitive, bool stone, bool cpu, Matrix4x4 world)
     {
         if (!scratch.Extra.TryGetValue(primitive, out var item))
         {
@@ -233,10 +244,15 @@ internal sealed class Live3DActorDraw
             scratch.Extra[primitive] = item;
         }
         FillCommon(item, primitive, stone);
-        item.GpuSkin = false;
-        item.Trail = false;
-        EnsureBuffers(item, primitive);
-        return item;
+        item.Metal = true;
+        item.GpuRigid = !cpu;
+        item.RigidTransform = world;
+        if (cpu)
+        {
+            EnsureBuffers(item, primitive);
+            WeaponBinder.Apply(primitive, world, item.Positions, item.Normals);
+        }
+        scratch.Posed.Add(item);
     }
 
     private static void FillCommon(PosedPrimitive item, GltfPrimitive primitive, bool stone)
@@ -266,6 +282,9 @@ internal sealed class Live3DActorDraw
 
     private sealed class ActorScratch
     {
+        public GltfModel Model;
+        public readonly Vector3[] Inners = new Vector3[8];
+        public readonly Vector3[] Tips = new Vector3[8];
         public readonly List<PosedPrimitive> Posed = [];
         public readonly Dictionary<GltfPrimitive, PosedPrimitive> Body = new();
         public readonly Dictionary<GltfPrimitive, PosedPrimitive> Extra = new();

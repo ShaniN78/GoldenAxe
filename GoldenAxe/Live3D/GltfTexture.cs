@@ -1,5 +1,10 @@
 using System;
-using StbImageSharp;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Security.Cryptography;
+using SkiaSharp;
 
 namespace GoldenAxe;
 
@@ -15,19 +20,36 @@ internal sealed class GltfTexture
     public static GltfTexture FlatNormal { get; } = Solid(128, 128, 255, 255);
     public static GltfTexture DefaultMetalRough { get; } = Solid(0, 255, 255, 255);
 
-    public static GltfTexture TryDecode(ReadOnlySpan<byte> encoded)
+    public static unsafe GltfTexture TryDecode(ReadOnlySpan<byte> encoded)
     {
         if (encoded.Length < 8)
             return null;
         try
         {
-            var image = ImageResult.FromMemory(encoded.ToArray(), ColorComponents.RedGreenBlueAlpha);
-            if (image.Width <= 0 || image.Height <= 0 || image.Data == null)
-                return null;
-            return new GltfTexture { Width = image.Width, Height = image.Height, Rgba = image.Data };
+            // SKData borrows the pinned GLB slice for the lifetime of the codec.
+            // Request straight RGBA with no color conversion. The shader handles
+            // sRGB separately and normal/roughness maps contain raw data.
+            fixed (byte* src = encoded)
+            {
+                using var data = SKData.Create((IntPtr)src, encoded.Length);
+                using var codec = SKCodec.Create(data);
+                if (codec == null)
+                    return null;
+                var width = codec.Info.Width;
+                var height = codec.Info.Height;
+                if (width <= 0 || height <= 0 || (long)width * height > 4096L * 4096)
+                    return null;
+                var info = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+                var pixels = GC.AllocateUninitializedArray<byte>(checked(width * height * 4));
+                fixed (byte* dst = pixels)
+                    if (codec.GetPixels(info, (IntPtr)dst) != SKCodecResult.Success)
+                        return null;
+                return new GltfTexture { Width = width, Height = height, Rgba = pixels };
+            }
         }
-        catch
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            Debug.WriteLine($"Invalid texture: {ex.Message}");
             return null;
         }
     }
@@ -65,4 +87,50 @@ internal sealed class GltfTexture
         new() { Width = 1, Height = 1, Rgba = [r, g, b, a] };
 
     private static float Lerp(float a, float b, float t) => a + (b - a) * t;
+}
+
+/// <summary>Owns decoded images for one model catalog. GLBs often embed identical PNGs.</summary>
+internal sealed class GltfTextureCache
+{
+    private readonly Dictionary<string, GltfTexture> m_images = new();
+
+    public GltfTexture Decode(ReadOnlySpan<byte> image)
+    {
+        var key = Convert.ToHexString(SHA256.HashData(image));
+        if (!m_images.TryGetValue(key, out var texture))
+        {
+            texture = GltfTexture.TryDecode(image);
+            m_images.Add(key, texture);
+        }
+        return texture;
+    }
+
+    // Optional single-material replacement, e.g. characters/tyris.baseColor.png.
+    // Keep UVs, normal and metallic/roughness data from the artist's GLB.
+    public GltfTexture TryBaseColor(Assets3DCatalog catalog, string model)
+    {
+        foreach (var path in catalog.CandidatePaths(Path.ChangeExtension(model, ".baseColor.png")))
+        {
+            try
+            {
+                using var stream = File.OpenRead(path);
+                if (stream.Length is < 24 or > 80 * 1024 * 1024)
+                    continue;
+                var bytes = new byte[(int)stream.Length];
+                stream.ReadExactly(bytes);
+                if (!bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })
+                    || BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(16)) is 0 or > 4096
+                    || BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(20)) is 0 or > 4096)
+                    continue;
+                var texture = Decode(bytes);
+                if (texture != null)
+                    return texture;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Debug.WriteLine($"Skipping unreadable override {path}: {ex.Message}");
+            }
+        }
+        return null;
+    }
 }

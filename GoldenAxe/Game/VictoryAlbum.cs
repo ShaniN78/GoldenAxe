@@ -10,6 +10,9 @@ internal sealed class VictoryAlbum
     private readonly int[] m_scores = new int[ArcadeData.AreaCount];
     private readonly int[] m_frame = new int[ArcadeData.Width * ArcadeData.Height];
     private readonly (int X, int Y, double Angle)[] m_places = new (int, int, double)[ArcadeData.AreaCount];
+    private (int Area, int Score, int Left, int Top, int Width, int Height)? m_pending;
+
+    public bool NeedsPresentedFrame => m_pending.HasValue;
 
     public VictoryAlbum()
     {
@@ -65,12 +68,31 @@ internal sealed class VictoryAlbum
             bounds.Top < top || bounds.Bottom > top + cropHeight) return;
         score = score * 100 + 99 - offset;
         if (score <= m_scores[area]) return;
-        m_scores[area] = score;
+        m_pending = (area, score, left, top, cropWidth, cropHeight);
+        // HD overrides and 3D actors have been suppressed in the classic buffer.
+        // Wait for the complete picture, and only request readback for a winning photo.
+        if (renderer.HdLog != null)
+            return;
         screen.CopyToBgra(m_frame);
-        var photo = m_photos[area] ??= new int[Width * Height];
+        CapturePresentedFrame(m_frame, ArcadeData.Width, ArcadeData.Height);
+    }
+
+    public void CapturePresentedFrame(ReadOnlySpan<int> pixels, int width, int height)
+    {
+        if (m_pending is not { } crop)
+            return;
+        m_pending = null;
+        m_scores[crop.Area] = crop.Score;
+        var photo = m_photos[crop.Area] ??= new int[Width * Height];
         for (int y = 0; y < Height; y++)
-        for (int x = 0; x < Width; x++)
-            photo[y * Width + x] = m_frame[(top + y * cropHeight / Height) * ArcadeData.Width + left + x * cropWidth / Width];
+        {
+            var row = (crop.Top * Height + y * crop.Height) * height / (Height * ArcadeData.Height);
+            for (int x = 0; x < Width; x++)
+            {
+                var column = (crop.Left * Width + x * crop.Width) * width / (Width * ArcadeData.Width);
+                photo[y * Width + x] = pixels[row * width + column];
+            }
+        }
     }
 
     public void Draw(PixelScreenData screen, double seconds, double brightness)

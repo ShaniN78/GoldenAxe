@@ -168,7 +168,6 @@ public class Live3DPr17RegressionTests
     [Test]
     public void WriteStage1CombatAndDefeatedBodiesVerificationScreenshot()
     {
-        Directory.CreateDirectory("/opt/cursor/artifacts");
         var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
         var game = new Game(data);
         game.Hero.Facing = 1;
@@ -195,7 +194,7 @@ public class Live3DPr17RegressionTests
         heninger.Facing = -1;
         longmoan.Facing = -1;
         var dest = PresentLikeGame(data, game, presenter);
-        SaveBgra("/opt/cursor/artifacts/pr17_regression_fix_verify.png", dest, GlDevice.Width, GlDevice.Height);
+        SaveBgra(TestArtifacts.Output("pr17_regression_fix_verify.png"), dest, GlDevice.Width, GlDevice.Height);
 
         var snapshot = SceneExtractor.Extract(game, null);
         Assert.That(presenter.ShouldSuppressSprite(game.Hero, game), Is.True, "Ido must stay 3D");

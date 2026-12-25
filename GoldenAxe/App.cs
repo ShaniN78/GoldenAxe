@@ -14,7 +14,13 @@ internal sealed class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var args = desktop.Args ?? [];
-            desktop.MainWindow = new GameWindow(sound: !Array.Exists(args, a => a == "--mute"));
+            var quality = Live3DQuality.Balanced;
+            foreach (var arg in args)
+                if (arg.StartsWith("--quality=", StringComparison.OrdinalIgnoreCase) &&
+                    Enum.TryParse<Live3DQuality>(arg[10..], true, out var preset) && Enum.IsDefined(preset))
+                    quality = preset;
+            desktop.MainWindow = new GameWindow(!Array.Exists(args, a => a == "--mute"), quality,
+                Array.Exists(args, a => a == "--fps"), Array.Exists(args, a => a == "--offscreen"));
         }
         base.OnFrameworkInitializationCompleted();
     }

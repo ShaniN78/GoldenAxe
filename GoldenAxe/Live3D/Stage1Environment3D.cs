@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 
 namespace GoldenAxe;
 
@@ -157,7 +158,7 @@ internal static class Stage1Environment3D
             return new PointLight
             {
                 X = instance.X + jitterX,
-                Y = instance.Y - 2.2f * ArcadeUnitsPerMeter + 0.6f * MathF.Sin(tick * 0.41f + instance.LightId),
+                Y = instance.Y - 2.2f * ArcadeUnitsPerMeter * instance.Scale + 0.6f * MathF.Sin(tick * 0.41f + instance.LightId),
                 Z = instance.Z + jitterZ,
                 R = 1f, G = 0.48f, B = 0.14f,
                 Radius = 260f,
@@ -170,7 +171,7 @@ internal static class Stage1Environment3D
             return new PointLight
             {
                 X = instance.X + jitterX * 0.6f,
-                Y = instance.Y - 0.6f * ArcadeUnitsPerMeter,
+                Y = instance.Y - 0.6f * ArcadeUnitsPerMeter * instance.Scale,
                 Z = instance.Z + jitterZ * 0.6f,
                 R = 1f, G = 0.55f, B = 0.18f,
                 Radius = 160f,
@@ -194,7 +195,7 @@ internal static class Stage1Environment3D
         return new PointLight
         {
             X = instance.X,
-            Y = instance.Y - 1.6f * ArcadeUnitsPerMeter,
+            Y = instance.Y - 1.6f * ArcadeUnitsPerMeter * instance.Scale,
             Z = instance.Z,
             R = 1f, G = 0.62f, B = 0.25f,
             Radius = 110f,
@@ -250,14 +251,33 @@ internal static class Stage1Environment3D
         return meters * ArcadeUnitsPerMeter * instance.Scale;
     }
 
+    // Light-space coordinates use the floor as Y=0. Pitch is only a view transform.
+    internal static Matrix4x4 ShadowTransform(double cameraX, StageLighting stage)
+    {
+        var sunY = Math.Max(0.25f, stage.SunY);
+        return new Matrix4x4(
+            1f / 448f, 0, 0, 0,
+            -stage.SunX / sunY / 448f, stage.SunZ / sunY / 384f, -1f / 256f, 0,
+            0, 1f / 384f, 0, 0,
+            (float)((cameraX - 4096 + 8 + 64) / 448), -4000f / 384f, 240f / 256f, 1);
+    }
+
     public static void ShadowCoord(float arcadeX, float arcadeZ, float heightArcade, double cameraX,
         out float u, out float v, out float depth)
     {
-        var screenX = arcadeX - 4096.0 + cameraX + 8.0;
-        u = (float)((screenX + 40.0) / 400.0);
-        v = (arcadeZ - 4088f) / 280f;
-        depth = 1f - heightArcade / 140f;
+        var point = Vector3.Transform(new Vector3(arcadeX, heightArcade, arcadeZ), ShadowTransform(cameraX, WildernessMood));
+        (u, v, depth) = (point.X, point.Y, point.Z);
     }
+
+    // Fixed rotations break up repeated meshes without moving ground seams or gameplay landmarks.
+    internal static float PropYaw(in Stage1Instance instance) => instance.Kind switch
+    {
+        Stage1PropKind.Tree => (instance.LightId * 2.4f) % MathF.Tau,
+        Stage1PropKind.Boulder => (instance.LightId * 1.73f) % MathF.Tau,
+        Stage1PropKind.CottageIntact or Stage1PropKind.CottageBurning => (instance.LightId % 3 - 1) * 0.115f,
+        Stage1PropKind.FirePile => (instance.LightId % 5 - 2) * 0.17f,
+        _ => 0
+    };
 
     private static Stage1Instance[] BuildLayout()
     {

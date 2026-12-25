@@ -20,6 +20,7 @@ internal sealed class HdPresenter
     public HdPresenter(HdAssetCatalog catalog) => Catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
 
     public HdAssetCatalog Catalog { get; }
+    internal ReadOnlySpan<int> ClassicHd => m_compositor.ClassicHd;
 
     public static HdPresenter CreateDefault()
     {

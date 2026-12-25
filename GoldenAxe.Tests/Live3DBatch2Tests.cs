@@ -299,19 +299,15 @@ public class Live3DBatch2Tests
         AssertActorDrawn(software, castleSnap, castleSnap.Actors.Single(a => a.Kind == ActorKind.Princess), "Princess");
     }
 
-    [Test]
+    [Test, Explicit("Generate Live 3D screenshot sheets under the NUnit work directory.")]
     public void WriteLive3DVerificationArtifacts()
     {
-        var artifacts = "/opt/cursor/artifacts";
-        if (!Directory.Exists(artifacts))
-            Assert.Ignore("Walkthrough artifacts directory is not mounted.");
-        Directory.CreateDirectory(artifacts);
 
         var openingData = new ArcadeData(ArcadeData.AssetDirectory, 0);
         var opening = new Game(openingData, playOpening: true);
         for (var tick = 0; tick < 140; tick++)
             opening.Tick(default);
-        WriteLiveFrame(openingData, opening, Path.Combine(artifacts, "batch2_stage1_alex.png"));
+        WriteLiveFrame(openingData, opening, TestArtifacts.Output("batch2_stage1_alex.png"));
 
         var portraits = new List<(string Label, int[] Pixels)>
         {
@@ -325,9 +321,9 @@ public class Live3DBatch2Tests
         portraits.Add(("king", RenderLivePortrait(new ArcadeData(ArcadeData.AssetDirectory, 4), castle, a => a.Kind == ActorKind.King)));
         portraits.Add(("princess", RenderLivePortrait(new ArcadeData(ArcadeData.AssetDirectory, 4), castle, a => a.Kind == ActorKind.Princess)));
 
-        WriteContactSheet(portraits, Path.Combine(artifacts, "batch2_villagers_and_royals.png"));
-        Assert.That(File.Exists(Path.Combine(artifacts, "batch2_stage1_alex.png")), Is.True);
-        Assert.That(File.Exists(Path.Combine(artifacts, "batch2_villagers_and_royals.png")), Is.True);
+        WriteContactSheet(portraits, TestArtifacts.Output("batch2_villagers_and_royals.png"));
+        Assert.That(File.Exists(TestArtifacts.Output("batch2_stage1_alex.png")), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("batch2_villagers_and_royals.png")), Is.True);
     }
 
     [Test]

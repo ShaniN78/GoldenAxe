@@ -23,9 +23,20 @@ internal static class WeaponBinder
     public static void Transform(GltfPrimitive primitive, Matrix4x4 socket, Vector3 palmWorld, Vector3 bladeDir,
         float characterScale, bool shield, Span<float> positions, Span<float> normals, bool handLocal)
     {
+        Apply(primitive, SocketTransform(primitive, socket, palmWorld, bladeDir, characterScale, shield, handLocal), positions, normals);
+    }
+
+    public static Matrix4x4 SocketTransform(GltfPrimitive primitive, Matrix4x4 socket, Vector3 palmWorld, Vector3 bladeDir,
+        float characterScale, bool shield, bool handLocal)
+    {
         var world = shield ? ShieldGrip(socket, palmWorld)
             : handLocal ? IdoSwordHandLocal * socket
             : WeaponGrip(primitive, palmWorld, bladeDir);
+        return world * Matrix4x4.CreateScale(characterScale);
+    }
+
+    internal static void Apply(GltfPrimitive primitive, Matrix4x4 world, Span<float> positions, Span<float> normals)
+    {
         var count = primitive.Positions.Length / 3;
         for (var i = 0; i < count; i++)
         {
@@ -35,9 +46,9 @@ internal static class WeaponBinder
             var n = Vector3.TransformNormal(nrm, world);
             if (n.LengthSquared() > 1e-8f)
                 n = Vector3.Normalize(n);
-            positions[i * 3] = p.X * characterScale;
-            positions[i * 3 + 1] = p.Y * characterScale;
-            positions[i * 3 + 2] = p.Z * characterScale;
+            positions[i * 3] = p.X;
+            positions[i * 3 + 1] = p.Y;
+            positions[i * 3 + 2] = p.Z;
             normals[i * 3] = n.X;
             normals[i * 3 + 1] = n.Y;
             normals[i * 3 + 2] = n.Z;
@@ -61,30 +72,32 @@ internal static class WeaponBinder
     public static void DropBeside(GltfPrimitive primitive, float characterScale, bool shield, int facing,
         Span<float> positions, Span<float> normals)
     {
-        var side = facing < 0 ? -10f : 10f;
-        var world = Matrix4x4.CreateScale(shield ? 0.36f : WeaponScale) *
-                    Matrix4x4.CreateRotationZ(MathF.PI * 0.5f) *
-                    Matrix4x4.CreateRotationY(facing < 0 ? 0.4f : -0.4f) *
-                    Matrix4x4.CreateTranslation(side, 1.2f, 6f);
-        var count = primitive.Positions.Length / 3;
-        for (var i = 0; i < count; i++)
-        {
-            var src = new Vector3(primitive.Positions[i * 3], primitive.Positions[i * 3 + 1], primitive.Positions[i * 3 + 2]);
-            var nrm = new Vector3(primitive.Normals[i * 3], primitive.Normals[i * 3 + 1], primitive.Normals[i * 3 + 2]);
-            var p = Vector3.Transform(src, world);
-            var n = Vector3.TransformNormal(nrm, world);
-            if (n.LengthSquared() > 1e-8f)
-                n = Vector3.Normalize(n);
-            positions[i * 3] = p.X * characterScale;
-            positions[i * 3 + 1] = p.Y * characterScale;
-            positions[i * 3 + 2] = p.Z * characterScale;
-            normals[i * 3] = n.X;
-            normals[i * 3 + 1] = n.Y;
-            normals[i * 3 + 2] = n.Z;
-        }
+        Apply(primitive, DropTransform(primitive, characterScale, shield, facing), positions, normals);
     }
 
-    public static Vector3 RightGripPoint(GltfPrimitive primitive)
+    public static Matrix4x4 DropTransform(GltfPrimitive primitive, float characterScale, bool shield, int facing)
+    {
+        var side = facing < 0 ? -10f : 10f;
+        var scale = (shield ? 0.36f : WeaponScale) * characterScale;
+        // A quarter turn around Z maps local X to vertical. Ground the lowest
+        // vertex, then apply the arcade-space offset without scaling it again.
+        if (primitive.MinX == null)
+        {
+            var minX = float.PositiveInfinity;
+            for (var i = 0; i < primitive.Positions.Length; i += 3)
+                minX = Math.Min(minX, primitive.Positions[i]);
+            primitive.MinX = minX;
+        }
+        return Matrix4x4.CreateScale(scale) *
+               Matrix4x4.CreateRotationZ(MathF.PI * 0.5f) *
+               Matrix4x4.CreateRotationY(facing < 0 ? 0.4f : -0.4f) *
+               Matrix4x4.CreateTranslation(shield ? -side : side, -primitive.MinX.Value * scale, 6f);
+    }
+
+    public static Vector3 RightGripPoint(GltfPrimitive primitive) =>
+        primitive.GripPoint ??= MeasureGrip(primitive);
+
+    private static Vector3 MeasureGrip(GltfPrimitive primitive)
     {
         Measure(primitive, out var minY, out var maxY, out var guardY, out var pommelY);
         if (guardY > pommelY + 0.04f)

@@ -201,12 +201,10 @@ public class Live3DSwordSwingTests
             "Bad Brother smash must still drive the hammer head forward");
     }
 
-    [Test]
+    [Test, Explicit("Generate Live 3D screenshot sheets under the NUnit work directory.")]
     public void WriteSwordSwingVerificationPngs()
     {
         Live3DCameraTuner.Reset();
-        Directory.CreateDirectory("/opt/cursor/artifacts");
-        Directory.CreateDirectory("/tmp/ido_slash_poses");
         var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
 
         var frames = new (string Label, int Hd, Action<Game> Setup)[]
@@ -251,13 +249,13 @@ public class Live3DSwordSwingTests
                 var game = new Game(data);
                 game.Tick(default);
                 frames[i].Setup(game);
-                var path = $"/tmp/ido_slash_poses/{frames[i].Label}.png";
+                var path = TestArtifacts.Output($"{frames[i].Label}.png", "ido_slash_poses");
                 SavePresent(data, game, path);
                 DrawHdFrame(canvas, frames[i].Hd, 16 + i * 296, 48, 280, 300);
                 DrawCrop(canvas, path, 16 + i * 296, 388, 280, 300, 70, 390, 300, 430);
             }
         }
-        SaveBitmap(sequence, "/opt/cursor/artifacts/sword_swing_sequence.png");
+        SaveBitmap(sequence, TestArtifacts.Output("sword_swing_sequence.png"));
 
         var fight = new Game(data);
         fight.Tick(default);
@@ -269,7 +267,7 @@ public class Live3DSwordSwingTests
         while (fight.Hero.Animation.Index < slash[2])
             fight.Hero.Animation.Tick();
         fight.Actors.RemoveAll(a => a.Kind == ActorKind.Villager);
-        SavePresent(data, fight, "/opt/cursor/artifacts/sword_swing_ingame.png");
+        SavePresent(data, fight, TestArtifacts.Output("sword_swing_ingame.png"));
 
         using var regression = new SKBitmap(1280, 448, SKColorType.Bgra8888, SKAlphaType.Opaque);
         using (var canvas = new SKCanvas(regression))
@@ -278,8 +276,8 @@ public class Live3DSwordSwingTests
             var camp = new Game(data, startInCamp: true);
             for (var i = 0; i < 8; i++)
                 camp.Tick(default);
-            SavePresent(data, camp, "/tmp/ido_slash_poses/sleep.png");
-            DrawCrop(canvas, "/tmp/ido_slash_poses/sleep.png", 8, 8, 624, 432, 180, 280, 900, 560);
+            SavePresent(data, camp, TestArtifacts.Output("sleep.png", "ido_slash_poses"));
+            DrawCrop(canvas, TestArtifacts.Output("sleep.png", "ido_slash_poses"), 8, 8, 624, 432, 180, 280, 900, 560);
 
             var smash = new Game(data);
             smash.Hero.X -= 36;
@@ -291,14 +289,14 @@ public class Live3DSwordSwingTests
             while (brother.Animation.Index < hammer[2])
                 brother.Animation.Tick();
             smash.Actors.RemoveAll(a => a.Kind == ActorKind.Villager);
-            SavePresent(data, smash, "/tmp/ido_slash_poses/boss.png");
-            DrawCrop(canvas, "/tmp/ido_slash_poses/boss.png", 648, 8, 624, 432, 80, 280, 900, 560);
+            SavePresent(data, smash, TestArtifacts.Output("boss.png", "ido_slash_poses"));
+            DrawCrop(canvas, TestArtifacts.Output("boss.png", "ido_slash_poses"), 648, 8, 624, 432, 80, 280, 900, 560);
         }
-        SaveBitmap(regression, "/opt/cursor/artifacts/regression_sleep_and_boss.png");
+        SaveBitmap(regression, TestArtifacts.Output("regression_sleep_and_boss.png"));
 
-        Assert.That(File.Exists("/opt/cursor/artifacts/sword_swing_sequence.png"), Is.True);
-        Assert.That(File.Exists("/opt/cursor/artifacts/sword_swing_ingame.png"), Is.True);
-        Assert.That(File.Exists("/opt/cursor/artifacts/regression_sleep_and_boss.png"), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("sword_swing_sequence.png")), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("sword_swing_ingame.png")), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("regression_sleep_and_boss.png")), Is.True);
     }
 
     private readonly record struct BladePose(Vector3 Tip, Vector3 Handle, Vector3 Palm, Vector3 Spine, Vector3 Hips);

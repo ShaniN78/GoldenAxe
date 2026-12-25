@@ -296,11 +296,9 @@ public class Live3DPbrEngineTests
         Assert.That(dest[2], Is.EqualTo(Pack(40, 80, 120, 255)));
     }
 
-    [Test]
+    [Test, Explicit("Generate Live 3D screenshot sheets under the NUnit work directory.")]
     public void WritePhase1VisualProof()
     {
-        Directory.CreateDirectory("/opt/cursor/artifacts");
-        Directory.CreateDirectory("/tmp/phase1");
         Live3DCameraTuner.Reset();
         var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
 
@@ -308,12 +306,12 @@ public class Live3DPbrEngineTests
         idoGame.Hero.Facing = 1;
         idoGame.Tick(default);
         var rightAnchor = HeroAnchor(idoGame);
-        SavePresent(data, idoGame, "/tmp/phase1/ido_right.png");
+        SavePresent(data, idoGame, TestArtifacts.Output("ido_right.png", "phase1"));
 
         idoGame.Hero.Facing = -1;
         idoGame.Tick(default);
         var leftAnchor = HeroAnchor(idoGame);
-        SavePresent(data, idoGame, "/tmp/phase1/ido_left.png");
+        SavePresent(data, idoGame, TestArtifacts.Output("ido_left.png", "phase1"));
 
         var stage = new Game(data);
         stage.Hero.Facing = 1;
@@ -323,12 +321,12 @@ public class Live3DPbrEngineTests
         Place(stage, ActorKind.Villager, Moves.Thief, 0x4d, 1, stage.Hero.X - 78, stage.Hero.Z + 18, 1);
         Place(stage, ActorKind.Villager, Moves.Thief, 0x4e, 1, stage.Hero.X - 18, stage.Hero.Z + 30, -1);
         stage.Tick(default);
-        SavePresent(data, stage, "/tmp/phase1/stage1.png");
+        SavePresent(data, stage, TestArtifacts.Output("stage1.png", "phase1"));
 
         ComposeComparison(rightAnchor, leftAnchor);
         ComposeShowcase();
-        Assert.That(File.Exists("/opt/cursor/artifacts/phase1_ido_3col_comparison.png"), Is.True);
-        Assert.That(File.Exists("/opt/cursor/artifacts/phase1_stage1_showcase.png"), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("phase1_ido_3col_comparison.png")), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("phase1_stage1_showcase.png")), Is.True);
     }
 
     private static void Place(Game game, ActorKind kind, Moves moves, int palette, int hp, double x, double z, int facing)
@@ -379,8 +377,8 @@ public class Live3DPbrEngineTests
             canvas.DrawBitmap(hdSheet, new SKRect(0, 0, 288, 320), new SKRect(0, 0, 288, 320));
         }
 
-        using var live = SKBitmap.Decode("/tmp/phase1/ido_right.png");
-        using var left = SKBitmap.Decode("/tmp/phase1/ido_left.png");
+        using var live = SKBitmap.Decode(TestArtifacts.Output("ido_right.png", "phase1"));
+        using var left = SKBitmap.Decode(TestArtifacts.Output("ido_left.png", "phase1"));
         using var full = Crop(live, rightAnchor.X - 150, rightAnchor.Y - 280, 300, 320);
         using var close = Crop(live, rightAnchor.X - 88, rightAnchor.Y - 292, 176, 200);
         using var leftCrop = Crop(left, leftAnchor.X - 150, leftAnchor.Y - 280, 300, 320);
@@ -396,19 +394,19 @@ public class Live3DPbrEngineTests
         DrawPanel(sheetCanvas, full, pad * 2 + colW, header, colW, colH, "Live 3D Ido full body (right)", label);
         DrawPanel(sheetCanvas, close, pad * 3 + colW * 2, header, colW, colH, "Live 3D face / torso close-up", label);
         DrawPanel(sheetCanvas, leftCrop, pad * 4 + colW * 3, header, colW, colH, "Live 3D Ido facing left (yaw)", label);
-        SaveBitmap(sheet, "/opt/cursor/artifacts/phase1_ido_3col_comparison.png");
+        SaveBitmap(sheet, TestArtifacts.Output("phase1_ido_3col_comparison.png"));
     }
 
     private static void ComposeShowcase()
     {
-        using var stage = SKBitmap.Decode("/tmp/phase1/stage1.png");
+        using var stage = SKBitmap.Decode(TestArtifacts.Output("stage1.png", "phase1"));
         using var sheet = new SKBitmap(stage.Width, stage.Height + 48, SKColorType.Rgba8888, SKAlphaType.Opaque);
         using var canvas = new SKCanvas(sheet);
         canvas.Clear(new SKColor(8, 8, 10));
         using var title = new SKPaint { Color = SKColors.White, TextSize = 22, IsAntialias = true };
         canvas.DrawText("Stage 1 PBR showcase — Ido, villagers, Chicken Leg, Bad Brother", 20, 32, title);
         canvas.DrawBitmap(stage, 0, 48);
-        SaveBitmap(sheet, "/opt/cursor/artifacts/phase1_stage1_showcase.png");
+        SaveBitmap(sheet, TestArtifacts.Output("phase1_stage1_showcase.png"));
     }
 
     private static SKBitmap Crop(SKBitmap src, int x, int y, int w, int h)

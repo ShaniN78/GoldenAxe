@@ -18,6 +18,15 @@ internal sealed class AnimationDriver
     private readonly Dictionary<int, Live3DClip> m_last = new();
     private readonly Dictionary<int, int> m_fade = new();
     private readonly Dictionary<int, Live3DClip> m_from = new();
+    private readonly Dictionary<int, int> m_fadeStart = new();
+
+    public void Reset()
+    {
+        m_last.Clear();
+        m_fade.Clear();
+        m_from.Clear();
+        m_fadeStart.Clear();
+    }
 
     public static int ClipTicks(ActorSnapshot actor)
     {
@@ -150,7 +159,7 @@ internal sealed class AnimationDriver
         return false;
     }
 
-    public (Live3DClip Clip, float WeightFromPrevious) Drive(ActorSnapshot actor, Moves moves)
+    public (Live3DClip Clip, float WeightFromPrevious) Drive(ActorSnapshot actor, Moves moves, int? tick = null)
     {
         var clip = SelectClip(actor, moves);
         if (!m_last.TryGetValue(actor.Id, out var previous))
@@ -165,13 +174,22 @@ internal sealed class AnimationDriver
             var fade = IsLocomotion(previous) && IsLocomotion(clip) ? LocomotionFadeTicks : 0;
             m_from[actor.Id] = previous;
             m_fade[actor.Id] = fade;
+            m_fadeStart[actor.Id] = tick.GetValueOrDefault();
             m_last[actor.Id] = clip;
         }
 
         var remaining = m_fade.GetValueOrDefault(actor.Id);
         if (remaining <= 0)
             return (clip, 0);
-        m_fade[actor.Id] = remaining - 1;
+        if (tick.HasValue)
+        {
+            // Paused and repeated presentations of the same simulation tick
+            // must sample the same pose. A missed frame must not prolong a fade.
+            remaining = Math.Clamp(LocomotionFadeTicks - (tick.Value - m_fadeStart[actor.Id]), 0, LocomotionFadeTicks);
+            m_fade[actor.Id] = remaining;
+        }
+        else
+            m_fade[actor.Id] = remaining - 1;
         var weight = remaining / (float)LocomotionFadeTicks;
         return (clip, weight);
     }

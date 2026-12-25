@@ -241,7 +241,7 @@ public class LightingVfxTests
         Assert.That(display.SourceWidth, Is.EqualTo(ArcadeData.Width));
     }
 
-    [Test]
+    [Test, Category("HardwareTiming"), Explicit("Run the timing budget in Release on a reference machine.")]
     public void HdLightingAndParticleCompositeStaysInsideTheSixtyFpsBudget()
     {
         var data = new ArcadeData(ArcadeData.AssetDirectory, 0);

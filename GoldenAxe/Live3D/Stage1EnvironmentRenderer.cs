@@ -9,7 +9,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
 {
     private readonly GlDevice m_device;
     private readonly GltfModelCache m_models;
-    private readonly Dictionary<GltfTexture, uint> m_textures = new();
+    private readonly Live3DTextures m_textures;
     private readonly Dictionary<GltfPrimitive, GpuMesh> m_meshes = new();
     private readonly Stage1Instance[] m_visible = new Stage1Instance[Stage1Environment3D.MaxInstances];
     private GpuMesh m_cliffTop;
@@ -17,34 +17,33 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
     private readonly uint m_program;
     private readonly uint m_skyProgram;
     private readonly uint m_skyVao;
-    private readonly uint m_white;
-    private readonly uint m_black;
-    private readonly uint m_flatNormal;
-    private readonly uint m_defaultMr;
     private readonly int[] m_pointPos = new int[LightingRig.MaxPointLights];
     private readonly int[] m_pointColor = new int[LightingRig.MaxPointLights];
     private readonly int[] m_pointRadius = new int[LightingRig.MaxPointLights];
     private readonly int[] m_pointIntensity = new int[LightingRig.MaxPointLights];
     private readonly EnvLocs m_locs;
-    private readonly int m_skyMood;
+    private readonly int m_skyMood, m_skyAmbient, m_skyScroll;
+    private readonly HashSet<int> m_drawnPickups = [];
+    private readonly Dictionary<GltfModel, (float MinY, float MaxY)> m_pickupBounds = [];
+    private int m_visibleCount;
+    private double m_progress;
     private bool m_loaded;
     private bool m_disposed;
 
-    public Stage1EnvironmentRenderer(GlDevice device, GltfModelCache models)
+    public Stage1EnvironmentRenderer(GlDevice device, GltfModelCache models, Live3DTextures textures)
     {
         m_device = device;
         m_models = models;
+        m_textures = textures;
         device.MakeCurrent();
         var gl = device.Gl;
         m_program = device.Compile(device.Header() + VertexSource, device.Header() + FragmentSource);
         m_skyProgram = device.Compile(device.Header() + SkyVertex, device.Header() + SkyFragment);
         m_skyVao = gl.GenVertexArray();
-        m_white = CreateSolid(gl, 255, 255, 255, 255);
-        m_black = CreateSolid(gl, 0, 0, 0, 255);
-        m_flatNormal = CreateSolid(gl, 128, 128, 255, 255);
-        m_defaultMr = CreateSolid(gl, 0, 255, 255, 255);
         m_locs = EnvLocs.Capture(gl, m_program);
         m_skyMood = gl.GetUniformLocation(m_skyProgram, "uMood");
+        m_skyAmbient = gl.GetUniformLocation(m_skyProgram, "uAmbient");
+        m_skyScroll = gl.GetUniformLocation(m_skyProgram, "uScroll");
         for (var i = 0; i < LightingRig.MaxPointLights; i++)
         {
             m_pointPos[i] = gl.GetUniformLocation(m_program, "uPointPos[" + i + "]");
@@ -56,48 +55,29 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
 
     public bool Loaded => m_loaded;
 
-    public void EnsureLoaded()
+    public void WarmModel(GltfModel model)
     {
-        if (m_loaded)
-            return;
-        m_device.MakeCurrent();
-        var gl = m_device.Gl;
-        foreach (Stage1PropKind kind in Enum.GetValues<Stage1PropKind>())
+        foreach (var primitive in model.Primitives)
         {
-            var path = Stage1Environment3D.ModelPath(kind);
-            var model = m_models.TryLoad(path);
-            if (model == null)
-                continue;
-            foreach (var primitive in model.Primitives)
-            {
-                Mesh(gl, primitive);
-                Texture(gl, primitive.BaseColorTexture, m_white);
-                Texture(gl, primitive.NormalTexture, m_flatNormal);
-                Texture(gl, primitive.MetallicRoughnessTexture, m_defaultMr);
-                Texture(gl, primitive.EmissiveTexture, m_black);
-            }
+            Mesh(m_device.Gl, primitive);
+            m_textures.Warm(primitive);
         }
-        foreach (var path in new[]
-                 {
-                     Stage1Environment3D.PotionModel, Stage1Environment3D.FoodModel,
-                     Stage1CliffRocks.WallModel, Stage1CliffRocks.EndModel
-                 })
+    }
+
+    public bool BeginWorld(SceneSnapshot snapshot)
+    {
+        if (!m_loaded)
         {
-            var model = m_models.TryLoad(path);
-            if (model == null)
-                continue;
-            foreach (var primitive in model.Primitives)
-            {
-                Mesh(gl, primitive);
-                Texture(gl, primitive.BaseColorTexture, m_white);
-                Texture(gl, primitive.NormalTexture, m_flatNormal);
-                Texture(gl, primitive.MetallicRoughnessTexture, m_defaultMr);
-                Texture(gl, primitive.EmissiveTexture, m_black);
-            }
+            if (m_models.TryLoad(Stage1Environment3D.ModelPath(Stage1PropKind.WildernessGround)) == null ||
+                m_models.TryLoad(Stage1Environment3D.ModelPath(Stage1PropKind.VillageGround)) == null)
+                return false;
+            m_cliffTop = UploadMesh(m_device.Gl, Stage1CliffMesh.Top);
+            m_cliffFaces = UploadMesh(m_device.Gl, Stage1CliffMesh.Faces);
+            m_loaded = true;
         }
-        m_cliffTop = UploadMesh(gl, Stage1CliffMesh.Top);
-        m_cliffFaces = UploadMesh(gl, Stage1CliffMesh.Faces);
-        m_loaded = true;
+        m_progress = 4096.0 - snapshot.CameraX - 7.0;
+        m_visibleCount = Stage1Environment3D.CollectVisible(m_progress, m_visible);
+        return true;
     }
 
     public void DrawSky(SceneSnapshot snapshot, Game game)
@@ -107,7 +87,8 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         var village = Math.Clamp(((float)(game?.Progress ?? snapshot.CameraX) - 4680f) / 280f, 0f, 1f);
         gl.UseProgram(m_skyProgram);
         gl.Uniform1(m_skyMood, village);
-        gl.Uniform3(gl.GetUniformLocation(m_skyProgram, "uAmbient"), mood.AmbientR, mood.AmbientG, mood.AmbientB);
+        gl.Uniform1(m_skyScroll, (float)(m_progress - 4096.0) / ArcadeData.Width);
+        gl.Uniform3(m_skyAmbient, mood.AmbientR, mood.AmbientG, mood.AmbientB);
         gl.Disable(EnableCap.DepthTest);
         gl.DepthMask(false);
         gl.BindVertexArray(m_skyVao);
@@ -118,19 +99,18 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
 
     public void Draw(SceneSnapshot snapshot, LightingRig lighting, bool blendPass, bool foreground = false)
     {
-        EnsureLoaded();
         var gl = m_device.Gl;
-        var progress = 4096.0 - snapshot.CameraX - 7.0;
-        var count = Stage1Environment3D.CollectVisible(progress, m_visible);
         gl.UseProgram(m_program);
-        SetUniforms(gl, snapshot, lighting);
+        // Uniforms remain attached to the program across actor and pickup draws.
+        if (!blendPass && !foreground)
+            SetUniforms(gl, snapshot, lighting, true);
         gl.Uniform1(m_locs.Cliff, 0f);
         gl.Uniform1(m_locs.CliffBias, 0f);
         gl.Uniform1(m_locs.Yaw, 0f);
         gl.Uniform1(m_locs.ClipEnable, 0f);
-        gl.Uniform1(m_locs.BlendPass, blendPass ? 1f : 0f);
         if (blendPass)
         {
+            gl.ColorMask(true, true, true, false);
             gl.Enable(EnableCap.Blend);
             gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
             gl.DepthMask(false);
@@ -141,7 +121,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             gl.DepthMask(true);
         }
 
-        for (var i = 0; i < count; i++)
+        for (var i = 0; i < m_visibleCount; i++)
         {
             var front = m_visible[i].Kind is Stage1PropKind.Fence || m_visible[i].Z >= Stage1Environment3D.LaneZ + 28f;
             if (front != foreground)
@@ -156,39 +136,49 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         {
             gl.DepthMask(true);
             gl.Disable(EnableCap.Blend);
+            gl.ColorMask(true, true, true, true);
         }
     }
 
-    public void DrawPickups(SceneSnapshot snapshot, Game game, LightingRig lighting)
+    public void DrawPickups(SceneSnapshot snapshot, LightingRig lighting, bool stage1)
     {
-        if (game == null)
+        m_drawnPickups.Clear();
+        if (snapshot.Pickups.Count == 0)
             return;
-        EnsureLoaded();
         var gl = m_device.Gl;
         gl.UseProgram(m_program);
-        SetUniforms(gl, snapshot, lighting);
-        gl.Uniform1(m_locs.BlendPass, 0f);
+        if (!stage1)
+            SetUniforms(gl, snapshot, lighting, false);
+        gl.Uniform1(m_locs.Backdrop, 0f);
         gl.Uniform1(m_locs.Cliff, 0f);
         gl.Disable(EnableCap.Blend);
         gl.DepthMask(true);
-        foreach (var actor in game.Actors)
-            DrawPickup(gl, game, actor);
-        foreach (var actor in game.FadingPickups)
-            DrawPickup(gl, game, actor);
+        foreach (var pickup in snapshot.Pickups)
+            DrawPickup(gl, pickup);
     }
 
-    public bool PickupModelsLoaded =>
-        m_models.TryLoad(Stage1Environment3D.PotionModel) != null
-        && m_models.TryLoad(Stage1Environment3D.FoodModel) != null;
+    internal bool CanDrawPickup(ActorKind kind)
+    {
+        if (!Stage1Environment3D.IsPickup(kind))
+            return false;
+        var path = Stage1Environment3D.PickupModel(kind);
+        if (!m_models.IsLoaded(path))
+            return false;
+        foreach (var primitive in m_models.TryLoad(path).Primitives)
+            if (!primitive.AlphaBlend && primitive.Indices.Length >= 3)
+                return true;
+        return false;
+    }
+
+    internal bool DrewPickup(int id) => m_drawnPickups.Contains(id);
 
     private void DrawInstance(GL gl, in Stage1Instance instance, bool blendPass)
     {
         var model = m_models.TryLoad(Stage1Environment3D.ModelPath(instance.Kind));
         if (model == null)
             return;
-        gl.Uniform1(m_locs.Cliff, 0f);
-        gl.Uniform1(m_locs.Yaw, 0f);
-        gl.Uniform1(m_locs.ClipEnable, 0f);
+        gl.Uniform1(m_locs.Yaw, Stage1Environment3D.PropYaw(instance));
+        gl.Uniform1(m_locs.Backdrop, instance.Kind is Stage1PropKind.WildernessGround or Stage1PropKind.VillageGround ? 1f : 0f);
         gl.Uniform3(m_locs.Instance, instance.X, instance.Z, instance.Y);
         gl.Uniform1(m_locs.Scale, Stage1Environment3D.ArcadeUnitsPerMeter * instance.Scale);
         gl.Uniform1(m_locs.ScaleZ, instance.ScaleZ);
@@ -218,29 +208,31 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         gl.Uniform1(m_locs.HasEmissive, primitive.EmissiveTexture != null || primitive.EmissiveFactor.LengthSquared() > 0f ? 1f : 0f);
         gl.Uniform1(m_locs.AlphaBlend, primitive.AlphaBlend ? 1f : 0f);
         gl.ActiveTexture(TextureUnit.Texture0);
-        gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.BaseColorTexture, m_white));
+        gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(primitive.BaseColorTexture ?? GltfTexture.White, true));
         gl.Uniform1(m_locs.Albedo, 0);
         gl.ActiveTexture(TextureUnit.Texture1);
-        gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.NormalTexture, m_flatNormal));
+        gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(primitive.NormalTexture ?? GltfTexture.FlatNormal, false));
         gl.Uniform1(m_locs.NormalMap, 1);
         gl.ActiveTexture(TextureUnit.Texture2);
-        gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.MetallicRoughnessTexture, m_defaultMr));
+        gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(primitive.MetallicRoughnessTexture ?? GltfTexture.DefaultMetalRough, false));
         gl.Uniform1(m_locs.MetalRough, 2);
         gl.ActiveTexture(TextureUnit.Texture3);
         gl.BindTexture(TextureTarget.Texture2D, m_device.ShadowTexture);
         gl.Uniform1(m_locs.ShadowMap, 3);
-        gl.Uniform1(m_locs.HasShadow, m_device.ShadowFramebuffer != 0 ? 1f : 0f);
         gl.ActiveTexture(TextureUnit.Texture4);
-        gl.BindTexture(TextureTarget.Texture2D, Texture(gl, primitive.EmissiveTexture, m_black));
+        gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(primitive.EmissiveTexture ?? GltfTexture.Black, true));
         gl.Uniform1(m_locs.EmissiveMap, 4);
         gl.Uniform1(m_locs.HasEmissiveMap, primitive.EmissiveTexture != null ? 1f : 0f);
     }
 
-    private void SetUniforms(GL gl, SceneSnapshot snapshot, LightingRig lighting)
+    private void SetUniforms(GL gl, SceneSnapshot snapshot, LightingRig lighting, bool stage1)
     {
+        gl.Uniform1(m_locs.WorldAlpha, stage1 ? 0f : 1f);
+        gl.Uniform1(m_locs.HasShadow, stage1 && m_device.ShadowFramebuffer != 0 && m_device.Quality != Live3DQuality.Low ? 1f : 0f);
+        gl.Uniform1(m_locs.Time, (snapshot.TickCount % 36000) / 60f);
+        Live3DRenderer.SetShadowTransform(gl, m_locs.WorldToShadow, snapshot, lighting);
         gl.Uniform2(m_locs.Camera, (float)snapshot.CameraX, (float)snapshot.CameraY);
         gl.Uniform2(m_locs.Shake, snapshot.SceneShake.X, snapshot.SceneShake.Y);
-        gl.Uniform1(m_locs.CameraX, (float)snapshot.CameraX);
         if (lighting != null)
         {
             var stage = lighting.Stage;
@@ -250,9 +242,9 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             gl.Uniform3(m_locs.RimColor, stage.RimR, stage.RimG, stage.RimB);
             gl.Uniform1(m_locs.RimStrength, stage.RimStrength);
             gl.Uniform1(m_locs.PointCount, lighting.PointCount);
-            for (var i = 0; i < LightingRig.MaxPointLights; i++)
+            for (var i = 0; i < lighting.PointCount; i++)
             {
-                var light = i < lighting.PointCount ? lighting[i] : default;
+                var light = lighting[i];
                 gl.Uniform3(m_pointPos[i], light.X, light.Y, light.Z);
                 gl.Uniform3(m_pointColor[i], light.R, light.G, light.B);
                 gl.Uniform1(m_pointRadius[i], light.Radius);
@@ -273,6 +265,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
 
     private void DrawCliff(GL gl)
     {
+        gl.Uniform1(m_locs.Backdrop, 0f);
         if (m_cliffTop.IndexCount <= 0 && m_cliffFaces.IndexCount <= 0)
             return;
         var village = m_models.TryLoad("environment/stage1/stage1_ground_village.glb");
@@ -332,6 +325,8 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         gl.Uniform1(m_locs.ClipEnable, 1f);
         foreach (var rock in Stage1CliffRocks.Instances)
         {
+            if (rock.ClipMaxX < m_progress - 10 || rock.ClipMinX > m_progress + ArcadeData.Width + 10)
+                continue;
             var model = rock.Model == Stage1CliffRocks.EndModel ? end : wall;
             gl.Uniform3(m_locs.Instance, rock.X, rock.Z, rock.Y);
             gl.Uniform1(m_locs.Yaw, rock.Yaw);
@@ -356,19 +351,20 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         return true;
     }
 
-    private void DrawPickup(GL gl, Game game, Fighter actor)
+    private void DrawPickup(GL gl, PickupSnapshot actor)
     {
-        if (actor == null || !Stage1Environment3D.IsPickup(actor.Kind))
-            return;
-        if (actor.State == FighterState.Gone && actor.PickupTick < 0)
-            return;
         var model = m_models.TryLoad(Stage1Environment3D.PickupModel(actor.Kind));
         if (model == null)
             return;
-        MeshBounds(model, out var minY, out var maxY);
+        if (!m_pickupBounds.TryGetValue(model, out var bounds))
+        {
+            MeshBounds(model, out var min, out var max);
+            m_pickupBounds[model] = bounds = (min, max);
+        }
+        var (minY, maxY) = bounds;
         var meshHeight = Math.Max(0.05f, maxY - minY);
         var scale = Stage1Environment3D.PickupHeight(actor.Kind) / meshHeight;
-        var ground = game.Ground(actor.X, actor.Z);
+        var ground = actor.Ground;
         var sitY = Math.Min(actor.Y, ground > 3840 && ground < 5248 ? ground : Stage1Environment3D.FloorY);
         var originY = (float)(sitY - Stage1Environment3D.PickupDepthBias) + minY * scale;
         gl.Uniform1(m_locs.Cliff, 0f);
@@ -379,8 +375,9 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         gl.Uniform1(m_locs.ScaleZ, 1f);
         foreach (var primitive in model.Primitives)
         {
-            if (primitive.AlphaBlend)
+            if (primitive.AlphaBlend || primitive.Indices.Length < 3)
                 continue;
+            m_drawnPickups.Add(actor.Id);
             BindMaterial(gl, primitive);
             if (actor.Kind != ActorKind.Food)
             {
@@ -502,43 +499,6 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         return mesh;
     }
 
-    private uint Texture(GL gl, GltfTexture texture, uint fallback)
-    {
-        if (texture == null)
-            return fallback;
-        if (m_textures.TryGetValue(texture, out var id))
-            return id;
-        id = gl.GenTexture();
-        gl.BindTexture(TextureTarget.Texture2D, id);
-        unsafe
-        {
-            fixed (byte* ptr = texture.Rgba)
-                gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba8, (uint)texture.Width, (uint)texture.Height, 0,
-                    PixelFormat.Rgba, PixelType.UnsignedByte, ptr);
-        }
-        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
-        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
-        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
-        m_textures[texture] = id;
-        return id;
-    }
-
-    private static uint CreateSolid(GL gl, byte r, byte g, byte b, byte a)
-    {
-        var id = gl.GenTexture();
-        gl.BindTexture(TextureTarget.Texture2D, id);
-        Span<byte> pixel = [r, g, b, a];
-        unsafe
-        {
-            fixed (byte* ptr = pixel)
-                gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba8, 1, 1, 0, PixelFormat.Rgba, PixelType.UnsignedByte, ptr);
-        }
-        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
-        gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
-        return id;
-    }
-
     public void Dispose()
     {
         if (m_disposed)
@@ -547,18 +507,13 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         try
         {
             m_device.MakeCurrent();
-            foreach (var id in m_textures.Values)
-                m_device.Gl.DeleteTexture(id);
+
             foreach (var mesh in m_meshes.Values)
             {
                 m_device.Gl.DeleteBuffer(mesh.Vbo);
                 m_device.Gl.DeleteBuffer(mesh.Ebo);
                 m_device.Gl.DeleteVertexArray(mesh.Vao);
             }
-            m_device.Gl.DeleteTexture(m_white);
-            m_device.Gl.DeleteTexture(m_black);
-            m_device.Gl.DeleteTexture(m_flatNormal);
-            m_device.Gl.DeleteTexture(m_defaultMr);
             m_device.Gl.DeleteProgram(m_program);
             m_device.Gl.DeleteProgram(m_skyProgram);
             m_device.Gl.DeleteVertexArray(m_skyVao);
@@ -585,20 +540,24 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
 
     private readonly struct EnvLocs
     {
-        public readonly int Instance, Scale, ScaleZ, Camera, Shake, CameraX, Cliff, CliffBias, Yaw, ClipEnable, ClipXz;
+        public readonly int WorldAlpha, Time, WorldToShadow, Backdrop;
+        public readonly int Instance, Scale, ScaleZ, Camera, Shake, Cliff, CliffBias, Yaw, ClipEnable, ClipXz;
         public readonly int BaseColor, HasTexture, NormalScale, MetallicFactor, RoughnessFactor;
-        public readonly int EmissiveFactor, EmissiveStrength, HasEmissive, HasEmissiveMap, AlphaBlend, BlendPass;
+        public readonly int EmissiveFactor, EmissiveStrength, HasEmissive, HasEmissiveMap, AlphaBlend;
         public readonly int Albedo, NormalMap, MetalRough, ShadowMap, HasShadow, EmissiveMap;
         public readonly int SunDir, SunColor, Ambient, RimColor, RimStrength, PointCount;
 
         private EnvLocs(GL gl, uint program)
         {
+            WorldAlpha = gl.GetUniformLocation(program, "uWorldAlpha");
+            Backdrop = gl.GetUniformLocation(program, "uBackdrop");
+            Time = gl.GetUniformLocation(program, "uTime");
+            WorldToShadow = gl.GetUniformLocation(program, "uWorldToShadow");
             Instance = gl.GetUniformLocation(program, "uInstance");
             Scale = gl.GetUniformLocation(program, "uScale");
             ScaleZ = gl.GetUniformLocation(program, "uScaleZ");
             Camera = gl.GetUniformLocation(program, "uCamera");
             Shake = gl.GetUniformLocation(program, "uShake");
-            CameraX = gl.GetUniformLocation(program, "uCameraX");
             Cliff = gl.GetUniformLocation(program, "uCliff");
             CliffBias = gl.GetUniformLocation(program, "uCliffBias");
             Yaw = gl.GetUniformLocation(program, "uYaw");
@@ -614,7 +573,6 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             HasEmissive = gl.GetUniformLocation(program, "uHasEmissive");
             HasEmissiveMap = gl.GetUniformLocation(program, "uHasEmissiveMap");
             AlphaBlend = gl.GetUniformLocation(program, "uAlphaBlend");
-            BlendPass = gl.GetUniformLocation(program, "uBlendPass");
             Albedo = gl.GetUniformLocation(program, "uAlbedo");
             NormalMap = gl.GetUniformLocation(program, "uNormalMap");
             MetalRough = gl.GetUniformLocation(program, "uMetalRough");
@@ -641,9 +599,12 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         uniform float uScaleZ;
         uniform vec2 uCamera;
         uniform vec2 uShake;
-        uniform float uCameraX;
+        uniform mat4 uWorldToShadow;
+        uniform float uTime;
+        uniform float uAlphaBlend;
         uniform float uCliff;
         uniform float uCliffBias;
+        uniform float uBackdrop;
         uniform float uYaw;
         out vec3 vNrm;
         out vec3 vWorld;
@@ -658,7 +619,15 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             float lz = -aPos.x * s + aPos.z * c;
             float mx = lx * uScale;
             float my = aPos.y * uScale;
+            // Lower only the distant rim of the ground kit. Keep the walk surface and ledges fixed.
+            if (uBackdrop > 0.5 && my > 8.0)
+                my = 8.0 + (my - 8.0) * 0.49;
             float mz = lz * uScale * uScaleZ;
+            if (uAlphaBlend > 0.5) {
+                float phase = uTime * 5.3 + uInstance.x * 0.17 + my * 0.12;
+                mx += (sin(phase) + 0.4 * sin(phase * 2.13)) * min(abs(my) * 0.055, 2.0);
+                my *= 1.0 + 0.045 * sin(phase * 1.47);
+            }
             float arcadeX = uInstance.x + mx;
             float arcadeZ = uInstance.y + mz;
             float arcadeY = uInstance.z - my;
@@ -675,12 +644,9 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             float ndcZ = 1.0 - t * 2.0;
             gl_Position = vec4(sx / 160.0 - 1.0, 1.0 - sy / 112.0, ndcZ, 1.0);
             vNrm = vec3(aNrm.x * c + aNrm.z * s, aNrm.y, -aNrm.x * s + aNrm.z * c);
-            vWorld = vec3(arcadeX, my, arcadeZ);
+            vWorld = vec3(arcadeX, 4864.0 - arcadeY, arcadeZ);
             vLocal = vec3(mx, my, mz);
-            float shadowU = ((arcadeX - 4096.0 + uCameraX + 8.0) + 40.0) / 400.0;
-            float shadowV = (arcadeZ - 4088.0) / 280.0;
-            float shadowD = 1.0 - my / 140.0;
-            vShadow = vec4(shadowU, shadowV, shadowD, 1.0);
+            vShadow = uWorldToShadow * vec4(vWorld, 1.0);
         }
         """;
 
@@ -691,6 +657,8 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         in vec2 vUv;
         in vec4 vShadow;
         uniform vec4 uBaseColor;
+        uniform float uWorldAlpha;
+        uniform float uTime;
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
         uniform vec3 uAmbient;
@@ -778,7 +746,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             if (proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0) return 1.0;
             float bias = max(0.0045 * (1.0 - ndotl), 0.0018);
             float shadow = 0.0;
-            vec2 texel = vec2(1.0 / 1024.0);
+            vec2 texel = 1.0 / vec2(textureSize(uShadowMap, 0));
             for (int y = -1; y <= 1; y++) {
                 for (int x = -1; x <= 1; x++) {
                     float depth = texture(uShadowMap, proj.xy + vec2(float(x), float(y)) * texel).r;
@@ -791,11 +759,11 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         void main() {
             if (uClipEnable > 0.5 && (vWorld.x < uClipXz.x || vWorld.x > uClipXz.y || vWorld.z < uClipXz.z || vWorld.z > uClipXz.w))
                 discard;
-            vec4 albedoSample = uHasTexture > 0.5 ? texture(uAlbedo, vUv) : uBaseColor;
+            vec4 albedoSample = uHasTexture > 0.5 ? texture(uAlbedo, vUv) : vec4(1.0);
             float alpha = albedoSample.a * uBaseColor.a;
             if (uAlphaBlend > 0.5 && alpha < 0.08) discard;
             vec3 n = SafeNormalize(vNrm, vec3(0.0, 1.0, 0.0));
-            vec3 albedo = pow(max(albedoSample.rgb, vec3(0.0)), vec3(2.2)) * uBaseColor.rgb;
+            vec3 albedo = albedoSample.rgb * uBaseColor.rgb;
             vec3 nmap = texture(uNormalMap, vUv).rgb;
             n = PerturbNormal(n, vLocal, vUv, nmap, max(uNormalScale, 0.0));
             vec3 mr = texture(uMetalRough, vUv).rgb;
@@ -846,13 +814,20 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             vec3 emissive = vec3(0.0);
             if (uHasEmissive > 0.5) {
                 vec3 emitSample = uHasEmissiveMap > 0.5 ? texture(uEmissiveMap, vUv).rgb : vec3(1.0);
-                emissive = pow(max(emitSample, vec3(0.0)), vec3(2.2)) * uEmissiveFactor * max(uEmissiveStrength, 0.0);
+                emissive = emitSample * uEmissiveFactor * max(uEmissiveStrength, 0.0);
+            }
+            if (uAlphaBlend > 0.5) {
+                float phase = uTime * 7.0 + vWorld.x * 0.24 + vWorld.y * 0.16;
+                emissive *= 1.08 + 0.16 * sin(phase) + 0.09 * sin(phase * 2.19);
             }
             lit += emissive;
             if (any(isnan(lit)) || any(isinf(lit))) lit = vec3(0.45, 0.38, 0.32);
             lit = Aces(max(lit, vec3(0.0)) * 0.92);
             lit = pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2));
-            float outA = uAlphaBlend > 0.5 ? clamp(alpha, 0.0, 1.0) : 1.0;
+            float haze = (1.0 - smoothstep(4090.0, 4200.0, vWorld.z)) * 0.17;
+            vec3 air = mix(vec3(0.65, 0.75, 0.86), vec3(0.93, 0.61, 0.42), smoothstep(0.7, 1.4, uSunColor.r - uSunColor.b));
+            lit = mix(lit, air, haze * (1.0 - uWorldAlpha));
+            float outA = uAlphaBlend > 0.5 ? clamp(alpha, 0.0, 1.0) : uWorldAlpha;
             fragColor = vec4(clamp(lit, 0.0, 1.0), outA);
         }
         """;
@@ -869,6 +844,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
     private const string SkyFragment = """
         in vec2 vUv;
         uniform float uMood;
+        uniform float uScroll;
         uniform vec3 uAmbient;
         out vec4 fragColor;
         void main() {
@@ -879,15 +855,20 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             vec3 horizonFire = vec3(0.98, 0.64, 0.38);
             vec3 zenith = mix(zenithWild, zenithFire, uMood);
             vec3 horizon = mix(horizonWild, horizonFire, uMood);
-            vec3 sky = mix(horizon, zenith, smoothstep(0.18, 0.92, y));
-            float ridge = 0.38 + 0.05 * sin(vUv.x * 18.0) + 0.03 * sin(vUv.x * 41.0 + 1.7);
-            float ridgeMask = smoothstep(ridge + 0.05, ridge - 0.02, y);
-            vec3 ridgeColor = mix(vec3(0.08, 0.10, 0.12), vec3(0.16, 0.07, 0.04), uMood);
-            sky = mix(sky, ridgeColor, ridgeMask * 0.88);
-            float haze = smoothstep(0.46, 0.16, y) * uMood;
-            sky += vec3(0.32, 0.12, 0.04) * haze;
+            vec3 sky = mix(horizon, zenith, smoothstep(0.76, 1.02, y));
+            // Two silhouettes drift at different speeds as the camera follows the party.
+            float farX = vUv.x + uScroll * 0.075;
+            float nearX = vUv.x + uScroll * 0.19;
+            float ridge = 0.854 + 0.035 * sin(farX * 11.0) + 0.017 * sin(farX * 29.0 + 1.7)
+                              + 0.008 * sin(farX * 81.0);
+            float foothills = 0.815 + 0.025 * sin(nearX * 14.0) + 0.013 * sin(nearX * 43.0 + 0.3);
+            vec3 rock = mix(vec3(0.15, 0.25, 0.33), vec3(0.26, 0.13, 0.15), uMood);
+            sky = mix(mix(rock, horizon, 0.54), sky, smoothstep(ridge - 0.003, ridge + 0.003, y));
+            sky = mix(rock, sky, smoothstep(foothills - 0.003, foothills + 0.003, y));
+            float glow = max(0.0, 1.0 - length((vUv - vec2(0.81 - uScroll * 0.022, 0.92)) * vec2(4.4, 6.4)));
+            sky += vec3(1.0, 0.68, 0.32) * glow * glow * (0.17 + 0.17 * uMood);
             sky *= 0.86 + 0.22 * length(uAmbient);
-            fragColor = vec4(sky, 1.0);
+            fragColor = vec4(sky, 0.0);
         }
         """;
 }

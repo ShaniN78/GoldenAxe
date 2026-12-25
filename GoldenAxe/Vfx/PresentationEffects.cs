@@ -7,13 +7,13 @@ namespace GoldenAxe;
 /// </summary>
 internal sealed class PresentationEffects
 {
-    private const int TrackCapacity = 64;
     private readonly ParticlePool m_pool = new();
     private readonly LightingRig m_rig = new();
-    private readonly ActorTrack[] m_tracks = new ActorTrack[TrackCapacity];
+    private ActorTrack[] m_tracks = new ActorTrack[64];
     private int m_trackCount;
+    private Game m_game;
+    private double m_cameraX, m_cameraY;
     private int m_lastTick = int.MinValue;
-    private int m_lastMagicTick = -1;
     private int m_ambientCursor;
     private bool m_enabled = true;
 
@@ -41,15 +41,21 @@ internal sealed class PresentationEffects
         m_pool.Clear();
         m_rig.Begin(StageLighting.Default);
         m_trackCount = 0;
+        m_game = null;
         m_lastTick = int.MinValue;
-        m_lastMagicTick = -1;
         m_ambientCursor = 0;
     }
 
-    public void Update(Game game, float elapsed)
+    public void Update(Game game, float elapsed, bool world3D = false)
     {
         if (!m_enabled)
             return;
+        // Actor IDs restart on load and area changes. Camp restarts the same game's clock.
+        if (game != m_game || game != null && game.TickCount < m_lastTick)
+        {
+            Reset();
+            m_game = game;
+        }
         m_rig.Collect(game);
         if (game == null)
         {
@@ -60,39 +66,45 @@ internal sealed class PresentationEffects
         var tickAdvanced = game.TickCount != m_lastTick;
         if (tickAdvanced)
         {
+            // Move existing particles with the scene before adding this tick's emissions.
+            if (m_lastTick != int.MinValue)
+                m_pool.Scroll((float)(game.ViewCamera.X - m_cameraX) * HdAssetKeys.Scale,
+                    (float)(game.ViewCamera.Y - m_cameraY) * HdAssetKeys.Scale);
+            (m_cameraX, m_cameraY) = (game.ViewCamera.X, game.ViewCamera.Y);
             EmitFromGame(game);
+            if (world3D && Stage1Environment3D.IsActive(game))
+                SpawnFireEmbers(game);
             m_lastTick = game.TickCount;
         }
         m_pool.Update(elapsed <= 0f ? 1f / 60f : elapsed);
     }
 
-    public void Composite(Span<int> hdFrame, int width, int height, Game game)
+    public void Composite(Span<int> hdFrame, int width, int height, Game game, bool world3D = false)
     {
         if (!m_enabled)
             return;
-        HdLightingGrade.Apply(hdFrame, width, height, m_rig, game);
+        if (!world3D)
+            HdLightingGrade.Apply(hdFrame, width, height, m_rig, game);
         ParticleRenderer.Draw(hdFrame, width, height, m_pool);
-        HdLightingGrade.ForceOpaque(hdFrame, width * height);
+        if (!world3D)
+            HdLightingGrade.ForceOpaque(hdFrame, width * height);
     }
 
     private void EmitFromGame(Game game)
     {
-        MarkUnseen();
         foreach (var actor in game.Actors)
         {
-            if (actor.State == FighterState.Gone && actor.PickupTick < 0)
+            if (actor.State == FighterState.Gone)
                 continue;
-            ref var track = ref Track(actor.Id);
-            var first = !track.Seen || track.Id != actor.Id;
+            ref var track = ref Track(actor.Id, out var first);
             var screen = game.ProjectView(actor.X, actor.Z, actor.Y);
             var hx = (float)screen.X * HdAssetKeys.Scale;
             var hy = (float)screen.Y * HdAssetKeys.Scale;
 
             if (actor.Kind is ActorKind.Potion or ActorKind.CampPotion or ActorKind.Food)
             {
-                if (first || actor.PickupTick >= 0 && track.PickupTick < 0)
-                    SpawnSparkles(hx, hy - 8, actor.Kind == ActorKind.Food ? (byte)255 : (byte)90,
-                        actor.Kind == ActorKind.Food ? (byte)210 : (byte)170, actor.Kind == ActorKind.Food ? (byte)80 : (byte)255, 10);
+                if (first)
+                    SpawnPickup(actor.Kind, hx, hy);
                 else if ((game.TickCount + actor.Id) % 8 == 0)
                     SpawnSparkles(hx, hy - 6, 120, 190, 255, 1);
             }
@@ -115,27 +127,65 @@ internal sealed class PresentationEffects
             if (actor.Kind == ActorKind.Flame || actor.IsMount && actor.FlameStarted)
                 SpawnBreath(hx + actor.Facing * 36, hy - 20, actor.Facing);
 
-            track.Id = actor.Id;
             track.State = actor.State;
             track.Flash = actor.Flash;
-            track.PickupTick = actor.PickupTick;
-            track.Y = actor.Y;
-            track.Ground = game.Ground(actor.X, actor.Z);
             track.Swinging = IsMeleeSwing(actor);
-            track.Seen = true;
+            track.Tick = game.TickCount;
         }
-        CompactTracks();
+        CompactTracks(game.TickCount);
+
+        // Collected items have already left Actors. Catch collections between rendered ticks.
+        for (var i = 0; i < game.FadingPickups.Count; i++)
+        {
+            var pickup = game.FadingPickups[i];
+            if (pickup.PickupTick <= m_lastTick)
+                continue;
+            var screen = game.ProjectView(pickup.X, pickup.Z, pickup.Y);
+            SpawnPickup(pickup.Kind, (float)screen.X * HdAssetKeys.Scale, (float)screen.Y * HdAssetKeys.Scale);
+        }
 
         if (game.MagicTick >= 0)
         {
             var hero = game.ProjectView(game.Hero.X, game.Hero.Z, game.Hero.Y);
             SpawnMagic(game, (float)hero.X * HdAssetKeys.Scale, (float)hero.Y * HdAssetKeys.Scale);
-            m_lastMagicTick = game.MagicTick;
         }
-        else
-            m_lastMagicTick = -1;
 
         SpawnAmbient(game);
+    }
+
+    private void SpawnPickup(ActorKind kind, float x, float y)
+    {
+        if (kind == ActorKind.Food)
+            SpawnSparkles(x, y - 8, 255, 210, 80, 10);
+        else
+            SpawnSparkles(x, y - 8, 90, 170, 255, 10);
+    }
+
+    private void SpawnFireEmbers(Game game)
+    {
+        var props = Stage1Environment3D.Instances;
+        for (var i = 0; i < props.Count; i++)
+        {
+            var prop = props[i];
+            if (prop.Kind is not (Stage1PropKind.CottageBurning or Stage1PropKind.FirePile) ||
+                (game.TickCount + prop.LightId) % 4 != 0)
+                continue;
+            var source = Stage1Environment3D.LightFor(prop, game.TickCount);
+            var screen = game.ProjectView(source.X, source.Z, source.Y);
+            if (screen.X < -12 || screen.X > ArcadeData.Width + 12 || screen.Y < 0)
+                continue;
+            var seed = Hash(game.TickCount, prop.LightId);
+            var life = 0.55f + (seed % 40) * 0.01f;
+            m_pool.TrySpawn(new Particle
+            {
+                X = (float)screen.X * HdAssetKeys.Scale + (seed >> 6) % 49 - 24,
+                Y = (float)screen.Y * HdAssetKeys.Scale,
+                Vx = (seed >> 12) % 32 - 10, Vy = -48 - (seed >> 17) % 65,
+                Life = life, MaxLife = life, Size = 1.6f + (seed >> 24) % 4 * 0.4f,
+                R = 255, G = (byte)(130 + seed % 80), B = 38,
+                Kind = ParticleKind.Ember, Additive = true
+            });
+        }
     }
 
     private void SpawnAmbient(Game game)
@@ -318,33 +368,27 @@ internal sealed class PresentationEffects
         return airborne && grounded;
     }
 
-    private void MarkUnseen()
+    private ref ActorTrack Track(int id, out bool first)
     {
-        for (var i = 0; i < m_trackCount; i++)
-            m_tracks[i].Seen = false;
-    }
-
-    private ref ActorTrack Track(int id)
-    {
+        first = false;
         for (var i = 0; i < m_trackCount; i++)
         {
             if (m_tracks[i].Id == id)
                 return ref m_tracks[i];
         }
-        if (m_trackCount < TrackCapacity)
-        {
-            m_tracks[m_trackCount] = new ActorTrack { Id = id };
-            return ref m_tracks[m_trackCount++];
-        }
-        return ref m_tracks[0];
+        first = true;
+        if (m_trackCount == m_tracks.Length)
+            Array.Resize(ref m_tracks, m_trackCount * 2);
+        m_tracks[m_trackCount] = new ActorTrack { Id = id };
+        return ref m_tracks[m_trackCount++];
     }
 
-    private void CompactTracks()
+    private void CompactTracks(int tick)
     {
         var write = 0;
         for (var i = 0; i < m_trackCount; i++)
         {
-            if (!m_tracks[i].Seen)
+            if (m_tracks[i].Tick != tick)
                 continue;
             m_tracks[write++] = m_tracks[i];
         }
@@ -366,10 +410,7 @@ internal sealed class PresentationEffects
         public int Id;
         public FighterState State;
         public int Flash;
-        public int PickupTick;
-        public double Y;
-        public double Ground;
+        public int Tick;
         public bool Swinging;
-        public bool Seen;
     }
 }

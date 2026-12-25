@@ -13,3 +13,8 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet test GoldenAxe.sln -c Release
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f Browser/Dockerfile .

@@ -9,24 +9,25 @@ namespace GoldenAxe.Tests;
 [Explicit("Writes Stage 1 before/after proof frames for the pull request.")]
 public class CaptureStage1EnvironmentProofTests
 {
+    [TearDown]
+    public void RestoreActorOverlay() => Stage1Environment3D.Enabled = false;
+
     [Test]
     public void CaptureStage1WildernessAndBurningVillageFrames()
     {
-        Directory.CreateDirectory("/opt/cursor/artifacts");
         Live3DCameraTuner.Reset();
 
         var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
         Stage1Environment3D.Enabled = false;
-        SavePresent(data, TickOpening(data), "/opt/cursor/artifacts/stage1_before_wilderness.png");
-        SavePresent(data, WalkToVillage(data), "/opt/cursor/artifacts/stage1_before_village.png");
+        SavePresent(data, TickOpening(data), TestArtifacts.Output("stage1_before_wilderness.png"));
+        SavePresent(data, WalkToVillage(data), TestArtifacts.Output("stage1_before_village.png"));
 
         Stage1Environment3D.Enabled = true;
-        SavePresent(data, TickOpening(data), "/opt/cursor/artifacts/stage1_after_wilderness.png");
+        SavePresent(data, TickOpening(data), TestArtifacts.Output("stage1_after_wilderness.png"));
         var village = WalkToVillage(data);
         TestContext.WriteLine($"village progress={village.Progress:0} health={village.Hero.Health}");
-        SavePresent(data, village, "/opt/cursor/artifacts/stage1_after_village.png");
+        SavePresent(data, village, TestArtifacts.Output("stage1_after_village.png"));
         Assert.That(village.Progress, Is.GreaterThanOrEqualTo(4860));
-        Stage1Environment3D.Enabled = false;
     }
 
     private static Game TickOpening(ArcadeData data)
@@ -55,11 +56,12 @@ public class CaptureStage1EnvironmentProofTests
     private static void SavePresent(ArcadeData data, Game game, string path)
     {
         var hd = HdPresenter.CreateDefault();
-        var presenter = new Live3DPresenter(hd);
+        using var presenter = new Live3DPresenter(hd);
         Assert.That(presenter.TryInitialize(), Is.True, presenter.FallbackReason);
         var effects = new PresentationEffects();
         effects.Update(game, 1f / 60f);
         presenter.Lighting = effects.Rig;
+        presenter.Particles = effects.Pool;
         var screen = new PixelScreenData(ArcadeData.Width, ArcadeData.Height, data.Palette);
         var renderer = new ArcadeRenderer(data)
         {
@@ -72,9 +74,9 @@ public class CaptureStage1EnvironmentProofTests
         screen.CopyToBgra(classic);
         var dest = new int[ArcadeData.Width * HdAssetKeys.Scale * ArcadeData.Height * HdAssetKeys.Scale];
         Assert.That(presenter.Present(classic, log, game, dest), Is.True);
-        effects.Composite(dest, ArcadeData.Width * HdAssetKeys.Scale, ArcadeData.Height * HdAssetKeys.Scale, game);
+        if (!presenter.DrewWorld)
+            effects.Composite(dest, ArcadeData.Width * HdAssetKeys.Scale, ArcadeData.Height * HdAssetKeys.Scale, game);
         SaveBgra(path, dest, ArcadeData.Width * HdAssetKeys.Scale, ArcadeData.Height * HdAssetKeys.Scale);
-        presenter.Dispose();
     }
 
     private static void SaveBgra(string path, int[] pixels, int width, int height)

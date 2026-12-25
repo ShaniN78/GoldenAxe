@@ -181,8 +181,7 @@ public class Live3DMountedRiderTests
         Assert.That(AnimationDriver.SelectClip(rider, Moves.Ax), Is.EqualTo(Live3DClip.Ride));
         Assert.That(log.Sprites.Any(s => s.FrameIndex == RiderFrame(data, game.Hero.Mount)), Is.False);
 
-        Directory.CreateDirectory("/opt/cursor/artifacts");
-        SaveBgra("/opt/cursor/artifacts/stage1_mounted_ido_chickenleg.png", dest,
+        SaveBgra(TestArtifacts.Output("stage1_mounted_ido_chickenleg.png"), dest,
             ArcadeData.Width * HdAssetKeys.Scale, ArcadeData.Height * HdAssetKeys.Scale);
         presenter.Dispose();
     }

@@ -3,6 +3,9 @@ using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices.JavaScript;
 using Avalonia.Input;
+
+[assembly: System.Runtime.Versioning.SupportedOSPlatform("browser")]
+
 namespace GoldenAxe;
 
 internal static partial class Port

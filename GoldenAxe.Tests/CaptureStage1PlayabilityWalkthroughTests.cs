@@ -9,23 +9,28 @@ namespace GoldenAxe.Tests;
 
 public class CaptureStage1PlayabilityWalkthroughTests
 {
+    [TearDown]
+    public void RestoreActorOverlay() => Stage1Environment3D.Enabled = false;
+
     [Test]
     public void WalkStage1Live3DFromWildernessToTheBadBrothers()
     {
-        Directory.CreateDirectory("/opt/cursor/artifacts");
         Live3DCameraTuner.Reset();
         Stage1Environment3D.Enabled = true;
 
         var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
         var game = new Game(data);
         var controller = new CodedController();
+        var hd = HdPresenter.CreateDefault();
+        using var presenter = new Live3DPresenter(hd);
+        Assert.That(presenter.TryInitialize(), Is.True, presenter.FallbackReason);
         var captured = new bool[5];
 
         for (var i = 0; i < 90 && game.Opening != null; i++)
             game.Tick(controller.Read(game));
         for (var i = 0; i < 24; i++)
             game.Tick(default);
-        SavePresent(data, game, "/opt/cursor/artifacts/walkthrough_01_wilderness_start_rock.png");
+        SavePresent(data, game, hd, presenter, TestArtifacts.Output("walkthrough_01_wilderness_start_rock.png"));
         captured[0] = true;
 
         var lastProgress = game.Progress;
@@ -47,27 +52,27 @@ public class CaptureStage1PlayabilityWalkthroughTests
 
             if (!captured[1] && game.Progress >= 4760 && game.Progress < 4880)
             {
-                SavePresent(data, game, "/opt/cursor/artifacts/walkthrough_02_cliff_ascent_rock.png");
+                SavePresent(data, game, hd, presenter, TestArtifacts.Output("walkthrough_02_cliff_ascent_rock.png"));
                 captured[1] = true;
             }
 
             if (!captured[2] && game.Progress >= 4920 && game.Progress < 5100)
             {
                 EnsureCliffPickups(game);
-                SavePresent(data, game, "/opt/cursor/artifacts/walkthrough_03_cliff_potions_rock.png");
+                SavePresent(data, game, hd, presenter, TestArtifacts.Output("walkthrough_03_cliff_potions_rock.png"));
                 game.Actors.RemoveAll(a => a.Kind is ActorKind.Potion or ActorKind.Food);
                 captured[2] = true;
             }
 
             if (!captured[3] && game.Progress >= 5180 && game.Progress < 5312)
             {
-                SavePresent(data, game, "/opt/cursor/artifacts/walkthrough_04_cliff_end_turtle_sign_rock.png");
+                SavePresent(data, game, hd, presenter, TestArtifacts.Output("walkthrough_04_cliff_end_turtle_sign_rock.png"));
                 captured[3] = true;
             }
 
             if (game.Progress >= 5312)
             {
-                SavePresent(data, game, "/opt/cursor/artifacts/walkthrough_05_boss_arena_flat_rock.png");
+                SavePresent(data, game, hd, presenter, TestArtifacts.Output("walkthrough_05_boss_arena_flat_rock.png"));
                 captured[4] = true;
                 break;
             }
@@ -81,7 +86,6 @@ public class CaptureStage1PlayabilityWalkthroughTests
 
         Assert.That(captured, Is.All.True, "every Stage 1 walkthrough beat must be captured");
         Assert.That(game.Progress, Is.GreaterThanOrEqualTo(5312));
-        Stage1Environment3D.Enabled = false;
     }
 
     private static void EnsureCliffPickups(Game game)
@@ -95,14 +99,12 @@ public class CaptureStage1PlayabilityWalkthroughTests
         }
     }
 
-    private static void SavePresent(ArcadeData data, Game game, string path)
+    private static void SavePresent(ArcadeData data, Game game, HdPresenter hd, Live3DPresenter presenter, string path)
     {
-        var hd = HdPresenter.CreateDefault();
-        var presenter = new Live3DPresenter(hd);
-        Assert.That(presenter.TryInitialize(), Is.True, presenter.FallbackReason);
         var effects = new PresentationEffects();
         effects.Update(game, 1f / 60f);
         presenter.Lighting = effects.Rig;
+        presenter.Particles = effects.Pool;
         var screen = new PixelScreenData(ArcadeData.Width, ArcadeData.Height, data.Palette);
         var renderer = new ArcadeRenderer(data)
         {
@@ -118,13 +120,14 @@ public class CaptureStage1PlayabilityWalkthroughTests
         if (presenter.NeedsSpriteRestore(game))
         {
             renderer.HideLive3DActor = actor => presenter.ShouldSuppressSprite(actor, game);
+            log.Clear();
             renderer.Draw(screen, game, effects: true);
             screen.CopyToBgra(classic);
-            Assert.That(presenter.Present(classic, log, game, dest), Is.True);
+            presenter.Recompose(classic, log, game, dest);
         }
-        effects.Composite(dest, ArcadeData.Width * HdAssetKeys.Scale, ArcadeData.Height * HdAssetKeys.Scale, game);
+        if (!presenter.DrewWorld)
+            effects.Composite(dest, ArcadeData.Width * HdAssetKeys.Scale, ArcadeData.Height * HdAssetKeys.Scale, game);
         SaveBgra(path, dest, ArcadeData.Width * HdAssetKeys.Scale, ArcadeData.Height * HdAssetKeys.Scale);
-        presenter.Dispose();
         TestContext.WriteLine($"{Path.GetFileName(path)} progress={game.Progress:0} health={game.Hero.Health}");
     }
 

@@ -25,7 +25,7 @@ If the repository was cloned without submodules, or after pulling new commits, i
 git submodule update --init --recursive
 ```
 
-**Release mode is strongly recommended** for smooth 60 FPS Live 3D rendering and audio:
+**Use Release mode** for the best rendering and audio performance.
 
 ```sh
 dotnet run -c Release --project GoldenAxe
@@ -57,9 +57,9 @@ For other platforms, use the same command with `-r osx-arm64`, `-r osx-x64`, or 
 
 ### Picture modes
 
-The desktop window starts in **Live 3D**. Press **F2** to cycle Classic CRT → Classic Original → HD Modern → Live 3D. Press **F1** for Help & Shortcuts.
+The desktop window starts in **Live 3D** at Balanced quality. The HD screen stays playable while models decode. Use **F10** for quality and **F11** for the active GPU and FPS. Press **F2** to cycle Classic CRT → Classic Original → HD Modern → Live 3D. Press **F1** for Help & Shortcuts.
 
-- **Live 3D (default).** Real-time PBR renderer with Cook-Torrance GGX lighting, `baseColor` / normal / metallic-roughness maps, ACES tone mapping, PCF shadows, 4× MSAA, and GPU linear-blend skinning. The full cast and mounts play Blender-baked animation clips: heroes, enemies, bosses, villagers, Chicken Leg, Blue Dragon and Red Dragon. A dedicated background audio pump keeps music running without stutter. If the GPU path is missing or draws an empty frame, a software 3D rasterizer keeps the models visible. Press **F7** for the live camera tuner.
+- **Live 3D (default).** Real-time PBR renderer with Cook-Torrance GGX lighting, `baseColor` / normal / metallic-roughness maps, ACES tone mapping, optional PCF shadows and 4× MSAA, and GPU linear-blend skinning. The full cast and mounts play Blender-baked animation clips: heroes, enemies, bosses, villagers, Chicken Leg, Blue Dragon and Red Dragon. A dedicated background audio pump keeps music running without stutter. If the GPU path is missing or draws an empty frame, a software 3D rasterizer keeps the models visible. Press **F7** for the live camera tuner.
 - **HD Modern (`1280×896`).** Edge-aware upscaling of the 320×224 arcade frame, soft bloom on fire and magic, dynamic firelight and magic point lights, particles, and the custom HD asset pipeline in [docs/HD_ASSET_PIPELINE.md](docs/HD_ASSET_PIPELINE.md).
 - **Classic CRT.** Softens horizontal pixel transitions and adds scanlines plus subtle RGB phosphor stripes. The effect fades out at small window sizes to avoid banding.
 - **Classic Original.** Unfiltered arcade pixels.
@@ -118,6 +118,9 @@ Press a key or any face button on a connected gamepad to start. At the skull, mo
 | Toggle fullscreen | Alt + Enter (Windows/Linux), Command + Return (Mac) | — |
 | Pause or resume | P | Start / Options |
 | Load the saved area | F9 | — |
+| Toggle Stage 1 3D environment | F8 | — |
+| Cycle Live 3D quality | F10 | — |
+| Show FPS and GPU | F11 | — |
 | Return from hero selection to the title | Esc | Back / View / Create |
 
 While the F7 Camera Tuner is on in Live 3D: **I/K** pitch ±1°, **J/L** yaw ±2°, **U/O** scale ±0.05, **Y/H** foot Y ±2px, **R** reset.

@@ -14,6 +14,7 @@ namespace GoldenAxe;
 internal sealed class HdCompositor
 {
     private int[] m_classicHd = [];
+    internal ReadOnlySpan<int> ClassicHd => m_classicHd;
     private int[] m_scratch = [];
     private int[] m_blur = [];
     private int[] m_plate = [];

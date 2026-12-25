@@ -1914,12 +1914,16 @@ internal sealed class ArcadeRenderer
         var black = screen.Palette[m_data.Black];
         screen.Palette[m_data.White] = ink ?? Rgb.White;
         screen.Palette[m_data.Black] = Rgb.Black;
-        Text(screen, label, (screen.Width - label.Length * 8) / 2, top);
+        // Pause and save are drawn after FinishHudMask. Include every glyph pixel,
+        // even if its palette index happened to match the classic background.
+        var mask = HdLog?.HasHudMask == true ? HdLog.HudMask : null;
+        Text(screen, label, (screen.Width - label.Length * 8) / 2, top, labelMask: mask);
         screen.Palette[m_data.White] = white;
         screen.Palette[m_data.Black] = black;
     }
 
-    private void Text(PixelScreenData screen, string text, int left, int top, int color = -1, int shadowColor = -1)
+    private void Text(PixelScreenData screen, string text, int left, int top, int color = -1,
+        int shadowColor = -1, byte[] labelMask = null)
     {
         for (var i = 0; i < text.Length; i++)
         for (var y = 0; y < 8; y++)
@@ -1928,7 +1932,13 @@ internal sealed class ArcadeRenderer
             var code = text[i];
             var pen = TilePen(code, x, y);
             if (pen != 0)
-                screen.SetPixel(left + i * 8 + x, top + y, pen == 2 ? shadowColor < 0 ? m_data.Black : (byte)shadowColor : color < 0 ? m_data.White : (byte)color);
+            {
+                var px = left + i * 8 + x;
+                var py = top + y;
+                screen.SetPixel(px, py, pen == 2 ? shadowColor < 0 ? m_data.Black : (byte)shadowColor : color < 0 ? m_data.White : (byte)color);
+                if (labelMask != null && (uint)px < screen.Width && (uint)py < screen.Height)
+                    labelMask[py * screen.Width + px] = 1;
+            }
         }
     }
 

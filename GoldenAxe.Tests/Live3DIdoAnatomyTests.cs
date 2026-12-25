@@ -72,11 +72,9 @@ public class Live3DIdoAnatomyTests
         AssertFeetPlanted(model, strike, Live3DClip.Slash, AnimationDriver.NormalizedTime(strike), "swing strike");
     }
 
-    [Test]
+    [Test, Explicit("Generate Live 3D screenshot sheets under the NUnit work directory.")]
     public void WriteGripCloseupMultiview()
     {
-        Directory.CreateDirectory("/opt/cursor/artifacts");
-        Directory.CreateDirectory("/tmp/pose_fidelity");
         var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
         using var sheet = new SKBitmap(1960, 560, SKColorType.Bgra8888, SKAlphaType.Opaque);
         using var canvas = new SKCanvas(sheet);
@@ -90,16 +88,16 @@ public class Live3DIdoAnatomyTests
             Live3DCameraTuner.SetYawDegrees(views[i].Yaw);
             var game = new Game(data);
             game.Tick(default);
-            var path = $"/tmp/pose_fidelity/grip_{views[i].Label.Replace('/', '_')}.png";
+            var path = TestArtifacts.Output($"grip_{views[i].Label.Replace('/', '_')}.png", "pose_fidelity");
             SavePresent(data, game, path);
             DrawCrop(canvas, path, 20 + i * 490, 52, 470, 460, 40, 300, 420, 420);
             canvas.DrawText(views[i].Label, 28 + i * 490, 540, paint);
         }
-        DrawCrop(canvas, "/tmp/pose_fidelity/grip_3_4.png", 1490, 52, 450, 460, 150, 340, 220, 240);
+        DrawCrop(canvas, TestArtifacts.Output("grip_3_4.png", "pose_fidelity"), 1490, 52, 450, 460, 150, 340, 220, 240);
         canvas.DrawText("Hands", 1498, 540, paint);
         Live3DCameraTuner.Reset();
-        SaveBitmap(sheet, "/opt/cursor/artifacts/ido_grip_closeup_multiview.png");
-        Assert.That(File.Exists("/opt/cursor/artifacts/ido_grip_closeup_multiview.png"), Is.True);
+        SaveBitmap(sheet, TestArtifacts.Output("ido_grip_closeup_multiview.png"));
+        Assert.That(File.Exists(TestArtifacts.Output("ido_grip_closeup_multiview.png")), Is.True);
     }
 
     private static void AssertAnatomy(GltfModel model, ActorSnapshot actor, Live3DClip clip, float time, string label)

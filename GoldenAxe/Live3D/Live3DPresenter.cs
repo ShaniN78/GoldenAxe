@@ -1,307 +1,371 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace GoldenAxe;
 
-/// <summary>Owns Live 3D initialization, GPU/software rendering, HD fallback and sprite suppression.</summary>
+/// <summary>Owns the render state of one window. GL objects only run on the context thread.</summary>
 internal sealed class Live3DPresenter : IDisposable
 {
     private readonly HdPresenter m_hd;
-    private readonly Assets3DCatalog m_catalog;
+    private readonly Assets3DCatalog m_catalog = Assets3DCatalog.CreateDefault();
     private readonly GltfModelCache m_models;
     private readonly Live3DCompositor m_compositor = new();
-    private readonly int[] m_classicHd = new int[ArcadeData.Width * HdAssetKeys.Scale * ArcadeData.Height * HdAssetKeys.Scale];
-    private readonly int[] m_scratch = new int[ArcadeData.Width * HdAssetKeys.Scale * ArcadeData.Height * HdAssetKeys.Scale];
-    private readonly int[] m_blur = new int[ArcadeData.Width * HdAssetKeys.Scale * ArcadeData.Height * HdAssetKeys.Scale];
     private readonly HashSet<int> m_drawnActors = [];
+    private readonly CancellationTokenSource m_stop = new();
+    private Task m_loading;
+    private int m_decoded;
+    private Queue<GltfModel> m_pending;
     private GlDevice m_device;
     private Live3DRenderer m_renderer;
+    private WorldCompositor m_world;
     private Software3DRasterizer m_software;
     private SceneSnapshot m_snapshot;
-    private int[] m_livePixels;
+    private Game m_game;
+    private int[] m_livePixels, m_scratch, m_blur;
     private bool m_attempted;
-    private bool m_gpuFailed;
-    private bool m_drewEnvironment;
+    private bool m_lostGpu;
+    private uint? m_output;
+    private int m_width, m_height;
+    private Live3DQuality m_quality;
 
-    public Live3DPresenter(HdPresenter hd)
+    public Live3DPresenter(HdPresenter hd, Live3DQuality quality = Live3DQuality.High)
     {
         m_hd = hd;
-        m_catalog = Assets3DCatalog.CreateDefault();
         m_models = new GltfModelCache(m_catalog);
+        m_quality = quality;
     }
 
     public bool Available { get; private set; }
-
     public bool DebugOverlay { get; set; }
-
     public Assets3DCatalog Catalog => m_catalog;
-
-    public string BackendName { get; private set; } = "Unavailable";
-
+    public string BackendName { get; private set; } = "Loading";
+    public string Adapter => m_device?.Adapter;
+    public int Samples => m_device?.SampleCount ?? 1;
     public string FallbackReason { get; private set; }
-
-    public int LoadedRigCount { get; private set; }
-
-    public bool TryInitialize()
+    public int LoadedRigCount => Volatile.Read(ref m_decoded);
+    public LightingRig Lighting { get; set; }
+    public ParticlePool Particles { get; set; }
+    public bool DrewWorld { get; private set; }
+    public bool DirectFrame { get; private set; }
+    public bool Hosted { get; private set; }
+    public bool Loading => m_loading != null;
+    public bool HasUploads => m_pending?.Count > 0 && m_renderer != null;
+    public bool FrameHasActorPixels => m_drawnActors.Count > 0;
+    public Live3DQuality Quality
     {
-        if (m_attempted)
-            return Available;
-        m_attempted = true;
-        try
+        get => m_quality;
+        set
         {
-            if (m_catalog.Actors.Count == 0 || m_catalog.TryReadModel("characters/ido.glb") == null || m_catalog.TryReadModel("characters/heninger.glb") == null)
-            {
-                FallbackReason = "3D assets missing";
-                return false;
-            }
-            LoadedRigCount = 0;
-            foreach (var name in new[]
-                     {
-                         "characters/ido.glb", "characters/tyris.glb", "characters/gilius.glb", "characters/death_adder.glb",
-                         "characters/heninger.glb", "characters/longmoan.glb", "characters/amazon.glb", "characters/bad_brother.glb",
-                         "characters/skeleton.glb", "characters/armored_skeleton.glb", "characters/knight.glb", "characters/thief_gnome.glb",
-                         "characters/chicken_leg.glb", "characters/dragon.glb", "characters/red_dragon.glb",
-                         "characters/alex.glb", "characters/villager_man.glb", "characters/villager_woman.glb",
-                         "characters/villager_boy.glb", "characters/villager_girl.glb",
-                         "characters/king.glb", "characters/princess.glb"
-                     })
-            {
-                if (m_models.TryLoad(name) != null)
-                    LoadedRigCount++;
-            }
-            foreach (var name in new[]
-                     {
-                         "weapons/ido_sword.glb", "weapons/tyris_sword.glb", "weapons/gilius_axe.glb",
-                         "weapons/heninger_club.glb", "weapons/enemy_sword.glb", "weapons/enemy_shield.glb",
-                         "weapons/bad_brother_hammer.glb", "weapons/death_adder_axe.glb",
-                         Stage1Environment3D.PotionModel, Stage1Environment3D.FoodModel,
-                         Stage1Environment3D.TurtleVillageSignModel,
-                         Stage1CliffRocks.WallModel, Stage1CliffRocks.EndModel
-                     })
-                m_models.TryLoad(name);
-            m_software = new Software3DRasterizer(m_catalog, m_models);
-            TryStartGpu();
-            Available = m_software != null;
-            BackendName = m_renderer != null ? m_device.ApiName : "Software 3D";
-            if (m_renderer == null)
-                FallbackReason ??= "OpenGL unavailable";
-            return Available;
-        }
-        catch (Exception ex)
-        {
-            DisposeGpu();
-            Available = m_software != null;
-            BackendName = Available ? "Software 3D" : "Unavailable";
-            FallbackReason = ex.Message;
-            return Available;
+            m_quality = value;
+            m_device?.SetQuality(value);
         }
     }
 
-    public LightingRig Lighting { get; set; }
-
-    public bool Present(ReadOnlySpan<int> classic, HdDrawLog log, Game game, Span<int> destination)
+    /// <summary>One CPU producer. No UI access to the cache until ownership passes back in FinishLoading.</summary>
+    public void BeginLoading()
     {
-        if (!Available && !TryInitialize())
+        if (m_attempted || Loading) return;
+        var token = m_stop.Token;
+        m_loading = Task.Run(() =>
+        {
+            var paths = new List<string>();
+            foreach (var binding in m_catalog.Actors)
+            {
+                paths.Add(binding.Model);
+                paths.Add(binding.Weapon);
+                paths.Add(binding.Shield);
+            }
+            paths.AddRange(Enum.GetValues<Stage1PropKind>().Select(Stage1Environment3D.ModelPath));
+            paths.AddRange([Stage1CliffRocks.WallModel, Stage1CliffRocks.EndModel,
+                Stage1Environment3D.PotionModel, Stage1Environment3D.FoodModel]);
+            foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (token.IsCancellationRequested) return;
+                if (m_models.TryLoad(path) is { Skinned: true })
+                    Interlocked.Increment(ref m_decoded);
+            }
+        }, token);
+    }
+
+    internal bool CpuReady => m_loading?.IsCompleted == true;
+
+    public bool FinishLoading(GlDevice host = null)
+    {
+        if (!CpuReady) return false;
+        var task = m_loading;
+        m_loading = null;
+        if (!task.IsCompletedSuccessfully)
+        {
+            FallbackReason = task.Exception?.GetBaseException().Message ?? "Loading cancelled";
             return false;
+        }
+        var ok = Initialize(host);
+        if (m_renderer != null)
+            m_pending = new Queue<GltfModel>(m_models.Loaded.OrderByDescending(IsOpeningAsset));
+        return ok;
+    }
+
+    private static bool IsOpeningAsset(GltfModel model) =>
+        model.Path.StartsWith("environment/") || model.Path is "characters/ido.glb" or "characters/tyris.glb"
+            or "characters/gilius.glb" or "characters/alex.glb" or "characters/heninger.glb" or "weapons/ido_sword.glb";
+
+    public void UploadNext()
+    {
+        if (HasUploads)
+        {
+            try { m_renderer.WarmModel(m_pending.Dequeue()); }
+            catch (Exception ex) { UseSoftware(ex.Message); }
+        }
+    }
+
+    // Non-window consumers (tests and captures) load on demand.
+    public bool TryInitialize() => !Loading && Initialize(null);
+
+    private bool Initialize(GlDevice host)
+    {
+        if (m_attempted) return Available;
+        m_attempted = true;
+        if (m_catalog.Actors.Count == 0 || m_models.TryLoad("characters/ido.glb") == null ||
+            m_models.TryLoad("characters/heninger.glb") == null)
+        {
+            FallbackReason = "3D assets missing";
+            return false;
+        }
+        m_models.TryLoad(Stage1Environment3D.PotionModel);
+        m_models.TryLoad(Stage1Environment3D.FoodModel);
+        m_decoded = m_models.Loaded.Count(m => m.Skinned);
+        Available = true;
+        Hosted = host != null;
+        try
+        {
+            m_device = host ?? GlDevice.TryCreate();
+            if (m_device == null)
+                throw new InvalidOperationException("OpenGL context unavailable");
+            m_device.SetQuality(Quality);
+            m_renderer = new Live3DRenderer(m_device, m_catalog, m_models);
+            m_world = new WorldCompositor(m_device);
+            m_renderer.BeforeReadback = FinishWorld;
+            BackendName = m_device.ApiName;
+        }
+        catch (Exception ex) { UseSoftware(ex.Message); }
+        return true;
+    }
+
+    private void FinishWorld() => m_world.Finish(Particles, m_output, m_width, m_height);
+
+    public bool Present(ReadOnlySpan<int> classic, HdDrawLog log, Game game, Span<int> destination,
+        uint? framebuffer = null, int width = GlDevice.Width, int height = GlDevice.Height)
+    {
+        if (!Available && !TryInitialize()) return false;
+        DirectFrame = DrewWorld = m_lostGpu = false;
         if (game == null)
         {
             m_hd.Present(classic, ArcadeData.Width, ArcadeData.Height, log, destination);
             m_drawnActors.Clear();
+            m_snapshot = null;
+            m_game = null;
             return true;
         }
-
-        m_hd.Present(classic, ArcadeData.Width, ArcadeData.Height, log, destination, applyPostProcess: false);
-        PixelArtUpscaler.Scale4x(classic, ArcadeData.Width, ArcadeData.Height, m_classicHd, m_scratch);
+        if (game != m_game)
+            m_drawnActors.Clear();
+        m_game = game;
         m_snapshot = SceneExtractor.Extract(game, log);
-        if (!RenderActors(m_snapshot, game))
-            return false;
-        m_compositor.OverlayActors(destination, m_livePixels, GlDevice.Width, GlDevice.Height);
-        if (m_drewEnvironment)
+        if (m_renderer != null)
         {
-            var coverage = m_renderer != null ? m_renderer.ActorCoverage : ReadOnlySpan<int>.Empty;
-            m_compositor.RestoreGameplayOverlay(m_classicHd, ArcadeData.Width, ArcadeData.Height, log, coverage,
-                destination, GlDevice.Width, GlDevice.Height, HdAssetKeys.Scale);
-            m_compositor.RestoreHud(m_classicHd, ArcadeData.Width, ArcadeData.Height, log,
-                destination, GlDevice.Width, GlDevice.Height, HdAssetKeys.Scale);
+            m_device.MakeCurrent();
+            m_output = null;
+            if (Stage1Environment3D.IsActive(game))
+            {
+                m_world.Prepare(classic, log, Lighting, game);
+                // Confirm coverage on the first frame of each new cast before bypassing readback.
+                if (framebuffer.HasValue && !DebugOverlay && VerifiedCast())
+                    m_output = framebuffer;
+            }
+            m_renderer.SkipReadback = m_output.HasValue;
+            m_width = width;
+            m_height = height;
+        }
+        if (!RenderActors(game)) return false;
+        if (DirectFrame) return true;
+        Compose(classic, log, game, destination);
+        return true;
+    }
+
+    private bool VerifiedCast()
+    {
+        if (m_drawnActors.Count == 0) return false;
+        foreach (var actor in m_snapshot.Actors)
+            if (!m_drawnActors.Contains(actor.Id) && Live3DCoverage.ActorOnScreen(actor, m_snapshot)
+                && m_catalog.TryBind(actor.Kind, actor.Palette, actor.Kind == ActorKind.Hero ? m_game.Character.MagicKey : null) != null)
+                return false;
+        return true;
+    }
+
+    /// <summary>Only the 2D content changed. Keep the original pose, shadows, particles and color pass.</summary>
+    internal void Recompose(ReadOnlySpan<int> classic, HdDrawLog log, Game game, Span<int> destination)
+    {
+        if (DrewWorld)
+        {
+            m_device.MakeCurrent();
+            m_world.Prepare(classic, log, Lighting, game);
+            m_world.Finish(null);
+            m_device.ReadBgra(m_livePixels);
+        }
+        Compose(classic, log, game, destination);
+    }
+
+    private void Compose(ReadOnlySpan<int> classic, HdDrawLog log, Game game, Span<int> destination)
+    {
+        if (DrewWorld)
+        {
+            var opaque = new Vector<int>(unchecked((int)0xff000000));
+            for (var i = 0; i < m_livePixels.Length; i += Vector<int>.Count)
+                (new Vector<int>(m_livePixels, i) | opaque).CopyTo(destination[i..]);
         }
         else
-            m_compositor.RestorePriority(m_classicHd, classic, ArcadeData.Width, ArcadeData.Height, log, m_hd.Catalog,
+        {
+            m_hd.Present(classic, ArcadeData.Width, ArcadeData.Height, log, destination, applyPostProcess: false);
+            m_compositor.OverlayActors(destination, m_livePixels, GlDevice.Width, GlDevice.Height);
+            m_compositor.RestorePriority(m_hd.ClassicHd, classic, ArcadeData.Width, ArcadeData.Height, log, m_hd.Catalog,
                 destination, GlDevice.Width, GlDevice.Height, HdAssetKeys.Scale);
+            m_scratch ??= new int[GlDevice.Width * GlDevice.Height];
+            m_blur ??= new int[m_scratch.Length];
+            HdPostProcess.Apply(destination, GlDevice.Width, GlDevice.Height, m_scratch, m_blur);
+            m_compositor.RestoreHud(m_hd.ClassicHd, ArcadeData.Width, ArcadeData.Height, log,
+                destination, GlDevice.Width, GlDevice.Height, HdAssetKeys.Scale);
+        }
         if (DebugOverlay)
             Live3DDebugOverlay.Draw(destination, GlDevice.Width, GlDevice.Height, m_snapshot, game);
-        HdPostProcess.Apply(destination, GlDevice.Width, GlDevice.Height, m_scratch, m_blur);
-        return true;
     }
 
     public bool ShouldRender3D(Fighter actor, Game game)
     {
-        if (actor == null || game == null)
+        if (!Available || actor == null || game == null)
             return false;
         if (Stage1Environment3D.IsPickup(actor.Kind))
-            return m_catalog.TryReadModel(Stage1Environment3D.PickupModel(actor.Kind)) != null;
+            return m_renderer?.CanDrawPickup(actor.Kind) == true;
         var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
-        return m_catalog.TryBind(actor.Kind, actor.Palette, hero) != null;
+        var binding = m_catalog.TryBind(actor.Kind, actor.Palette, hero);
+        return binding != null && m_models.TryLoad(binding.Model) != null;
     }
 
-    /// <summary>Hide the 2D/HD sprite only after this actor produced shaded 3D pixels this frame.</summary>
-    public bool ShouldSuppressSprite(Fighter actor, Game game)
-    {
-        if (!ShouldRender3D(actor, game) || m_snapshot == null || m_livePixels == null)
-            return false;
-        if (Stage1Environment3D.IsPickup(actor.Kind))
-            return m_drawnActors.Contains(actor.Id);
-        return m_drawnActors.Contains(actor.Id);
-    }
+    public bool ShouldSuppressSprite(Fighter actor, Game game) =>
+        m_game == game && ShouldRender3D(actor, game) && m_drawnActors.Contains(actor.Id);
 
     public bool ShouldSuppressCaptives(Game game)
     {
-        if (game == null || m_snapshot == null || m_livePixels == null || !CastleRescue.Visible(game))
+        if (game == null || game != m_game || m_snapshot == null || !CastleRescue.Visible(game))
             return false;
         var saw = false;
         foreach (var actor in m_snapshot.Actors)
         {
-            if (actor.Kind is not (ActorKind.King or ActorKind.Princess))
-                continue;
-            if (!Live3DCoverage.ActorOnScreen(actor, m_snapshot))
+            if (actor.Kind is not (ActorKind.King or ActorKind.Princess) || !Live3DCoverage.ActorOnScreen(actor, m_snapshot))
                 continue;
             saw = true;
-            if (!m_drawnActors.Contains(actor.Id))
-                return false;
+            if (!m_drawnActors.Contains(actor.Id)) return false;
         }
         return saw;
     }
 
-    public bool FrameHasActorPixels => m_drawnActors.Count > 0;
-
     public bool NeedsSpriteRestore(Game game)
     {
-        if (game == null || m_snapshot == null)
-            return false;
-        foreach (var actor in game.Actors)
+        if (game == null || m_snapshot == null || DirectFrame) return false;
+        if (m_lostGpu) return true;
+        foreach (var actor in m_snapshot.Actors)
         {
-            if (!ShouldRender3D(actor, game))
-                continue;
-            if (Stage1Environment3D.IsPickup(actor.Kind))
-            {
-                if (!m_drawnActors.Contains(actor.Id))
-                    return true;
-                continue;
-            }
-            foreach (var snap in m_snapshot.Actors)
-            {
-                if (snap.Id != actor.Id)
-                    continue;
-                if (Live3DCoverage.ActorOnScreen(snap, m_snapshot) && !m_drawnActors.Contains(actor.Id))
-                    return true;
-            }
+            if (m_drawnActors.Contains(actor.Id) || !Live3DCoverage.ActorOnScreen(actor, m_snapshot)) continue;
+            var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
+            var binding = m_catalog.TryBind(actor.Kind, actor.Palette, hero);
+            if (binding != null && m_models.IsLoaded(binding.Model)) return true;
         }
-        if (CastleRescue.Visible(game))
-        {
-            foreach (var snap in m_snapshot.Actors)
-            {
-                if (snap.Kind is not (ActorKind.King or ActorKind.Princess))
-                    continue;
-                if (Live3DCoverage.ActorOnScreen(snap, m_snapshot) && !m_drawnActors.Contains(snap.Id))
-                    return true;
-            }
-        }
+        foreach (var p in m_snapshot.Pickups)
+            if (m_renderer?.CanDrawPickup(p.Kind) == true && !m_drawnActors.Contains(p.Id))
+                return true;
         return false;
     }
 
-    public void Dispose() => DisposeGpu();
-
-    private bool RenderActors(SceneSnapshot snapshot, Game game)
+    private bool RenderActors(Game game)
     {
-        m_drawnActors.Clear();
-        m_livePixels = null;
-        m_drewEnvironment = false;
         var expectVisible = false;
-        foreach (var actor in snapshot.Actors)
+        foreach (var actor in m_snapshot.Actors)
         {
             var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
-            if (m_catalog.TryBind(actor.Kind, actor.Palette, hero) != null && Live3DCoverage.ActorOnScreen(actor, snapshot))
+            if (m_catalog.TryBind(actor.Kind, actor.Palette, hero) != null && Live3DCoverage.ActorOnScreen(actor, m_snapshot))
                 expectVisible = true;
         }
-
-        if (m_renderer != null && !m_gpuFailed)
+        if (m_renderer != null)
         {
-            if (m_renderer.TryRender(snapshot, game, Lighting) && (!expectVisible || m_renderer.OpaquePixels > 0 || m_renderer.DrewEnvironment))
+            if (m_renderer.TryRender(m_snapshot, game, Lighting) &&
+                (!expectVisible || m_renderer.OpaquePixels > 0 || m_renderer.DrewEnvironment))
             {
+                DrewWorld = m_renderer.DrewEnvironment;
+                DirectFrame = DrewWorld && m_output.HasValue;
+                if (DirectFrame) return true;
                 m_livePixels = m_renderer.Readback;
-                m_drewEnvironment = m_renderer.DrewEnvironment;
-                BackendName = m_device.ApiName;
             }
             else
             {
-                m_gpuFailed = true;
-                FallbackReason = m_renderer.OpaquePixels == 0 ? "OpenGL frame was empty" : "OpenGL render failed";
-                DisposeGpuKeepSoftware();
+                m_lostGpu = true;
+                UseSoftware(m_renderer.LastError ?? "OpenGL frame was empty");
             }
         }
-
-        if (m_livePixels == null)
+        m_drawnActors.Clear();
+        if (m_renderer == null)
         {
-            if (m_software == null || !m_software.TryRender(snapshot, game, Lighting))
-                return false;
+            m_software ??= new Software3DRasterizer(m_catalog, m_models);
+            if (!m_software.TryRender(m_snapshot, game, Lighting))
+                return Available = false;
             m_livePixels = m_software.Readback;
-            BackendName = "Software 3D";
-            if (expectVisible && m_software.OpaquePixels == 0)
-                FallbackReason ??= "3D frame had no shaded pixels";
         }
-
-        var coverage = m_drewEnvironment && m_renderer != null ? m_renderer.ActorCoverage : m_livePixels;
-        foreach (var actor in snapshot.Actors)
-        {
-            if (Live3DCoverage.ActorHasPixels(coverage, GlDevice.Width, GlDevice.Height, actor, snapshot))
+        foreach (var actor in m_snapshot.Actors)
+            if (Live3DCoverage.ActorHasPixels(m_livePixels, GlDevice.Width, GlDevice.Height, actor, m_snapshot))
                 m_drawnActors.Add(actor.Id);
-        }
-        if (m_renderer != null && m_livePixels != null
-            && m_catalog.TryReadModel(Stage1Environment3D.PotionModel) != null)
-        {
-            foreach (var pickup in snapshot.Pickups)
+        foreach (var pickup in m_snapshot.Pickups)
+            if (m_renderer?.DrewPickup(pickup.Id) == true)
                 m_drawnActors.Add(pickup.Id);
-        }
         return true;
     }
 
-    private void TryStartGpu()
+    private void UseSoftware(string reason)
     {
-        try
-        {
-            m_device = GlDevice.TryCreate();
-            if (m_device == null)
-            {
-                FallbackReason = "OpenGL context failed";
-                return;
-            }
-            if (Stage1Environment3D.Enabled)
-            {
-                foreach (Stage1PropKind kind in Enum.GetValues<Stage1PropKind>())
-                    m_models.TryLoad(Stage1Environment3D.ModelPath(kind));
-                m_models.TryLoad(Stage1CliffRocks.WallModel);
-                m_models.TryLoad(Stage1CliffRocks.EndModel);
-            }
-            m_renderer = new Live3DRenderer(m_device, m_catalog, m_models);
-            m_renderer.WarmLoadedModels();
-        }
-        catch (Exception ex)
-        {
-            FallbackReason = ex.Message;
-            DisposeGpuKeepSoftware();
-        }
+        FallbackReason = reason;
+        BackendName = "Software 3D";
+        ReleaseGpu();
     }
 
-    private void DisposeGpuKeepSoftware()
+    // On context loss the objects are already invalid. Never issue GL deletes against another context.
+    internal void DetachHost(bool lost)
     {
-        m_renderer?.Dispose();
-        m_renderer = null;
-        m_device?.Dispose();
+        if (!Hosted) return;
+        if (!lost) ReleaseGpu();
         m_device = null;
+        m_renderer = null;
+        m_world = null;
+        Hosted = false;
+        m_attempted = Available = false;
+        m_drawnActors.Clear();
     }
 
-    private void DisposeGpu()
+    private void ReleaseGpu()
     {
-        DisposeGpuKeepSoftware();
+        m_device?.MakeCurrent();
+        m_world?.Dispose();
+        m_renderer?.Dispose();
+        if (!Hosted) m_device?.Dispose();
+        m_world = null;
+        m_renderer = null;
+        m_device = null;
+        m_pending = null;
+    }
+
+    public void Dispose()
+    {
+        m_stop.Cancel();
+        if (!Hosted) ReleaseGpu();
         Available = false;
     }
 }

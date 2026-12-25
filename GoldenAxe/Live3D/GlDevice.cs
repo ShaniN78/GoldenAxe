@@ -1,12 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
 using Silk.NET.Windowing;
 
 namespace GoldenAxe;
+
+internal enum Live3DQuality { Low, Balanced, High }
 
 /// <summary>Offscreen OpenGL / GLES context used to draw Live 3D into a 1280×896 FBO.</summary>
 internal sealed class GlDevice : IDisposable
@@ -15,7 +18,12 @@ internal sealed class GlDevice : IDisposable
     public const int Height = ArcadeData.Height * HdAssetKeys.Scale;
 
     private readonly IWindow m_window;
-    private readonly byte[] m_pixels = new byte[Width * Height * 4];
+    private int[] m_pixels;
+    private uint m_composite;
+    public Live3DQuality Quality { get; private set; }
+    public string Adapter { get; }
+    public int SceneWidth => ArcadeData.Width * ((int)Quality + 2);
+    public int SceneHeight => ArcadeData.Height * ((int)Quality + 2);
     public GL Gl { get; }
     public bool IsGles { get; }
     public uint Framebuffer { get; }
@@ -26,14 +34,14 @@ internal sealed class GlDevice : IDisposable
     public uint MsaaDepth { get; }
     public uint ShadowFramebuffer { get; }
     public uint ShadowTexture { get; }
-    public int SampleCount { get; }
+    public int SampleCount => Quality == Live3DQuality.High && MsaaFramebuffer != 0 ? 4 : 1;
     public int MaxSamples { get; }
     public uint DrawFramebuffer => SampleCount > 1 && MsaaFramebuffer != 0 ? MsaaFramebuffer : Framebuffer;
     public const int ShadowSize = 1024;
     public string ApiName => IsGles ? "OpenGL ES 3.0" : "OpenGL 3.3";
 
     private GlDevice(IWindow window, GL gl, bool gles, uint fbo, uint color, uint depth,
-        uint msaaFbo, uint msaaColor, uint msaaDepth, int samples, int maxSamples,
+        uint msaaFbo, uint msaaColor, uint msaaDepth, int maxSamples,
         uint shadowFbo, uint shadowTex)
     {
         m_window = window;
@@ -45,7 +53,8 @@ internal sealed class GlDevice : IDisposable
         MsaaFramebuffer = msaaFbo;
         MsaaColor = msaaColor;
         MsaaDepth = msaaDepth;
-        SampleCount = samples;
+        Adapter = gl.GetStringS(StringName.Renderer) ?? "Unknown GPU";
+        Quality = Live3DQuality.High;
         MaxSamples = maxSamples;
         ShadowFramebuffer = shadowFbo;
         ShadowTexture = shadowTex;
@@ -85,6 +94,8 @@ internal sealed class GlDevice : IDisposable
                 var device = CreateTargets(window, gl, gles);
                 if (device != null)
                     return device;
+                gl.Dispose();
+                window.Dispose();
             }
             catch
             {
@@ -93,6 +104,28 @@ internal sealed class GlDevice : IDisposable
         }
         return null;
     }
+
+    /// <summary>The Avalonia host owns the current context and its lifetime.</summary>
+    internal static GlDevice FromCurrentContext(Func<string, IntPtr> getProcAddress)
+    {
+        var gl = GL.GetApi(getProcAddress);
+        try
+        {
+            var es = (gl.GetStringS(StringName.Version) ?? "").Contains("OpenGL ES", StringComparison.OrdinalIgnoreCase);
+            gl.GetInteger(GetPName.MajorVersion, out int major);
+            gl.GetInteger(GetPName.MinorVersion, out int minor);
+            if (major < 3 || (!es && major == 3 && minor < 3))
+                throw new NotSupportedException("Live 3D requires GLES 3 or OpenGL 3.3");
+            return CreateTargets(null, gl, es) ?? throw new InvalidOperationException("Incomplete Live 3D framebuffer");
+        }
+        catch
+        {
+            gl.Dispose();
+            throw;
+        }
+    }
+
+    public void SetQuality(Live3DQuality quality) => Quality = quality;
 
     private static IEnumerable<GraphicsAPI> Apis()
     {
@@ -103,7 +136,7 @@ internal sealed class GlDevice : IDisposable
 
     private static GlDevice CreateTargets(IWindow window, GL gl, bool gles)
     {
-        window.MakeCurrent();
+        window?.MakeCurrent();
         gl.Disable(EnableCap.SampleAlphaToCoverage);
         gl.Disable(EnableCap.SampleCoverage);
         gl.Disable(EnableCap.Blend);
@@ -196,7 +229,8 @@ internal sealed class GlDevice : IDisposable
             if (gl.CheckFramebufferStatus(FramebufferTarget.Framebuffer) == GLEnum.FramebufferComplete)
             {
                 samples = 4;
-                gl.Enable(EnableCap.Multisample);
+                if (!gles)
+                    gl.Enable(EnableCap.Multisample);
             }
             else
             {
@@ -211,7 +245,7 @@ internal sealed class GlDevice : IDisposable
         gl.ReadBuffer(ReadBufferMode.ColorAttachment0);
         if (!gles)
             gl.DrawBuffer(DrawBufferMode.ColorAttachment0);
-        return new GlDevice(window, gl, gles, fbo, color, depth, msaaFbo, msaaColor, msaaDepth, samples, Math.Max(1, maxSamples),
+        return new GlDevice(window, gl, gles, fbo, color, depth, msaaFbo, msaaColor, msaaDepth, Math.Max(1, maxSamples),
             shadowFbo, shadowTex);
     }
 
@@ -229,30 +263,48 @@ internal sealed class GlDevice : IDisposable
             Gl.DrawBuffer(DrawBufferMode.ColorAttachment0);
     }
 
-    public void MakeCurrent() => m_window.MakeCurrent();
+    public void MakeCurrent() => m_window?.MakeCurrent();
+
+    // The world compositor writes a vertically inverted BGRA result directly on the GPU.
+    internal void ReadCompositeFrom(uint framebuffer) => m_composite = framebuffer;
+
+    internal void ResolveScene() => ResolveMsaa();
 
     public unsafe void ReadBgra(Span<int> destination)
     {
+        if (destination.Length < Width * Height)
+            throw new ArgumentException("The readback buffer must hold a complete frame.", nameof(destination));
         MakeCurrent();
-        Gl.Disable(EnableCap.SampleAlphaToCoverage);
-        Gl.Disable(EnableCap.SampleCoverage);
+        if (m_composite != 0)
+        {
+            Gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, m_composite);
+            m_composite = 0;
+            fixed (int* dst = destination)
+                Gl.ReadPixels(0, 0, Width, Height, PixelFormat.Rgba, PixelType.UnsignedByte, dst);
+            return;
+        }
         ResolveMsaa();
         Gl.BindFramebuffer(FramebufferTarget.Framebuffer, Framebuffer);
         Gl.ReadBuffer(ReadBufferMode.ColorAttachment0);
-        fixed (byte* ptr = m_pixels)
+        m_pixels ??= new int[Width * Height];
+        fixed (int* ptr = m_pixels)
             Gl.ReadPixels(0, 0, Width, Height, PixelFormat.Rgba, PixelType.UnsignedByte, ptr);
-        fixed (byte* src = m_pixels)
-        fixed (int* dst = destination)
+        FlipRgba(m_pixels, destination);
+    }
+
+    internal static void FlipRgba(ReadOnlySpan<int> source, Span<int> destination)
+    {
+        var keep = new Vector<int>(unchecked((int)0xff00ff00));
+        var red = new Vector<int>(255);
+        var blue = new Vector<int>(0xff0000);
+        for (var y = 0; y < Height; y++)
         {
-            for (var y = 0; y < Height; y++)
+            var row = source.Slice((Height - 1 - y) * Width, Width);
+            var dest = destination.Slice(y * Width, Width);
+            for (var x = 0; x < Width; x += Vector<int>.Count)
             {
-                var srcRow = (Height - 1 - y) * Width;
-                var dstRow = y * Width;
-                for (var x = 0; x < Width; x++)
-                {
-                    var s = (srcRow + x) * 4;
-                    dst[dstRow + x] = src[s + 2] | (src[s + 1] << 8) | (src[s] << 16) | (src[s + 3] << 24);
-                }
+                var v = new Vector<int>(row[x..]);
+                ((v & keep) | ((v & red) << 16) | ((v & blue) >> 16)).CopyTo(dest[x..]);
             }
         }
     }
@@ -318,7 +370,7 @@ internal sealed class GlDevice : IDisposable
         {
             // Context may already be gone.
         }
-        m_window.Dispose();
+        m_window?.Dispose();
         Gl.Dispose();
     }
 

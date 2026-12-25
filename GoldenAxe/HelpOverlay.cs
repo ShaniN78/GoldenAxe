@@ -28,6 +28,7 @@ internal sealed class HelpOverlay
         body.Children.Add(Line("F6  -  Toggle Lighting & VFX (Live 3D and HD Modern)"));
         body.Children.Add(Line("F7  -  Live 3D Camera Tuner (I/K pitch, J/L yaw, U/O scale, Y/H foot Y, R reset)"));
         body.Children.Add(Line("F8  -  Toggle Stage 1 full 3D wilderness / burning village (Live 3D)"));
+        body.Children.Add(Line("F10  -  Cycle Low / Balanced / High quality     F11  -  Toggle FPS and GPU"));
         body.Children.Add(Line(OperatingSystem.IsMacOS()
             ? "Cmd+Enter  -  Toggle Fullscreen"
             : "Alt+Enter  -  Toggle Fullscreen"));
@@ -57,7 +58,7 @@ internal sealed class HelpOverlay
             VerticalAlignment = VerticalAlignment.Center,
             IsVisible = false,
             IsHitTestVisible = false,
-            Child = body
+            Child = new Viewbox { Child = body, StretchDirection = StretchDirection.DownOnly }
         };
 
         m_toast = new TextBlock

@@ -2,6 +2,7 @@
 // Anyone is free to copy, modify, use, compile, or distribute this software,
 // for any purpose. The software is provided as is, without warranty of any kind.
 
+using System;
 using System.IO;
 using System.IO.Compression;
 using Newtonsoft.Json;
@@ -13,12 +14,13 @@ namespace GoldenAxe;
 /// </summary>
 internal static class ArcadeJson
 {
-    internal static bool Exists(string path) => File.Exists(path + ".br") || File.Exists(path);
+    internal static bool Exists(string path) => !OperatingSystem.IsBrowser() && File.Exists(path + ".br") || File.Exists(path);
 
     internal static T Read<T>(string path)
     {
         var packed = path + ".br";
-        using Stream stream = File.Exists(packed)
+        // Browser/pack.py expands Brotli files before embedding them.
+        using Stream stream = !OperatingSystem.IsBrowser() && File.Exists(packed)
             ? new BrotliStream(File.OpenRead(packed), CompressionMode.Decompress)
             : File.OpenRead(path);
         using var text = new StreamReader(stream);

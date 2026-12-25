@@ -26,7 +26,11 @@ internal static partial class MixamoAnimator
         }
 
         if (HasBakedClips(model) && TryPlayBaked(armature, model, actor, clip, normalized, previousClip, previousWeight, tick))
+        {
+            if (clip is Live3DClip.Idle or Live3DClip.Walk && Math.Abs(actor.Y - actor.Ground) < 0.01)
+                SettleBoots(instance, model);
             return;
+        }
 
         if (model.Dragon)
         {
@@ -61,6 +65,42 @@ internal static partial class MixamoAnimator
             ApplyBiped(armature, actor, clip, normalized, tick);
             RefreshArmature(armature);
         }
+    }
+
+    // Anchor only the supporting boot. Preserve the lifted foot, the authored
+    // stride and all airborne poses. A small cap keeps unusual rigs safe.
+    private static void SettleBoots(SceneInstance instance, GltfModel model)
+    {
+        if (model.SoleVertices.Length == 0)
+            return;
+        var bones = SkinMatrices(instance);
+        var low = float.PositiveInfinity;
+        foreach (var (p, index) in model.SoleVertices)
+        {
+            var pos = index * 3;
+            var height = 0f;
+            for (var i = index * 4; i < index * 4 + 4; i++)
+            {
+                var weight = p.Weights[i];
+                if (weight <= 0 || (uint)p.Joints[i] >= (uint)bones.Count)
+                    continue;
+                var bone = bones[p.Joints[i]];
+                height += weight * (p.Positions[pos] * bone.M12 + p.Positions[pos + 1] * bone.M22
+                    + p.Positions[pos + 2] * bone.M32 + bone.M42);
+            }
+            low = Math.Min(low, height);
+        }
+        if (!float.IsFinite(low) || Math.Abs(low) < 0.0001f)
+            return;
+        var hips = FindNode(instance.Armature, "mixamorig:Hips");
+        if (hips == null)
+            return;
+        var limit = model.Height * 0.02f;
+        var delta = Vector3.UnitY * Math.Clamp(-low, -limit, limit);
+        if (hips.VisualParent != null && Matrix4x4.Invert(hips.VisualParent.ModelMatrix, out var inverse))
+            delta = Vector3.TransformNormal(delta, inverse);
+        hips.LocalMatrix *= Matrix4x4.CreateTranslation(delta);
+        RefreshArmature(instance.Armature);
     }
 
     public static IReadOnlyList<Matrix4x4> SkinMatrices(SceneInstance instance)
@@ -110,7 +150,7 @@ internal static partial class MixamoAnimator
             var centroid = JointCentroid(model, bones, joint);
             if (centroid == Vector3.Zero)
                 continue;
-            var dist = Vector3.Distance(centroid, mid);
+            var dist = Vector3.DistanceSquared(centroid, mid);
             if (dist >= best)
                 continue;
             best = dist;
@@ -145,6 +185,13 @@ internal static partial class MixamoAnimator
 
     private static Vector3 JointCentroid(GltfModel model, IReadOnlyList<Matrix4x4> bones, int joint)
     {
+        if ((uint)joint < (uint)model.JointCentroids.Length)
+        {
+            var sum = Vector4.Zero;
+            foreach (var (bone, contribution) in model.JointCentroids[joint])
+                sum += Vector4.Transform(contribution, (uint)bone < (uint)bones.Count ? bones[bone] : Matrix4x4.Identity);
+            return new Vector3(sum.X, sum.Y, sum.Z);
+        }
         double x = 0, y = 0, z = 0;
         var n = 0;
         var packed = model.JointPalmVerts != null && (uint)joint < (uint)model.JointPalmVerts.Length

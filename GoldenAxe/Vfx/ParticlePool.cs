@@ -29,6 +29,17 @@ internal sealed class ParticlePool
         m_live = 0;
     }
 
+    public void Scroll(float dx, float dy)
+    {
+        if (dx == 0 && dy == 0)
+            return;
+        for (var i = 0; i < m_live; i++)
+        {
+            m_items[i].X += dx;
+            m_items[i].Y += dy;
+        }
+    }
+
     public bool TrySpawn(in Particle particle)
     {
         if (m_live >= m_items.Length)

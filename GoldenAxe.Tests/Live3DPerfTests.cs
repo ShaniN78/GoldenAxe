@@ -10,8 +10,9 @@ namespace GoldenAxe.Tests;
 
 public class Live3DPerfTests
 {
-    [Test]
-    public void PalmCacheKeepsWeaponSocketsCheap()
+    [TestCase(false)]
+    [TestCase(true, Explicit = true, Category = "HardwareTiming")]
+    public void PalmCacheKeepsWeaponSocketsCheap(bool checkTiming)
     {
         var catalog = Assets3DCatalog.CreateDefault();
         var models = new GltfModelCache(catalog);
@@ -35,6 +36,10 @@ public class Live3DPerfTests
         var instance = instances[actor.Id];
         MixamoAnimator.Pose(instance, ido, actor, Live3DClip.Idle, 0, null, 0, snapshot.TickCount);
 
+        var palm = MixamoAnimator.PalmWorld(ido, instance, "mixamorig:RightHand", "mixamorig:RightHandMiddle4");
+        Assert.That(float.IsFinite(palm.LengthSquared()), Is.True);
+        if (!checkTiming)
+            return;
         var watch = Stopwatch.StartNew();
         const int iters = 40;
         for (var i = 0; i < iters; i++)
@@ -44,8 +49,9 @@ public class Live3DPerfTests
             "cached palm centroids must stay well under a millisecond so slash trails cannot stall audio");
     }
 
-    [Test]
-    public void GpuPoseSkipsCpuSkinningAndReusesScratch()
+    [TestCase(false)]
+    [TestCase(true, Explicit = true, Category = "HardwareTiming")]
+    public void GpuPoseSkipsCpuSkinningAndReusesScratch(bool checkTiming)
     {
         var catalog = Assets3DCatalog.CreateDefault();
         var models = new GltfModelCache(catalog);
@@ -85,8 +91,9 @@ public class Live3DPerfTests
             PoseAll(false);
         watch.Stop();
         var alloc = (GC.GetAllocatedBytesForCurrentThread() - before) / frames;
-        Assert.That(watch.Elapsed.TotalMilliseconds / frames, Is.LessThan(20),
-            "GPU-path posing for a busy combat cast must leave room for a 60 Hz audio tick");
+        if (checkTiming)
+            Assert.That(watch.Elapsed.TotalMilliseconds / frames, Is.LessThan(20),
+                "GPU-path posing time exceeded the reference-machine budget");
         Assert.That(alloc, Is.LessThan(4_000_000),
             "reusable pose scratch must keep per-frame allocations far below the old 7 MB skinning spike");
     }
@@ -112,8 +119,7 @@ public class Live3DPerfTests
         var dest = new int[GlDevice.Width * GlDevice.Height];
         Assert.That(presenter.Present(classic, log, game, dest), Is.True, presenter.FallbackReason);
         Assert.That(presenter.FrameHasActorPixels, Is.True);
-        Directory.CreateDirectory("/opt/cursor/artifacts");
-        SaveBgra("/opt/cursor/artifacts/live3d_perf_verify.png", dest, GlDevice.Width, GlDevice.Height);
+        SaveBgra(TestArtifacts.Output("live3d_perf_verify.png"), dest, GlDevice.Width, GlDevice.Height);
         presenter.Dispose();
     }
 
@@ -143,7 +149,7 @@ public class Live3DPerfTests
         Marshal.Copy(pixels, 0, bitmap.GetPixels(), pixels.Length);
         using var image = SKImage.FromBitmap(bitmap);
         using var data = image.Encode(SKEncodedImageFormat.Png, 90);
-        using var stream = File.OpenWrite(path);
+        using var stream = File.Create(path);
         data.SaveTo(stream);
     }
 }

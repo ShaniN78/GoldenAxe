@@ -283,15 +283,13 @@ public class Live3DIdoPoseFidelityTests
         Assert.That(AnimationDriver.SelectClip(rider, mount.Character.Moves), Is.EqualTo(Live3DClip.Ride));
     }
 
-    [Test]
+    [Test, Explicit("Generate Live 3D screenshot sheets under the NUnit work directory.")]
     public void WritePoseFidelityVerificationPngs()
     {
         Live3DCameraTuner.Reset();
-        Directory.CreateDirectory("/opt/cursor/artifacts");
-        Directory.CreateDirectory("/tmp/pose_fidelity");
         var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
 
-        WriteIdoSheet(data, "/opt/cursor/artifacts/ido_hd_vs_3d_locomotion.png",
+        WriteIdoSheet(data, TestArtifacts.Output("ido_hd_vs_3d_locomotion.png"),
             "HD Ido locomotion", "Live 3D Ido",
             [
                 ("Idle", 14, g => { }),
@@ -318,7 +316,7 @@ public class Live3DIdoPoseFidelityTests
                 })
             ]);
 
-        WriteIdoSheet(data, "/opt/cursor/artifacts/ido_hd_vs_3d_action_states.png",
+        WriteIdoSheet(data, TestArtifacts.Output("ido_hd_vs_3d_action_states.png"),
             "HD Ido action frames", "Live 3D Ido",
             [
                 ("Jump-Attack", 47, g =>
@@ -344,16 +342,16 @@ public class Live3DIdoPoseFidelityTests
             canvas.Clear(new SKColor(18, 16, 14));
             var idle = new Game(data);
             idle.Tick(default);
-            SavePresent(data, idle, "/tmp/pose_fidelity/ingame_idle.png");
-            DrawCrop(canvas, "/tmp/pose_fidelity/ingame_idle.png", 8, 8, 624, 432, 40, 300, 700, 480);
+            SavePresent(data, idle, TestArtifacts.Output("ingame_idle.png", "pose_fidelity"));
+            DrawCrop(canvas, TestArtifacts.Output("ingame_idle.png", "pose_fidelity"), 8, 8, 624, 432, 40, 300, 700, 480);
 
             var run = new Game(data);
             run.Tick(default);
             run.Hero.SetState(FighterState.RunningToPosition, Moves.Ax.Run);
-            SavePresent(data, run, "/tmp/pose_fidelity/ingame_run.png");
-            DrawCrop(canvas, "/tmp/pose_fidelity/ingame_run.png", 648, 8, 624, 432, 40, 300, 700, 480);
+            SavePresent(data, run, TestArtifacts.Output("ingame_run.png", "pose_fidelity"));
+            DrawCrop(canvas, TestArtifacts.Output("ingame_run.png", "pose_fidelity"), 648, 8, 624, 432, 40, 300, 700, 480);
         }
-        SaveBitmap(ingame, "/opt/cursor/artifacts/ido_ingame_idle_and_run.png");
+        SaveBitmap(ingame, TestArtifacts.Output("ido_ingame_idle_and_run.png"));
 
         using var regression = new SKBitmap(1280, 448, SKColorType.Bgra8888, SKAlphaType.Opaque);
         using (var canvas = new SKCanvas(regression))
@@ -362,8 +360,8 @@ public class Live3DIdoPoseFidelityTests
             var camp = new Game(data, startInCamp: true);
             for (var i = 0; i < 8; i++)
                 camp.Tick(default);
-            SavePresent(data, camp, "/tmp/pose_fidelity/sleep.png");
-            DrawCrop(canvas, "/tmp/pose_fidelity/sleep.png", 8, 8, 624, 432, 180, 280, 900, 560);
+            SavePresent(data, camp, TestArtifacts.Output("sleep.png", "pose_fidelity"));
+            DrawCrop(canvas, TestArtifacts.Output("sleep.png", "pose_fidelity"), 8, 8, 624, 432, 180, 280, 900, 560);
 
             var smash = new Game(data);
             smash.Hero.X -= 36;
@@ -375,17 +373,17 @@ public class Live3DIdoPoseFidelityTests
             while (brother.Animation.Index < hammer[2])
                 brother.Animation.Tick();
             smash.Actors.RemoveAll(a => a.Kind == ActorKind.Villager);
-            SavePresent(data, smash, "/tmp/pose_fidelity/boss.png");
-            DrawCrop(canvas, "/tmp/pose_fidelity/boss.png", 648, 8, 624, 432, 40, 280, 980, 560);
+            SavePresent(data, smash, TestArtifacts.Output("boss.png", "pose_fidelity"));
+            DrawCrop(canvas, TestArtifacts.Output("boss.png", "pose_fidelity"), 648, 8, 624, 432, 40, 280, 980, 560);
         }
-        SaveBitmap(regression, "/opt/cursor/artifacts/regression_sleep_and_boss.png");
+        SaveBitmap(regression, TestArtifacts.Output("regression_sleep_and_boss.png"));
 
         WriteVillagerMountSheet(data);
-        Assert.That(File.Exists("/opt/cursor/artifacts/ido_hd_vs_3d_locomotion.png"), Is.True);
-        Assert.That(File.Exists("/opt/cursor/artifacts/ido_hd_vs_3d_action_states.png"), Is.True);
-        Assert.That(File.Exists("/opt/cursor/artifacts/ido_ingame_idle_and_run.png"), Is.True);
-        Assert.That(File.Exists("/opt/cursor/artifacts/regression_sleep_and_boss.png"), Is.True);
-        Assert.That(File.Exists("/opt/cursor/artifacts/villagers_and_mounts_fidelity.png"), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("ido_hd_vs_3d_locomotion.png")), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("ido_hd_vs_3d_action_states.png")), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("ido_ingame_idle_and_run.png")), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("regression_sleep_and_boss.png")), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("villagers_and_mounts_fidelity.png")), Is.True);
     }
 
     private static void WriteIdoSheet(ArcadeData data, string dest, string top, string bottom,
@@ -402,7 +400,7 @@ public class Live3DIdoPoseFidelityTests
             var game = new Game(data);
             game.Tick(default);
             frames[i].Setup(game);
-            var path = $"/tmp/pose_fidelity/ido_{frames[i].Label}.png";
+            var path = TestArtifacts.Output($"ido_{frames[i].Label}.png", "pose_fidelity");
             SavePresent(data, game, path);
             DrawHdFrame(canvas, frames[i].Hd, 12 + i * 250, 44, 236, 300);
             DrawCrop(canvas, path, 12 + i * 250, 388, 236, 300, 50, 350, 330, 460);
@@ -424,7 +422,7 @@ public class Live3DIdoPoseFidelityTests
         for (var tick = 0; tick < 140; tick++)
             opening.Tick(default);
         opening.Actors.RemoveAll(a => a.Palette == 0x18);
-        SavePresent(data, opening, "/tmp/pose_fidelity/cry.png");
+        SavePresent(data, opening, TestArtifacts.Output("cry.png", "pose_fidelity"));
 
         var village = new ArcadeData(ArcadeData.AssetDirectory, 1);
         var crowd = new Game(village);
@@ -438,7 +436,7 @@ public class Live3DIdoPoseFidelityTests
         fleer.X = crowd.Hero.X + 40;
         fleer.Z = crowd.Hero.Z;
         fleer.Y = crowd.Ground(fleer.X, fleer.Z);
-        SavePresent(village, crowd, "/tmp/pose_fidelity/flee.png");
+        SavePresent(village, crowd, TestArtifacts.Output("flee.png", "pose_fidelity"));
 
         var mount = new Game(data);
         var chicken = mount.Add(ActorKind.Chicken, mount.Character.MountedMoves, 0x23, 99, mount.Hero.X, mount.Hero.Z);
@@ -447,7 +445,7 @@ public class Live3DIdoPoseFidelityTests
         mount.Hero.Mount = chicken;
         chicken.SetState(FighterState.Attacking, mount.Character.MountedMoves.Attacks[0], attack: true);
         chicken.Animation.Seek(2);
-        SavePresent(data, mount, "/tmp/pose_fidelity/chicken.png");
+        SavePresent(data, mount, TestArtifacts.Output("chicken.png", "pose_fidelity"));
 
         var dragonGame = new Game(data);
         var dragon = dragonGame.Add(ActorKind.BlueDragon, dragonGame.Character.DragonMoves, 0x43, 99, dragonGame.Hero.X, dragonGame.Hero.Z);
@@ -456,23 +454,23 @@ public class Live3DIdoPoseFidelityTests
         dragonGame.Hero.Mount = dragon;
         dragon.SetState(FighterState.Attacking, dragonGame.Character.DragonMoves.Attacks[0], attack: true);
         dragon.Animation.Seek(Math.Min(5, dragon.Animation.Steps.Length - 1));
-        SavePresent(data, dragonGame, "/tmp/pose_fidelity/dragon.png");
+        SavePresent(data, dragonGame, TestArtifacts.Output("dragon.png", "pose_fidelity"));
 
         DrawArcadeFrame(canvas, data, 610, 0x42, 20, 48, 280, 300);
         DrawArcadeFrame(canvas, data, 477, 0x4d, 330, 48, 280, 300);
         DrawArcadeFrame(canvas, data, 197, 0x23, 640, 48, 280, 300);
         DrawArcadeFrame(canvas, data, 630, 0x43, 960, 48, 280, 300);
 
-        DrawCrop(canvas, "/tmp/pose_fidelity/cry.png", 20, 388, 280, 300, 700, 400, 380, 400);
-        DrawCrop(canvas, "/tmp/pose_fidelity/flee.png", 330, 388, 280, 300, 300, 340, 420, 420);
-        DrawCrop(canvas, "/tmp/pose_fidelity/chicken.png", 640, 388, 280, 300, 140, 300, 560, 460);
-        DrawCrop(canvas, "/tmp/pose_fidelity/dragon.png", 960, 388, 280, 300, 20, 280, 640, 480);
+        DrawCrop(canvas, TestArtifacts.Output("cry.png", "pose_fidelity"), 20, 388, 280, 300, 700, 400, 380, 400);
+        DrawCrop(canvas, TestArtifacts.Output("flee.png", "pose_fidelity"), 330, 388, 280, 300, 300, 340, 420, 420);
+        DrawCrop(canvas, TestArtifacts.Output("chicken.png", "pose_fidelity"), 640, 388, 280, 300, 140, 300, 560, 460);
+        DrawCrop(canvas, TestArtifacts.Output("dragon.png", "pose_fidelity"), 960, 388, 280, 300, 20, 280, 640, 480);
 
         canvas.DrawText("Crying villager", 24, 708, paint);
         canvas.DrawText("Fleeing villager", 334, 708, paint);
         canvas.DrawText("Chicken tail-whip", 644, 708, paint);
         canvas.DrawText("Dragon fire-breath", 964, 708, paint);
-        SaveBitmap(sheet, "/opt/cursor/artifacts/villagers_and_mounts_fidelity.png");
+        SaveBitmap(sheet, TestArtifacts.Output("villagers_and_mounts_fidelity.png"));
     }
 
     private readonly record struct Joints(

@@ -1,5 +1,7 @@
 *
 !GoldenAxe/
+GoldenAxe/Assets/3D/
+GoldenAxe/Assets/HD/
 !Browser/
 **/bin/
 **/obj/

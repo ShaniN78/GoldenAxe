@@ -28,7 +28,6 @@ internal sealed class Assets3DCatalog
 {
     private static readonly long ReloadIntervalTicks = Stopwatch.Frequency * 7 / 4;
     private readonly string[] m_roots;
-    private readonly Dictionary<string, CacheEntry> m_files = new(StringComparer.OrdinalIgnoreCase);
     private List<Actor3DBinding> m_actors = [];
     private long m_nextDiskCheck;
     private long m_manifestStamp = long.MinValue;
@@ -90,28 +89,37 @@ internal sealed class Assets3DCatalog
 
     public string TryResolveModel(string relative)
     {
-        MaybeReload();
-        if (string.IsNullOrWhiteSpace(relative) || relative.Contains("..", StringComparison.Ordinal))
-            return null;
+        foreach (var path in CandidatePaths(relative))
+            return path;
+        return null;
+    }
+
+    // The model cache retains decoded data. Keeping every GLB as well costs
+    // another copy of all embedded images and geometry for the game's lifetime.
+    internal IEnumerable<string> CandidatePaths(string relative)
+    {
+        if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative)
+            || relative.Contains("..", StringComparison.Ordinal))
+            yield break;
         foreach (var root in m_roots)
         {
             var path = Path.Combine(root, relative);
             if (File.Exists(path))
-                return path;
+                yield return path;
         }
-        return CachedPath(relative);
     }
 
     public byte[] TryReadModel(string relative)
     {
-        var path = TryResolveModel(relative);
-        if (path == null)
-            return null;
-        if (m_files.TryGetValue(path, out var cached) && cached.Bytes != null)
-            return cached.Bytes;
-        var bytes = File.ReadAllBytes(path);
-        m_files[path] = new CacheEntry(bytes, File.GetLastWriteTimeUtc(path).Ticks);
-        return bytes;
+        foreach (var path in CandidatePaths(relative))
+        {
+            try { return File.ReadAllBytes(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Debug.WriteLine($"Skipping unreadable model {path}: {ex.Message}");
+            }
+        }
+        return null;
     }
 
     public float[] TintFor(Actor3DBinding binding, int palette, bool stone = false)
@@ -139,16 +147,6 @@ internal sealed class Assets3DCatalog
         return 0;
     }
 
-    private string CachedPath(string relative)
-    {
-        foreach (var pair in m_files)
-        {
-            if (pair.Key.EndsWith(relative, StringComparison.OrdinalIgnoreCase) && pair.Value.Bytes != null)
-                return pair.Key;
-        }
-        return null;
-    }
-
     private void MaybeReload()
     {
         var now = Stopwatch.GetTimestamp();
@@ -165,18 +163,22 @@ internal sealed class Assets3DCatalog
             var path = Path.Combine(root, "manifest.json");
             if (!File.Exists(path))
                 continue;
-            var stamp = File.GetLastWriteTimeUtc(path).Ticks;
-            if (!force && stamp == m_manifestStamp)
-                return;
             try
             {
-                m_actors = Parse(File.ReadAllText(path));
+                var stamp = File.GetLastWriteTimeUtc(path).Ticks;
+                if (!force && stamp == m_manifestStamp)
+                    return;
+                var actors = Parse(File.ReadAllText(path));
+                if (actors.Count == 0)
+                    continue;
+                m_actors = actors;
                 m_manifestStamp = stamp;
                 return;
             }
-            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException
+                                       or InvalidOperationException or KeyNotFoundException or FormatException)
             {
-                return;
+                Debug.WriteLine($"Skipping invalid manifest {path}: {ex.Message}");
             }
         }
     }
@@ -253,6 +255,4 @@ internal sealed class Assets3DCatalog
             return null;
         }
     }
-
-    private readonly record struct CacheEntry(byte[] Bytes, long Stamp);
 }

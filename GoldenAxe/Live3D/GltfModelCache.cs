@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Numerics;
 using SharpGLTF.Runtime;
@@ -29,6 +30,8 @@ internal sealed class GltfPrimitive
     public bool AlphaBlend;
     public bool AlphaMask;
     public float AlphaCutoff = 0.5f;
+    public Vector3? GripPoint;
+    public float? MinX;
 }
 
 internal sealed class GltfModel
@@ -48,6 +51,8 @@ internal sealed class GltfModel
     public bool FacesPlusZ => Mixamo || Dragon || Skinned;
     /// <summary>Vertices whose skin weight on each joint is at least 0.45, packed as (primitiveIndex, vertexIndex).</summary>
     public int[][] JointPalmVerts = [];
+    public (int Bone, Vector4 WeightedPosition)[][] JointCentroids = [];
+    public (GltfPrimitive Primitive, int Index)[] SoleVertices = [];
 }
 
 /// <summary>Loads rigged GLB files once and keeps CPU mesh + runtime templates in memory.</summary>
@@ -55,10 +60,13 @@ internal sealed class GltfModelCache
 {
     private readonly Assets3DCatalog m_catalog;
     private readonly Dictionary<string, GltfModel> m_models = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> m_missing = new(StringComparer.OrdinalIgnoreCase);
+    private readonly GltfTextureCache m_images = new();
 
     public GltfModelCache(Assets3DCatalog catalog) => m_catalog = catalog;
 
     internal IEnumerable<GltfModel> Loaded => m_models.Values;
+    internal bool IsLoaded(string path) => !string.IsNullOrEmpty(path) && m_models.ContainsKey(path);
 
     public GltfModel TryLoad(string relative)
     {
@@ -66,20 +74,38 @@ internal sealed class GltfModelCache
             return null;
         if (m_models.TryGetValue(relative, out var cached))
             return cached;
-        var bytes = m_catalog.TryReadModel(relative);
-        if (bytes == null)
+        if (m_missing.Contains(relative))
             return null;
-        using var stream = new MemoryStream(bytes, writable: false);
-        var root = ModelRoot.ReadGLB(stream);
-        var model = Decode(relative, root);
-        var height = m_catalog.HeightFor(relative);
-        if (height > 0 && model.Height > 0.01f)
-            model.Scale = height / model.Height;
-        m_models[relative] = model;
-        return model;
+        foreach (var path in m_catalog.CandidatePaths(relative))
+        {
+            try
+            {
+                using var stream = File.OpenRead(path);
+                var root = ModelRoot.ReadGLB(stream);
+                var color = root.LogicalMaterials.Count == 1 ? m_images.TryBaseColor(m_catalog, relative) : null;
+                var model = Decode(relative, root, m_images, color);
+                if (model.Primitives.Count == 0)
+                    continue;
+                var height = m_catalog.HeightFor(relative);
+                if (height > 0 && model.Height > 0.01f)
+                    model.Scale = height / model.Height;
+                m_models[relative] = model;
+                return model;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+            {
+                // A malformed local GLB must not prevent loading the bundled copy.
+                Debug.WriteLine($"Skipping invalid model {path}: {ex.Message}");
+            }
+        }
+        m_missing.Add(relative);
+        return null;
     }
 
-    internal static GltfModel Decode(string path, ModelRoot root)
+    internal static GltfModel Decode(string path, ModelRoot root) =>
+        Decode(path, root, new GltfTextureCache(), null);
+
+    private static GltfModel Decode(string path, ModelRoot root, GltfTextureCache images, GltfTexture color)
     {
         var model = new GltfModel { Path = path, Template = SceneTemplate.Create(root.DefaultScene) };
         foreach (var animation in root.LogicalAnimations)
@@ -121,10 +147,10 @@ internal sealed class GltfModelCache
                     Joints = new int[positions.Count * 4],
                     Weights = new float[positions.Count * 4],
                     BaseColor = ReadColor(primitive.Material),
-                    BaseColorTexture = ReadTexture(primitive.Material, "BaseColor") ?? GltfTexture.White,
-                    NormalTexture = ReadTexture(primitive.Material, "Normal") ?? GltfTexture.FlatNormal,
-                    MetallicRoughnessTexture = ReadTexture(primitive.Material, "MetallicRoughness") ?? GltfTexture.DefaultMetalRough,
-                    EmissiveTexture = ReadTexture(primitive.Material, "Emissive"),
+                    BaseColorTexture = color ?? ReadTexture(images, primitive.Material, "BaseColor") ?? GltfTexture.White,
+                    NormalTexture = ReadTexture(images, primitive.Material, "Normal") ?? GltfTexture.FlatNormal,
+                    MetallicRoughnessTexture = ReadTexture(images, primitive.Material, "MetallicRoughness") ?? GltfTexture.DefaultMetalRough,
+                    EmissiveTexture = ReadTexture(images, primitive.Material, "Emissive"),
                     EmissiveFactor = ReadEmissiveFactor(primitive.Material),
                     EmissiveStrength = ReadFactor(primitive.Material, "Emissive", "EmissiveStrength", 1f),
                     NormalScale = ReadFactor(primitive.Material, "Normal", "NormalScale", 1f),
@@ -183,7 +209,17 @@ internal sealed class GltfModelCache
         }
         if (maxY > minY)
             model.Height = maxY - Math.Min(0, minY);
-        BuildPalmCache(model);
+        if (model.Skinned)
+            BuildPalmCache(model);
+        if (model.Skinned && model.Mixamo)
+        {
+            var soles = new List<(GltfPrimitive, int)>();
+            foreach (var primitive in model.Primitives)
+                for (var i = 1; i < primitive.Positions.Length; i += 3)
+                    if (primitive.Positions[i] <= minY + model.Height * 0.02f)
+                        soles.Add((primitive, i / 3));
+            model.SoleVertices = soles.ToArray();
+        }
         return model;
     }
 
@@ -200,14 +236,17 @@ internal sealed class GltfModelCache
             var count = prim.Positions.Length / 3;
             for (var i = 0; i < count; i++)
             {
-                for (var joint = 0; joint < buckets.Length; joint++)
+                // Only four joints can influence this vertex. Combine repeated indices once.
+                var first = i * 4;
+                for (var k = first; k < first + 4; k++)
                 {
-                    var influence = 0f;
-                    for (var k = 0; k < 4; k++)
-                    {
-                        if (prim.Joints[i * 4 + k] == joint)
-                            influence += prim.Weights[i * 4 + k];
-                    }
+                    var joint = prim.Joints[k];
+                    if ((uint)joint >= (uint)buckets.Length || prim.Joints.AsSpan(first, k - first).Contains(joint))
+                        continue;
+                    var influence = prim.Weights[k];
+                    for (var j = k + 1; j < first + 4; j++)
+                        if (prim.Joints[j] == joint)
+                            influence += prim.Weights[j];
                     if (influence < 0.45f)
                         continue;
                     buckets[joint].Add(p);
@@ -216,8 +255,45 @@ internal sealed class GltfModelCache
             }
         }
         model.JointPalmVerts = new int[buckets.Length][];
+        model.JointCentroids = new (int, Vector4)[buckets.Length][];
         for (var j = 0; j < buckets.Length; j++)
+        {
             model.JointPalmVerts[j] = buckets[j].ToArray();
+            model.JointCentroids[j] = CentroidWeights(model, buckets[j]);
+        }
+    }
+
+    // Skinning is linear. Sum each joint's weighted contribution once so a palm
+    // query transforms a handful of vectors instead of revisiting all vertices.
+    private static (int, Vector4)[] CentroidWeights(GltfModel model, List<int> bucket)
+    {
+        if (bucket.Count == 0)
+            return [];
+        var totals = new Dictionary<int, Vector4>();
+        for (var i = 0; i < bucket.Count; i += 2)
+        {
+            var primitive = model.Primitives[bucket[i]];
+            var vertex = bucket[i + 1];
+            var pos = vertex * 3;
+            var source = new Vector4(primitive.Positions[pos], primitive.Positions[pos + 1], primitive.Positions[pos + 2], 1);
+            var first = vertex * 4;
+            var sum = 0f;
+            for (var k = first; k < first + 4; k++)
+                sum += Math.Max(0, primitive.Weights[k]);
+            for (var k = first; k < first + 4; k++)
+            {
+                var weight = primitive.Weights[k];
+                if (weight <= 0)
+                    continue;
+                var bone = primitive.Joints[k];
+                totals[bone] = totals.GetValueOrDefault(bone) + source * (weight / sum);
+            }
+        }
+        var result = new (int, Vector4)[totals.Count];
+        var index = 0;
+        foreach (var pair in totals)
+            result[index++] = (pair.Key, pair.Value / (bucket.Count / 2));
+        return result;
     }
 
     public static void Pose(SceneInstance instance, GltfModel model, string clip, float normalized, string previous, float previousWeight)
@@ -309,13 +385,13 @@ internal sealed class GltfModelCache
         return Vector3.Zero;
     }
 
-    private static GltfTexture ReadTexture(SharpGLTF.Schema2.Material material, string channelName)
+    private static GltfTexture ReadTexture(GltfTextureCache images, SharpGLTF.Schema2.Material material, string channelName)
     {
         var channel = material?.FindChannel(channelName);
         var image = channel?.Texture?.PrimaryImage;
         if (image == null)
             return null;
-        return GltfTexture.TryDecode(image.Content.Content.Span);
+        return images.Decode(image.Content.Content.Span);
     }
 
     private static float ReadFactor(SharpGLTF.Schema2.Material material, string channelName, string parameter, float fallback)

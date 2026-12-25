@@ -218,11 +218,10 @@ public class Live3DCombatFixTests
         }
     }
 
-    [Test]
+    [Test, Explicit("Generate Live 3D screenshot sheets under the NUnit work directory.")]
     public void WriteStage1VerificationPngsFromTheLive3DPipeline()
     {
         Live3DCameraTuner.Reset();
-        Directory.CreateDirectory("/opt/cursor/artifacts");
 
         var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
         var standing = new Game(data);
@@ -232,7 +231,7 @@ public class Live3DCombatFixTests
         standing.Tick(default);
         standing.Hero.Facing = 1;
         heninger.Facing = -1;
-        SavePresent(data, standing, "/opt/cursor/artifacts/stage1_new_defaults.png");
+        SavePresent(data, standing, TestArtifacts.Output("stage1_new_defaults.png"));
 
         var zsort = new Game(data);
         zsort.Hero.X = 4180;
@@ -245,7 +244,7 @@ public class Live3DCombatFixTests
         zsort.Tick(default);
         zsort.Hero.Facing = 1;
         back.Facing = -1;
-        SavePresent(data, zsort, "/opt/cursor/artifacts/stage1_zsort_foreground_over_background.png");
+        SavePresent(data, zsort, TestArtifacts.Output("stage1_zsort_foreground_over_background.png"));
 
         var corpseGame = new Game(data);
         corpseGame.Hero.X = 4218;
@@ -256,11 +255,11 @@ public class Live3DCombatFixTests
         corpse.SetState(FighterState.Down, Moves.Heninger.Collapse);
         corpseGame.Tick(default);
         corpseGame.Actors.RemoveAll(a => a.Kind == ActorKind.Villager);
-        SavePresent(data, corpseGame, "/opt/cursor/artifacts/stage1_dead_body_behind_ido.png");
+        SavePresent(data, corpseGame, TestArtifacts.Output("stage1_dead_body_behind_ido.png"));
 
-        Assert.That(File.Exists("/opt/cursor/artifacts/stage1_new_defaults.png"), Is.True);
-        Assert.That(File.Exists("/opt/cursor/artifacts/stage1_zsort_foreground_over_background.png"), Is.True);
-        Assert.That(File.Exists("/opt/cursor/artifacts/stage1_dead_body_behind_ido.png"), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("stage1_new_defaults.png")), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("stage1_zsort_foreground_over_background.png")), Is.True);
+        Assert.That(File.Exists(TestArtifacts.Output("stage1_dead_body_behind_ido.png")), Is.True);
     }
 
     [Test]

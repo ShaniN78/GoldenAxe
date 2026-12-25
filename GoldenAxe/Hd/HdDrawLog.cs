@@ -47,6 +47,13 @@ internal readonly record struct HdLayerStamp(
 /// <summary>The 16×16 HUD portrait block.</summary>
 internal readonly record struct HdPortraitStamp(string HeroKey, int Left, int Top, int Width, int Height);
 
+/// <summary>Classic rendering can query overrides without loading the desktop image decoder.</summary>
+internal interface IHdOverrides
+{
+    bool HasSpriteOverride(HdSpriteStamp stamp);
+    bool HasOverride(string key);
+}
+
 /// <summary>
 /// Optional side channel filled while the classic renderer draws.
 /// HD mode replays this list at 4×. When a catalog override exists, classic pixels for that stamp are skipped.
@@ -66,7 +73,7 @@ internal sealed class HdDrawLog
     public List<HdPortraitStamp> Portraits { get; } = new();
 
     /// <summary>Optional catalog used to skip classic pixels when an HD override exists.</summary>
-    public HdAssetCatalog Catalog { get; set; }
+    public IHdOverrides Catalog { get; set; }
 
     public bool HasPriorityMask { get; private set; }
     public byte[] PriorityMask { get; private set; }
@@ -77,17 +84,17 @@ internal sealed class HdDrawLog
     private byte[] m_hudBaseline;
     private byte[] m_gameplayBaseline;
 
-    public bool HasSpriteOverride(HdSpriteStamp stamp) => Catalog != null && Catalog.TrySprite(stamp) != null;
+    public bool HasSpriteOverride(HdSpriteStamp stamp) => Catalog?.HasSpriteOverride(stamp) == true;
 
-    public bool HasOverride(string key) => Catalog != null && Catalog.TryLoad(key) != null;
+    public bool HasOverride(string key) => Catalog?.HasOverride(key) == true;
 
     public bool HasLayerOverride(string name)
     {
         if (Catalog == null || string.IsNullOrEmpty(name))
             return false;
-        if (IsCamp && Catalog.TryLoad(HdAssetKeys.StageLayer(AreaIndex, true, name)) != null)
+        if (IsCamp && HasOverride(HdAssetKeys.StageLayer(AreaIndex, true, name)))
             return true;
-        return Catalog.TryLoad(HdAssetKeys.StageLayer(AreaIndex, false, name)) != null;
+        return HasOverride(HdAssetKeys.StageLayer(AreaIndex, false, name));
     }
 
     public void Clear()

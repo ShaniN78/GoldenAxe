@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 
 namespace GoldenAxe;
 
@@ -18,7 +19,9 @@ internal sealed class Software3DRasterizer
     private readonly Live3DActorDraw m_draw;
     private readonly int[] m_readback = new int[Width * Height];
     private readonly float[] m_depth = new float[Width * Height];
+    private Vertex[] m_projected = [];
     private LightingRig m_lighting;
+    private Game m_game;
 
     public Software3DRasterizer(Assets3DCatalog catalog, GltfModelCache models)
     {
@@ -54,6 +57,12 @@ internal sealed class Software3DRasterizer
 
     private void Render(SceneSnapshot snapshot, Game game)
     {
+        if (!ReferenceEquals(m_game, game))
+        {
+            m_draw.Reset();
+            m_driver.Reset();
+            m_game = game;
+        }
         Array.Clear(m_readback);
         Array.Fill(m_depth, float.NegativeInfinity);
         var visible = 0;
@@ -63,7 +72,9 @@ internal sealed class Software3DRasterizer
             if (m_catalog.TryBind(actor.Kind, actor.Palette, hero) != null)
                 visible++;
         }
-        var stride = visible >= 6 ? 3 : visible >= 3 ? 2 : 1;
+        // In crowds shade on a 2x2 grid, keeping every triangle. Dropping
+        // arbitrary indices used to leave holes through the fighters.
+        var stride = visible >= 3 ? 2 : 1;
         var bands = Live3DDepth.AssignBands(snapshot.Actors);
         foreach (var band in bands)
         {
@@ -76,7 +87,7 @@ internal sealed class Software3DRasterizer
             if (model == null)
                 continue;
             var moves = Live3DRenderer.MovesFor(actor, game);
-            var driven = m_driver.Drive(actor, moves);
+            var driven = m_driver.Drive(actor, moves, snapshot.TickCount);
             var previous = driven.WeightFromPrevious > 0 ? AnimationDriver.ClipName(m_driver.PreviousClip(actor.Id)) : null;
             var clay = binding.StonePalettes.Contains(actor.Palette);
             var stoneAmount = clay ? 1f : Live3DDefeat.StoneAmount(actor, snapshot.TickCount);
@@ -93,18 +104,22 @@ internal sealed class Software3DRasterizer
         var posed = m_draw.Pose(model, binding, actor, clip, time, previous, previousWeight, snapshot.TickCount, stoneAmount > 0.5f);
         var yaw = ObliqueCamera.ArtisticYaw(actor.Facing, model.FacesPlusZ)
             + Live3DMount.ExtraYaw(actor, snapshot);
+        var rotation = Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateRotationX(Live3DCameraTuner.PitchRadians);
+        var (footX, footY) = ObliqueCamera.Project(actor.X, actor.Z, actor.Y + Live3DCameraTuner.FootY,
+            snapshot.CameraX, snapshot.CameraY);
+        var origin = new Vector2((float)footX + snapshot.SceneShake.X, (float)footY + snapshot.SceneShake.Y);
         foreach (var primitive in posed)
         {
-            var step = primitive.Trail ? 3 : 3 * stride;
-            for (var i = 0; i < primitive.Source.Indices.Length; i += step)
+            var count = primitive.Positions.Length / 3;
+            if (m_projected.Length < count)
+                m_projected = new Vertex[count];
+            for (var i = 0; i < count; i++)
+                m_projected[i] = Project(actor, origin, primitive, i, rotation, band);
+            var indices = primitive.Source.Indices;
+            for (var i = 0; i < indices.Length; i += 3)
             {
-                var i0 = (int)primitive.Source.Indices[i];
-                var i1 = (int)primitive.Source.Indices[i + 1];
-                var i2 = (int)primitive.Source.Indices[i + 2];
-                var v0 = Project(actor, snapshot, primitive, i0, yaw, band);
-                var v1 = Project(actor, snapshot, primitive, i1, yaw, band);
-                var v2 = Project(actor, snapshot, primitive, i2, yaw, band);
-                Rasterize(v0, v1, v2, primitive, tint, stoneAmount, actor.Flash > 0);
+                Rasterize(m_projected[indices[i]], m_projected[indices[i + 1]], m_projected[indices[i + 2]],
+                    primitive, tint, stoneAmount, actor.Flash > 0, stride);
             }
         }
 
@@ -112,8 +127,8 @@ internal sealed class Software3DRasterizer
             DrawContactBlob(actor, snapshot);
     }
 
-    private static Vertex Project(ActorSnapshot actor, SceneSnapshot snapshot, PosedPrimitive primitive, int index,
-        float yaw, Live3DDepthBand band)
+    private static Vertex Project(in ActorSnapshot actor, Vector2 origin, PosedPrimitive primitive, int index,
+        in Matrix4x4 rotation, in Live3DDepthBand band)
     {
         var px = primitive.Positions[index * 3];
         var py = primitive.Positions[index * 3 + 1];
@@ -123,20 +138,19 @@ internal sealed class Software3DRasterizer
         var nz = primitive.Normals[index * 3 + 2];
         var u = primitive.Uvs != null && primitive.Uvs.Length > index * 2 + 1 ? primitive.Uvs[index * 2] : 0;
         var v = primitive.Uvs != null && primitive.Uvs.Length > index * 2 + 1 ? primitive.Uvs[index * 2 + 1] : 0;
-        ObliqueCamera.TransformModel(px, py, pz, yaw, Live3DCameraTuner.PitchRadians, Live3DCameraTuner.Scale,
-            out var rx, out var ryUp, out var rz);
-        var wx = (float)actor.X + rx;
-        var wz = (float)actor.Z + rz;
-        var wy = (float)actor.Y - ryUp + Live3DCameraTuner.FootY;
-        var (sx, sy) = ObliqueCamera.ProjectHero(actor.X, actor.Z, actor.Y, actor.Facing, px, py, pz, yaw,
-            snapshot.CameraX, snapshot.CameraY, snapshot.SceneShake.X, snapshot.SceneShake.Y);
+        var p = Vector3.TransformNormal(new Vector3(px, py, pz) * Live3DCameraTuner.Scale, rotation);
+        var wx = (float)actor.X + p.X;
+        var wz = (float)actor.Z + p.Z;
+        var wy = (float)actor.Y - p.Y + Live3DCameraTuner.FootY;
         var depth = Live3DDepth.CpuDepth(band, wz, (float)actor.Z);
-        ObliqueCamera.TransformNormal(nx, ny, nz, yaw, Live3DCameraTuner.PitchRadians, actor.Facing,
-            out var nnx, out var nny, out var nnz);
-        return new Vertex((float)sx * HdAssetKeys.Scale, (float)sy * HdAssetKeys.Scale, depth, nnx, nny, nnz, wx, wy, wz, rx, ryUp, rz, u, v);
+        var normal = Vector3.TransformNormal(new Vector3(nx, ny, nz), rotation);
+        if (normal.LengthSquared() > 1e-12f)
+            normal = Vector3.Normalize(normal);
+        return new Vertex((origin.X + p.X) * HdAssetKeys.Scale, (origin.Y - p.Y) * HdAssetKeys.Scale, depth,
+            normal.X, normal.Y, normal.Z, wx, wy, wz, p.X, p.Y, p.Z, u, v);
     }
 
-    private void Rasterize(Vertex a, Vertex b, Vertex c, PosedPrimitive primitive, float[] tint, float stoneAmount, bool flash)
+    private void Rasterize(in Vertex a, in Vertex b, in Vertex c, PosedPrimitive primitive, float[] tint, float stoneAmount, bool flash, int stride)
     {
         var minX = Math.Max(0, (int)MathF.Floor(Math.Min(a.X, Math.Min(b.X, c.X))));
         var maxX = Math.Min(Width - 1, (int)MathF.Ceiling(Math.Max(a.X, Math.Max(b.X, c.X))));
@@ -148,12 +162,17 @@ internal sealed class Software3DRasterizer
         if (Math.Abs(area) < 1e-5f)
             return;
         var inv = 1f / area;
-        for (var y = minY; y <= maxY; y++)
+        if (stride == 2)
         {
-            var py = y + 0.5f;
-            for (var x = minX; x <= maxX; x++)
+            minX &= ~1;
+            minY &= ~1;
+        }
+        for (var y = minY; y <= maxY; y += stride)
+        {
+            var py = y + 0.5f * stride;
+            for (var x = minX; x <= maxX; x += stride)
             {
-                var px = x + 0.5f;
+                var px = x + 0.5f * stride;
                 var w0 = Edge(b, c, px, py) * inv;
                 var w1 = Edge(c, a, px, py) * inv;
                 var w2 = Edge(a, b, px, py) * inv;
@@ -179,8 +198,8 @@ internal sealed class Software3DRasterizer
                     if (alpha <= 8)
                         continue;
                     m_depth[i] = depth;
-                    m_readback[i] = BlendTrail(m_readback[i],
-                        ToByte(primitive.BaseColor.X), ToByte(primitive.BaseColor.Y), ToByte(primitive.BaseColor.Z), alpha);
+                    StorePixel(i, stride, BlendTrail(m_readback[i],
+                        ToByte(primitive.BaseColor.X), ToByte(primitive.BaseColor.Y), ToByte(primitive.BaseColor.Z), alpha));
                     continue;
                 }
                 SampleAlbedo(primitive, u, v, tint, stoneAmount, out var albedoR, out var albedoG, out var albedoB);
@@ -196,9 +215,16 @@ internal sealed class Software3DRasterizer
                 }
                 Shade(nx, ny, nz, wx, wy, wz, albedoR, albedoG, albedoB, flash, metallic, roughness, out var r, out var g, out var bcol);
                 m_depth[i] = depth;
-                m_readback[i] = Pack(r, g, bcol, 255);
+                StorePixel(i, stride, Pack(r, g, bcol, 255));
             }
         }
+    }
+
+    private void StorePixel(int i, int stride, int color)
+    {
+        m_readback[i] = color;
+        if (stride == 2)
+            m_readback[i + 1] = m_readback[i + Width] = m_readback[i + Width + 1] = color;
     }
 
     private static void SampleAlbedo(PosedPrimitive primitive, float u, float v, float[] tint, float stoneAmount,
@@ -235,7 +261,7 @@ internal sealed class Software3DRasterizer
         primitive.MetallicRoughnessTexture.Sample(u, v, out _, out var g, out var b);
         roughness *= g;
         metallic *= b;
-        if (primitive.Metal)
+        if (primitive.ForceMetal)
         {
             metallic = Math.Max(metallic, 0.72f);
             roughness = Math.Min(roughness, 0.38f);
@@ -293,7 +319,7 @@ internal sealed class Software3DRasterizer
         b = ToByte(litB);
     }
 
-    private static float Edge(Vertex a, Vertex b, float x, float y) => (x - a.X) * (b.Y - a.Y) - (y - a.Y) * (b.X - a.X);
+    private static float Edge(in Vertex a, in Vertex b, float x, float y) => (x - a.X) * (b.Y - a.Y) - (y - a.Y) * (b.X - a.X);
 
     private static int ToByte(float value) => Math.Clamp((int)MathF.Round(value * 255f), 0, 255);
 
