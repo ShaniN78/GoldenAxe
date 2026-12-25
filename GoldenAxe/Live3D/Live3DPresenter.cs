@@ -80,6 +80,7 @@ internal sealed class Live3DPresenter : IDisposable
                 paths.Add(binding.Shield);
             }
             paths.AddRange(Enum.GetValues<Stage1PropKind>().Select(Stage1Environment3D.ModelPath));
+            paths.AddRange(CampEnvironment3D.ModelPaths());
             paths.AddRange([Stage1CliffRocks.WallModel, Stage1CliffRocks.EndModel,
                 Stage1Environment3D.PotionModel, Stage1Environment3D.FoodModel, CampScene3D.CampfireModel]);
             foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -179,7 +180,7 @@ internal sealed class Live3DPresenter : IDisposable
         {
             m_device.MakeCurrent();
             m_output = null;
-            if (Stage1Environment3D.IsActive(game))
+            if (Live3DWorld.IsActive(game))
             {
                 m_world.Prepare(classic, log, Lighting, game);
                 // Confirm coverage on the first frame of each new cast before bypassing readback.

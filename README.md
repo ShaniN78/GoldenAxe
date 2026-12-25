@@ -118,7 +118,7 @@ Press a key or any face button on a connected gamepad to start. At the skull, mo
 | Toggle fullscreen | Alt + Enter (Windows/Linux), Command + Return (Mac) | — |
 | Pause or resume | P | Start / Options |
 | Load the saved area | F9 | — |
-| Toggle Stage 1 3D environment | F8 | — |
+| Toggle Stage 1 / Camp 3D environment | F8 | — |
 | Cycle Live 3D quality | F10 | — |
 | Show FPS and GPU | F11 | — |
 | Return from hero selection to the title | Esc | Back / View / Create |

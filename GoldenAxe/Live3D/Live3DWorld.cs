@@ -1,0 +1,20 @@
+namespace GoldenAxe;
+
+/// <summary>Opaque Live 3D worlds that replace the 2D stage backdrop.</summary>
+internal static class Live3DWorld
+{
+    public static bool IsActive(Game game) =>
+        Stage1Environment3D.IsActive(game) || CampEnvironment3D.IsActive(game);
+
+    public static bool IsActive(SceneSnapshot snapshot) =>
+        Stage1Environment3D.IsActive(snapshot) || CampEnvironment3D.IsActive(snapshot);
+
+    public static float FloorY(Game game, SceneSnapshot snapshot)
+    {
+        if (CampEnvironment3D.IsActive(game) && game?.Hero != null)
+            return (float)game.Hero.Y;
+        if (CampEnvironment3D.IsActive(snapshot) && snapshot.Campfires.Count > 0)
+            return (float)snapshot.Campfires[0].Ground;
+        return Stage1Environment3D.FloorY;
+    }
+}

@@ -83,6 +83,8 @@ internal static class SceneExtractor
                 x += rest.X;
                 z += rest.Z;
                 y = game.Ground(x, z);
+                if (CampEnvironment3D.IsActive(game))
+                    y -= CampEnvironment3D.SleepLift(preview);
             }
             snapshot.Actors.Add(new ActorSnapshot(
                 actor.Id, actor.Kind, actor.Palette, state,

@@ -54,7 +54,7 @@ internal sealed class LightingRig
             return;
         }
 
-        Begin(Stage1Environment3D.MoodFor(game) ?? StageLighting.For(game.AreaIndex, game.IsCamp));
+        Begin(CampEnvironment3D.MoodFor(game) ?? Stage1Environment3D.MoodFor(game) ?? StageLighting.For(game.AreaIndex, game.IsCamp));
         var tick = game.TickCount;
         Stage1Environment3D.CollectLights(this, game);
 
@@ -63,8 +63,13 @@ internal sealed class LightingRig
             if (actor.IsGone)
                 continue;
             if (actor.Kind == ActorKind.Campfire)
-                TryAdd(Torch(actor.X, actor.Y - 12, actor.Z, tick, actor.Id,
-                    CampScene3D.CampfireLightIntensity, CampScene3D.CampfireLightRadius));
+            {
+                if (CampEnvironment3D.IsActive(game))
+                    TryAdd(CampEnvironment3D.CampfireLight(actor, tick));
+                else
+                    TryAdd(Torch(actor.X, actor.Y - 12, actor.Z, tick, actor.Id,
+                        CampScene3D.CampfireLightIntensity, CampScene3D.CampfireLightRadius));
+            }
             else if (actor.Kind == ActorKind.Flame)
                 TryAdd(Dragon(actor.X, actor.Y - 8, actor.Z, tick, actor.Id));
             else if (actor.IsMount && actor.FlameStarted)
