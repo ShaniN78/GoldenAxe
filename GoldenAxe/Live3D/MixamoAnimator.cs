@@ -309,6 +309,12 @@ internal static partial class MixamoAnimator
                 else
                     ApplyAttack(armature, actor, t, tick);
                 break;
+            case Live3DClip.Plunge:
+                if (IsIdo(actor))
+                    ApplyIdoPlunge(armature, actor, t);
+                else
+                    ApplyPlunge(armature, actor, t, tick);
+                break;
             case Live3DClip.Jump:
                 if (IsIdo(actor))
                     ApplyIdoJump(armature, actor, t, tick);
@@ -363,7 +369,7 @@ internal static partial class MixamoAnimator
                 break;
         }
 
-        var idoAimedGrip = IsIdo(actor) && clip is Live3DClip.Idle or Live3DClip.Jump or Live3DClip.GetUp or Live3DClip.Magic or Live3DClip.Run or Live3DClip.Walk or Live3DClip.Slash or Live3DClip.Hurt;
+        var idoAimedGrip = IsIdo(actor) && clip is Live3DClip.Idle or Live3DClip.Jump or Live3DClip.GetUp or Live3DClip.Magic or Live3DClip.Run or Live3DClip.Walk or Live3DClip.Slash or Live3DClip.Hurt or Live3DClip.Plunge;
         if (!idoAimedGrip && clip != Live3DClip.Sleep && actor.Kind is not (ActorKind.Thief or ActorKind.Chicken or ActorKind.Villager or ActorKind.King or ActorKind.Princess))
             AddRotation(armature, "mixamorig:RightHand", 0.28f, 0.04f, 0);
 
@@ -423,6 +429,8 @@ internal static partial class MixamoAnimator
             return ["Cry", "Sleep", "Idle"];
         if (Live3DDefeat.IsLying(actor) || clip == Live3DClip.Knockdown)
             return ["Sleep", "Hurt", "Idle"];
+        if (clip == Live3DClip.Plunge || AnimationDriver.IsHeroPlunge(actor))
+            return ["Plunge", "JumpAttack", "Jump"];
         if (clip == Live3DClip.Slash)
         {
             var style = AttackStyleFor(actor);
@@ -446,6 +454,11 @@ internal static partial class MixamoAnimator
     private static bool TryPlayBaked(ArmatureInstance armature, GltfModel model, ActorSnapshot actor, Live3DClip clip,
         float normalized, string previousClip, float previousWeight, int tick)
     {
+        // A missing Plunge clip must not play Idle or the forward JumpAttack; the
+        // procedural downward-stab pose is the safe fallback until v2 GLBs arrive.
+        if ((clip == Live3DClip.Plunge || AnimationDriver.IsHeroPlunge(actor)) && !model.ClipIndex.ContainsKey("Plunge"))
+            return false;
+
         var name = BakedClipName(model, actor, clip);
         if (!model.ClipIndex.ContainsKey(name))
             return false;
@@ -1798,6 +1811,31 @@ internal static partial class MixamoAnimator
         AimWrist(armature, "mixamorig:RightHand", "mixamorig:RightHandMiddle4", blade);
         _ = actor;
         _ = drive;
+    }
+
+    private static void ApplyIdoPlunge(ArmatureInstance armature, ActorSnapshot actor, float t)
+    {
+        ApplyIdoJumpAttack(armature, actor, t);
+        AddRotation(armature, "mixamorig:Hips", 0.20f, 0, 0);
+        AddRotation(armature, "mixamorig:Spine", 0.42f, 0.04f, 0);
+        AddRotation(armature, "mixamorig:Spine1", 0.18f, 0, 0);
+        AddRotation(armature, "mixamorig:Head", 0.24f, 0.02f, 0);
+        var hips = WorldPos(FindNode(armature, "mixamorig:Hips"));
+        var blade = Vector3.Normalize(new Vector3(0.06f, -0.90f, 0.28f));
+        SeatIdleGrip(armature, hips + new Vector3(-0.06f, 0.08f, 0.20f), blade);
+        AimWrist(armature, "mixamorig:RightHand", "mixamorig:RightHandMiddle4", blade);
+    }
+
+    private static void ApplyPlunge(ArmatureInstance armature, ActorSnapshot actor, float t, int tick)
+    {
+        ApplyAttack(armature, actor, t, tick);
+        AddRotation(armature, "mixamorig:Hips", 0.16f, 0, 0);
+        AddRotation(armature, "mixamorig:Spine", 0.40f, 0, 0);
+        AddRotation(armature, "mixamorig:Spine1", 0.16f, 0, 0);
+        AddRotation(armature, "mixamorig:Head", 0.20f, 0, 0);
+        AddRotation(armature, "mixamorig:RightArm", 0.55f, 0.10f, -0.20f);
+        AddRotation(armature, "mixamorig:RightForeArm", 0.25f, 0, 0);
+        AddRotation(armature, "mixamorig:LeftArm", 0.40f, -0.08f, 0.18f);
     }
 
     private static void ApplyIdoMagic(ArmatureInstance armature, int tick)
