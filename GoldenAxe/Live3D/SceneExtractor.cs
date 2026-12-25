@@ -30,6 +30,13 @@ internal static class SceneExtractor
                 snapshot.Pickups.Add(new PickupSnapshot(actor.Id, actor.Kind, actor.X, actor.Z, actor.Y, ground, drawY));
                 continue;
             }
+            if (CampScene3D.IsCampfire(actor.Kind))
+            {
+                if (actor.IsGone || snapshot.Campfires.Exists(f => f.Id == actor.Id))
+                    continue;
+                snapshot.Campfires.Add(CampScene3D.FromActor(actor, game));
+                continue;
+            }
             if (actor.State == FighterState.Gone || !Live3DDefeat.ArcadeVisible(actor, game.TickCount))
                 continue;
             var steps = actor.Animation.Steps;
@@ -62,6 +69,20 @@ internal static class SceneExtractor
                 y -= lift;
                 if (actor.State != FighterState.Magic)
                     state = mount.State;
+            }
+            if (game.IsCamp && actor.Kind == ActorKind.Hero)
+            {
+                var preview = new ActorSnapshot(
+                    actor.Id, actor.Kind, actor.Palette, state,
+                    x, z, y, game.Ground(x, z), facing,
+                    actor.Animation.Address, actor.Animation.Index, actor.Animation.StepTicks,
+                    actor.Animation.ScriptTicks, durations,
+                    actor.Animation.Current?.Body ?? [0, 0, 0, 0],
+                    actor.Flash, true, -1, 0, 0, 0, 0);
+                var rest = CampScene3D.HeroRenderOffset(preview);
+                x += rest.X;
+                z += rest.Z;
+                y = game.Ground(x, z);
             }
             snapshot.Actors.Add(new ActorSnapshot(
                 actor.Id, actor.Kind, actor.Palette, state,
