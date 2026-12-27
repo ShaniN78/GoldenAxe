@@ -88,6 +88,14 @@ public class Live3DStage2EnvironmentTests
         Assert.That(Stage2HeightField.Ground(4520, 4180), Is.EqualTo(Stage2HeightField.TurtleY));
         Assert.That(Stage2CliffDressing.CoversPitBoundaries(), Is.True);
         Assert.That(Stage2CliffDressing.Instances.Any(p => p.Model == Stage2CliffDressing.HangingModel), Is.True);
+        Assert.That(Stage2CliffDressing.DiagonalRootsKeepNativeSpan(), Is.True,
+            "hanging-root tiles on the pit diagonal must keep a native span, not 8-unit slivers");
+        Assert.That(Stage2CliffDressing.Instances.Any(p =>
+            p.Model == Stage2CliffDressing.HangingModel && p.X >= 4420f && p.X <= 4540f), Is.True,
+            "opening pit diagonal must carry hanging-root cliff slabs");
+        Assert.That(Stage2TerrainTextures.AllReady, Is.True);
+        Assert.That(Stage2TerrainMesh.VillagePaving.Indices.Length, Is.GreaterThan(0));
+        Assert.That(Stage2TerrainMesh.Barnacles.Indices.Length, Is.GreaterThan(0));
     }
 
     [Test]
@@ -114,6 +122,8 @@ public class Live3DStage2EnvironmentTests
         Assert.That(Stage2Environment3D.Instances.Count(i => i.Kind == Stage2PropKind.HutPorch), Is.EqualTo(3));
         Assert.That(Stage2Environment3D.Instances.Any(i => i.Kind == Stage2PropKind.VillageHall), Is.True);
         Assert.That(Stage2Environment3D.Instances.Any(i => i.Kind == Stage2PropKind.RootsTree), Is.True);
+        Assert.That(Stage2Environment3D.Instances.Count(i => i.Kind == Stage2PropKind.BushyTree), Is.GreaterThanOrEqualTo(20));
+        Assert.That(Stage2Environment3D.Instances.Count, Is.LessThanOrEqualTo(Stage2Environment3D.MaxInstances));
 
         var huts = Stage2Environment3D.Instances
             .Where(i => i.Kind is Stage2PropKind.HutSmall or Stage2PropKind.HutPorch or Stage2PropKind.VillageHall)

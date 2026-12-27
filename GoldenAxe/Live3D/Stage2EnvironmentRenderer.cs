@@ -23,7 +23,8 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
     private readonly Locs m_locs;
     private readonly int m_skyAmbient, m_skyScroll, m_skyBoss;
     private readonly int m_waterCamera, m_waterShake, m_waterTime, m_waterFloor, m_waterBoss, m_waterSurf;
-    private GpuMesh m_plateau, m_shell, m_village, m_scenic, m_ledge, m_cliff, m_step, m_rim, m_lower, m_water, m_grass;
+    private GpuMesh m_plateau, m_shell, m_village, m_paving, m_scenic, m_ledge, m_cliff, m_step, m_rim, m_lower, m_water, m_barnacles;
+    private readonly int m_waterAlbedo;
     private int m_visibleCount;
     private double m_progress;
     private float m_boss;
@@ -54,6 +55,7 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
         m_waterFloor = gl.GetUniformLocation(m_waterProgram, "uFloorY");
         m_waterBoss = gl.GetUniformLocation(m_waterProgram, "uBoss");
         m_waterSurf = gl.GetUniformLocation(m_waterProgram, "uSurf");
+        m_waterAlbedo = gl.GetUniformLocation(m_waterProgram, "uAlbedo");
         for (var i = 0; i < LightingRig.MaxPointLights; i++)
         {
             m_pointPos[i] = gl.GetUniformLocation(m_program, "uPointPos[" + i + "]");
@@ -80,12 +82,15 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
         {
             if (m_models.TryLoad(Stage2Environment3D.HutSmallModel) == null ||
                 m_models.TryLoad(Stage2Environment3D.RootsTreeModel) == null ||
-                m_models.TryLoad(Stage2Environment3D.SignModel) == null)
+                m_models.TryLoad(Stage2Environment3D.SignModel) == null ||
+                m_models.TryLoad(Stage2CliffDressing.HangingModel) == null ||
+                m_models.TryLoad(Stage2CliffDressing.WallModel) == null)
                 return false;
             var gl = m_device.Gl;
             m_plateau = UploadMesh(gl, Stage2TerrainMesh.PlateauTop);
             m_shell = UploadMesh(gl, Stage2TerrainMesh.TurtleShellTop);
             m_village = UploadMesh(gl, Stage2TerrainMesh.VillageTop);
+            m_paving = UploadMesh(gl, Stage2TerrainMesh.VillagePaving);
             m_scenic = UploadMesh(gl, Stage2TerrainMesh.ScenicBack);
             m_ledge = UploadMesh(gl, Stage2TerrainMesh.BlockedLedge);
             m_cliff = UploadMesh(gl, Stage2TerrainMesh.CliffFaces);
@@ -93,7 +98,9 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
             m_rim = UploadMesh(gl, Stage2TerrainMesh.TurtleRim);
             m_lower = UploadMesh(gl, Stage2TerrainMesh.LowerShell);
             m_water = UploadMesh(gl, Stage2TerrainMesh.Water);
-            m_grass = UploadMesh(gl, Stage2TerrainMesh.GrassTufts);
+            m_barnacles = UploadMesh(gl, Stage2TerrainMesh.Barnacles);
+            m_textures.Get(Stage2TerrainTextures.PlateauAlbedo, true);
+            m_textures.Get(Stage2TerrainTextures.PlateauNormal, false);
             m_loaded = true;
         }
         m_progress = 4096.0 - snapshot.CameraX - 7.0;
@@ -140,7 +147,7 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
             DrawTerrain(gl);
             DrawWater(gl, snapshot);
             DrawCliffProps(gl);
-            DrawMesh(gl, m_grass, 0.46f, 0.40f, 0.22f);
+            DrawTextured(gl, m_barnacles, Stage2TerrainTextures.LedgeAlbedo, Stage2TerrainTextures.LedgeNormal, 1f, 1f, 1f);
         }
 
         for (var i = 0; i < m_visibleCount; i++)
@@ -153,18 +160,19 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
 
     private void DrawTerrain(GL gl)
     {
-        DrawMesh(gl, m_plateau, 0.72f, 0.56f, 0.34f);
-        DrawMesh(gl, m_scenic, 0.68f, 0.54f, 0.34f);
-        DrawMesh(gl, m_village, 0.78f, 0.66f, 0.42f);
-        DrawMesh(gl, m_shell, 0.62f, 0.70f, 0.74f);
-        DrawMesh(gl, m_rim, 0.70f, 0.78f, 0.82f);
-        DrawMesh(gl, m_ledge, 0.66f, 0.74f, 0.78f);
-        DrawMesh(gl, m_cliff, 0.46f, 0.32f, 0.20f);
-        DrawMesh(gl, m_step, 0.50f, 0.36f, 0.22f);
-        DrawMesh(gl, m_lower, 0.34f, 0.22f, 0.14f);
+        DrawTextured(gl, m_plateau, Stage2TerrainTextures.PlateauAlbedo, Stage2TerrainTextures.PlateauNormal, 1f, 1f, 1f);
+        DrawTextured(gl, m_scenic, Stage2TerrainTextures.PlateauAlbedo, Stage2TerrainTextures.PlateauNormal, 0.96f, 0.94f, 0.90f);
+        DrawTextured(gl, m_village, Stage2TerrainTextures.VillageAlbedo, Stage2TerrainTextures.VillageNormal, 1f, 1f, 1f);
+        DrawTextured(gl, m_paving, Stage2TerrainTextures.LedgeAlbedo, Stage2TerrainTextures.LedgeNormal, 1f, 1f, 1f);
+        DrawTextured(gl, m_shell, Stage2TerrainTextures.ShellAlbedo, Stage2TerrainTextures.ShellNormal, 1f, 1f, 1f);
+        DrawTextured(gl, m_rim, Stage2TerrainTextures.ShellAlbedo, Stage2TerrainTextures.ShellNormal, 1.04f, 1.04f, 1.02f);
+        DrawTextured(gl, m_ledge, Stage2TerrainTextures.LedgeAlbedo, Stage2TerrainTextures.LedgeNormal, 1f, 1f, 1f);
+        DrawTextured(gl, m_cliff, Stage2TerrainTextures.CliffAlbedo, Stage2TerrainTextures.CliffNormal, 1f, 1f, 1f);
+        DrawTextured(gl, m_step, Stage2TerrainTextures.CliffAlbedo, Stage2TerrainTextures.CliffNormal, 1.02f, 0.98f, 0.92f);
+        DrawTextured(gl, m_lower, Stage2TerrainTextures.LowerShellAlbedo, Stage2TerrainTextures.LowerShellNormal, 1f, 1f, 1f);
     }
 
-    private void DrawMesh(GL gl, GpuMesh mesh, float r, float g, float b)
+    private void DrawTextured(GL gl, GpuMesh mesh, GltfTexture albedo, GltfTexture normal, float r, float g, float b)
     {
         if (mesh.IndexCount <= 0)
             return;
@@ -175,11 +183,21 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
         gl.Uniform3(m_locs.Instance, 0f, 0f, 0f);
         gl.Uniform1(m_locs.Scale, 1f);
         gl.Uniform1(m_locs.ScaleZ, 1f);
-        gl.Uniform1(m_locs.HasTexture, 0f);
+        gl.Uniform1(m_locs.HasTexture, 1f);
         gl.Uniform1(m_locs.HasEmissive, 0f);
         gl.Uniform4(m_locs.BaseColor, r, g, b, 1f);
+        gl.Uniform1(m_locs.NormalScale, 1.15f);
         gl.Uniform1(m_locs.MetallicFactor, 0.04f);
-        gl.Uniform1(m_locs.RoughnessFactor, 0.86f);
+        gl.Uniform1(m_locs.RoughnessFactor, 0.82f);
+        gl.ActiveTexture(TextureUnit.Texture0);
+        gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(albedo, true));
+        gl.Uniform1(m_locs.Albedo, 0);
+        gl.ActiveTexture(TextureUnit.Texture1);
+        gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(normal, false));
+        gl.Uniform1(m_locs.NormalMap, 1);
+        gl.ActiveTexture(TextureUnit.Texture2);
+        gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(GltfTexture.DefaultMetalRough, false));
+        gl.Uniform1(m_locs.MetalRough, 2);
         gl.BindVertexArray(mesh.Vao);
         unsafe
         {
@@ -187,6 +205,7 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
         }
         gl.Uniform1(m_locs.Cliff, 0f);
         gl.Uniform4(m_locs.BaseColor, 1f, 1f, 1f, 1f);
+        gl.Uniform1(m_locs.HasTexture, 0f);
     }
 
     private void DrawWater(GL gl, SceneSnapshot snapshot)
@@ -200,6 +219,9 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
         gl.Uniform1(m_waterFloor, Stage2Environment3D.FloorY);
         gl.Uniform1(m_waterBoss, m_boss);
         gl.Uniform1(m_waterSurf, m_surf);
+        gl.ActiveTexture(TextureUnit.Texture0);
+        gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(Stage2TerrainTextures.WaterAlbedo, true));
+        gl.Uniform1(m_waterAlbedo, 0);
         gl.BindVertexArray(m_water.Vao);
         unsafe
         {
@@ -220,9 +242,12 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
             var model = m_models.TryLoad(prop.Model);
             if (model == null)
                 continue;
-            var hang = prop.Model == Stage2CliffDressing.HangingModel ? 3.8f : 2.15f;
+            var hang = prop.Model == Stage2CliffDressing.HangingModel ? 3.8f :
+                prop.Model == Stage2CliffDressing.EndModel ? 1.6f : 2.15f;
             var originY = prop.Y + hang * Stage2Environment3D.ArcadeUnitsPerMeter * prop.Scale;
-            gl.Uniform3(m_locs.Instance, prop.X, prop.Z, originY);
+            var outward = MathF.Cos(prop.Yaw) * 6f;
+            var side = MathF.Sin(prop.Yaw) * 6f;
+            gl.Uniform3(m_locs.Instance, prop.X + side, prop.Z + outward, originY);
             gl.Uniform1(m_locs.Yaw, prop.Yaw);
             gl.Uniform1(m_locs.Scale, Stage2Environment3D.ArcadeUnitsPerMeter * prop.Scale);
             gl.Uniform4(m_locs.ClipXz, prop.ClipMinX, prop.ClipMaxX, prop.ClipMinZ, prop.ClipMaxZ);
@@ -423,7 +448,7 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
                 m_device.Gl.DeleteBuffer(mesh.Ebo);
                 m_device.Gl.DeleteVertexArray(mesh.Vao);
             }
-            foreach (var mesh in new[] { m_plateau, m_shell, m_village, m_scenic, m_ledge, m_cliff, m_step, m_rim, m_lower, m_water, m_grass })
+            foreach (var mesh in new[] { m_plateau, m_shell, m_village, m_paving, m_scenic, m_ledge, m_cliff, m_step, m_rim, m_lower, m_water, m_barnacles })
             {
                 if (mesh.Vao == 0)
                     continue;
@@ -558,15 +583,18 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
         uniform float uTime;
         uniform float uBoss;
         uniform float uSurf;
+        uniform sampler2D uAlbedo;
         out vec4 fragColor;
         void main() {
+            vec2 uv = vUv + vec2(uTime * 0.035, uTime * 0.022);
+            vec3 tex = texture(uAlbedo, uv).rgb;
             float swell = 0.5 + 0.5 * sin(vWorld.x * 0.028 + vWorld.z * 0.05 + uTime * 1.6);
-            vec3 deep = mix(vec3(0.08, 0.05, 0.26), vec3(0.14, 0.08, 0.20), uBoss);
-            vec3 crest = mix(vec3(0.20, 0.12, 0.46), vec3(0.26, 0.16, 0.28), uBoss);
-            vec3 water = mix(deep, crest, swell);
-            float foamLine = smoothstep(4328.0, 4388.0, vWorld.z) * (1.0 - smoothstep(4448.0, 4520.0, vWorld.z));
-            float foam = foamLine * uSurf * (0.45 + 0.55 * sin(vWorld.x * 0.07 - uTime * 3.4));
-            water = mix(water, vec3(0.86, 0.90, 0.94), clamp(foam, 0.0, 0.85));
+            vec3 deep = mix(vec3(0.05, 0.03, 0.20), vec3(0.12, 0.06, 0.16), uBoss);
+            vec3 crest = mix(vec3(0.16, 0.10, 0.42), vec3(0.24, 0.14, 0.24), uBoss);
+            vec3 water = mix(deep, crest, swell) * (0.62 + 0.78 * tex);
+            float foamLine = smoothstep(4296.0, 4348.0, vWorld.z) * (1.0 - smoothstep(4460.0, 4540.0, vWorld.z));
+            float foam = foamLine * uSurf * (0.50 + 0.50 * sin(vWorld.x * 0.07 - uTime * 3.4 + tex.b * 4.0));
+            water = mix(water, vec3(0.88, 0.92, 0.96), clamp(foam, 0.0, 0.90));
             fragColor = vec4(water, 0.0);
         }
         """;

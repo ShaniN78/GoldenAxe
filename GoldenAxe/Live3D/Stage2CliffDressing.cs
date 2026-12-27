@@ -13,18 +13,18 @@ internal readonly record struct Stage2CliffProp(
 
 /// <summary>
 /// Places hanging-root cliff slabs and Stage 1 rock walls on Stage 2 pit boundaries.
-/// Tiles keep native proportions; leftover spans are clipped, never stretched.
+/// Diagonal 8-unit stairs are grouped into long runs so tiles keep native size.
 /// </summary>
 internal static class Stage2CliffDressing
 {
-    public const float HangingTileArcade = 96f;
+    public const float HangingTileArcade = 92f;
     public const float WallTileArcade = Stage1CliffRocks.WallTileArcade;
     public const float EndTileArcade = Stage1CliffRocks.EndTileArcade;
     public const string HangingModel = "environment/stage2/stage2_hanging_roots_cliff.glb";
     public const string WallModel = Stage1CliffRocks.WallModel;
     public const string EndModel = Stage1CliffRocks.EndModel;
-    public const float HangingScale = 0.68f;
-    public const float RockScale = 0.78f;
+    public const float HangingScale = 0.70f;
+    public const float RockScale = 0.82f;
 
     private static readonly Stage2CliffProp[] s_instances = Build();
 
@@ -42,74 +42,148 @@ internal static class Stage2CliffDressing
         return true;
     }
 
+    public static bool DiagonalRootsKeepNativeSpan()
+    {
+        var wide = 0;
+        foreach (var prop in s_instances)
+        {
+            if (prop.Model != HangingModel)
+                continue;
+            if (prop.X >= 4420f && prop.X <= 4540f &&
+                (prop.ClipMaxX - prop.ClipMinX >= 48f || prop.ClipMaxZ - prop.ClipMinZ >= 48f))
+                wide++;
+        }
+        return wide >= 2;
+    }
+
     private static Stage2CliffProp[] Build()
     {
-        var list = new List<Stage2CliffProp>(64);
+        var list = new List<Stage2CliffProp>(96);
+        AddHorizontalRuns(list, front: true);
+        AddHorizontalRuns(list, front: false);
+        AddStairRuns(list);
+        AddSideRuns(list);
+        return list.ToArray();
+    }
+
+    private static void AddHorizontalRuns(List<Stage2CliffProp> list, bool front)
+    {
         const int cell = Stage2HeightField.Cell;
         for (var row = 0; row < 64; row++)
         {
             var z0 = Stage2HeightField.CellZ0(row);
             var z1 = z0 + cell;
-            AddWallRuns(list, z0, z1, front: true);
-            AddWallRuns(list, z0, z1, front: false);
-        }
-        for (var column = 0; column < 256; column++)
-        {
-            var x0 = Stage2HeightField.CellX0(column);
-            var x1 = x0 + cell;
-            AddEndRuns(list, x0, x1, left: true);
-            AddEndRuns(list, x0, x1, left: false);
-        }
-        return list.ToArray();
-    }
-
-    private static bool ExposedWalkable(int column, int row, int dc, int dr)
-    {
-        if ((uint)column >= 256 || (uint)row >= 64)
-            return false;
-        if (!Stage2HeightField.IsWalkable(Stage2HeightField.GroundAt(column, row)))
-            return false;
-        var nc = column + dc;
-        var nr = row + dr;
-        if ((uint)nc >= 256 || (uint)nr >= 64)
-            return true;
-        return Stage2HeightField.IsPit(Stage2HeightField.GroundAt(nc, nr));
-    }
-
-    private static void AddWallRuns(List<Stage2CliffProp> list, int z0, int z1, bool front)
-    {
-        const int cell = Stage2HeightField.Cell;
-        var row = Stage2HeightField.Row(z0 + 0.5);
-        var runStart = int.MinValue;
-        var runEnd = int.MinValue;
-        var ground = Stage2HeightField.PlateauY;
-        for (var column = 0; column <= 256; column++)
-        {
-            var exposed = column < 256 && ExposedWalkable(column, row, 0, front ? 1 : -1);
-            if (exposed)
+            var runStart = int.MinValue;
+            var runEnd = int.MinValue;
+            var ground = Stage2HeightField.PlateauY;
+            for (var column = 0; column <= 256; column++)
             {
-                if (runStart == int.MinValue)
+                var exposed = column < 256 && ExposedWalkable(column, row, 0, front ? 1 : -1);
+                if (exposed && front && IsStairColumn(column))
+                    exposed = false;
+                if (exposed)
                 {
-                    runStart = Stage2HeightField.CellX0(column);
-                    ground = Stage2HeightField.GroundAt(column, row);
+                    if (runStart == int.MinValue)
+                    {
+                        runStart = Stage2HeightField.CellX0(column);
+                        ground = Stage2HeightField.GroundAt(column, row);
+                    }
+                    runEnd = Stage2HeightField.CellX0(column) + cell;
+                    continue;
                 }
-                runEnd = Stage2HeightField.CellX0(column) + cell;
+                if (runStart != int.MinValue)
+                {
+                    if (runEnd - runStart >= 40)
+                        TileWall(list, runStart, runEnd, front ? z1 : z0, front ? 0f : MathF.PI, ground);
+                    runStart = int.MinValue;
+                }
+            }
+        }
+    }
+
+    private static bool IsStairColumn(int column)
+    {
+        if (!TryFrontEdge(column, out var row, out _))
+            return false;
+        var prev = column > 0 && TryFrontEdge(column - 1, out var prevRow, out _) && prevRow != row;
+        var next = column < 255 && TryFrontEdge(column + 1, out var nextRow, out _) && nextRow != row;
+        return prev || next;
+    }
+
+    private static void AddStairRuns(List<Stage2CliffProp> list)
+    {
+        var column = 1;
+        while (column < 255)
+        {
+            if (!IsStairColumn(column) || !TryFrontEdge(column, out _, out _))
+            {
+                column++;
                 continue;
             }
-            if (runStart != int.MinValue)
-            {
-                TileWall(list, runStart, runEnd, front ? z1 : z0, front ? 0f : MathF.PI, ground);
-                runStart = int.MinValue;
-            }
+            var start = column;
+            while (column < 255 && IsStairColumn(column))
+                column++;
+            var end = column - 1;
+            if (end - start >= 2)
+                TileStair(list, start, end);
         }
+    }
+
+    private static void TileStair(List<Stage2CliffProp> list, int start, int end)
+    {
+        var x0 = Stage2HeightField.CellX0(start);
+        var x1 = Stage2HeightField.CellX0(end) + Stage2HeightField.Cell;
+        var minZ = float.MaxValue;
+        var maxZ = float.MinValue;
+        for (var column = start; column <= end; column++)
+        {
+            if (!TryFrontEdge(column, out var row, out _))
+                continue;
+            var z = Stage2HeightField.CellZ0(row) + Stage2HeightField.Cell;
+            minZ = Math.Min(minZ, z);
+            maxZ = Math.Max(maxZ, z);
+        }
+        if (minZ > maxZ)
+            return;
+
+        var length = x1 - x0;
+        var tiles = Math.Max(2, (int)Math.Ceiling(length / HangingTileArcade));
+        for (var k = 0; k < tiles; k++)
+        {
+            var x = x0 + (k + 0.5f) * (length / tiles);
+            var column = Math.Clamp(Stage2HeightField.Column(x), start, end);
+            if (!TryFrontEdge(column, out var row, out var ground))
+                continue;
+            var z = Stage2HeightField.CellZ0(row) + Stage2HeightField.Cell;
+            var hanging = ground <= Stage2HeightField.TurtleY;
+            list.Add(new Stage2CliffProp(
+                hanging ? HangingModel : WallModel,
+                x, z, ground, 0f, hanging ? HangingScale : RockScale,
+                x0 - 24f, x1 + 24f, minZ - 40f, maxZ + 40f));
+            list.Add(new Stage2CliffProp(
+                WallModel, x, z + 8f, ground, 0f, RockScale,
+                x0 - 24f, x1 + 24f, minZ - 40f, maxZ + 40f));
+        }
+    }
+
+    private static bool TryFrontEdge(int column, out int row, out int ground)
+    {
+        row = -1;
+        ground = Stage2HeightField.PlateauY;
+        for (var r = 63; r >= 0; r--)
+        {
+            if (!ExposedWalkable(column, r, 0, 1))
+                continue;
+            row = r;
+            ground = Stage2HeightField.GroundAt(column, r);
+            return true;
+        }
+        return false;
     }
 
     private static void TileWall(List<Stage2CliffProp> list, int runStart, int runEnd, float planeZ, float yaw, int ground)
     {
         var length = runEnd - runStart;
-        if (length < 24)
-            return;
-        var y = ground;
         var hanging = ground <= Stage2HeightField.PlateauY + 8;
         var tile = hanging ? HangingTileArcade : WallTileArcade;
         var model = hanging ? HangingModel : WallModel;
@@ -119,19 +193,31 @@ internal static class Stage2CliffDressing
         {
             var x = runStart + (k + 0.5f) * (length / tiles);
             list.Add(new Stage2CliffProp(
-                model, x, planeZ, y, yaw, scale,
-                runStart, runEnd, planeZ - 28f, planeZ + 28f));
+                model, x, planeZ, ground, yaw, scale,
+                runStart - 8f, runEnd + 8f, planeZ - 40f, planeZ + 40f));
         }
-        if (hanging && length >= WallTileArcade)
+        if (hanging)
         {
             var rockTiles = Math.Max(1, (int)Math.Ceiling(length / WallTileArcade));
             for (var k = 0; k < rockTiles; k++)
             {
                 var x = runStart + (k + 0.5f) * (length / rockTiles);
                 list.Add(new Stage2CliffProp(
-                    WallModel, x, planeZ + (yaw == 0f ? 6f : -6f), y, yaw, RockScale,
-                    runStart, runEnd, planeZ - 28f, planeZ + 28f));
+                    WallModel, x, planeZ + (yaw == 0f ? 7f : -7f), ground, yaw, RockScale,
+                    runStart - 8f, runEnd + 8f, planeZ - 40f, planeZ + 40f));
             }
+        }
+    }
+
+    private static void AddSideRuns(List<Stage2CliffProp> list)
+    {
+        const int cell = Stage2HeightField.Cell;
+        for (var column = 0; column < 256; column++)
+        {
+            var x0 = Stage2HeightField.CellX0(column);
+            var x1 = x0 + cell;
+            AddEndRuns(list, x0, x1, left: true);
+            AddEndRuns(list, x0, x1, left: false);
         }
     }
 
@@ -157,7 +243,8 @@ internal static class Stage2CliffDressing
             }
             if (runStart != int.MinValue)
             {
-                TileEnd(list, left ? x0 : x1, runStart, runEnd, left ? MathF.PI * 0.5f : -MathF.PI * 0.5f, ground);
+                if (runEnd - runStart >= 40)
+                    TileEnd(list, left ? x0 : x1, runStart, runEnd, left ? MathF.PI * 0.5f : -MathF.PI * 0.5f, ground);
                 runStart = int.MinValue;
             }
         }
@@ -166,8 +253,6 @@ internal static class Stage2CliffDressing
     private static void TileEnd(List<Stage2CliffProp> list, float planeX, int runStart, int runEnd, float yaw, int ground)
     {
         var length = runEnd - runStart;
-        if (length < 24)
-            return;
         var hanging = ground <= Stage2HeightField.PlateauY + 8;
         var tile = hanging ? HangingTileArcade : EndTileArcade;
         var model = hanging ? HangingModel : EndModel;
@@ -178,13 +263,20 @@ internal static class Stage2CliffDressing
             var z = runStart + (k + 0.5f) * (length / tiles);
             list.Add(new Stage2CliffProp(
                 model, planeX, z, ground, yaw, scale,
-                planeX - 28f, planeX + 28f, runStart, runEnd));
+                planeX - 40f, planeX + 40f, runStart - 8f, runEnd + 8f));
         }
-        if (length >= EndTileArcade)
-        {
-            list.Add(new Stage2CliffProp(
-                EndModel, planeX, (runStart + runEnd) * 0.5f, ground, yaw, RockScale,
-                planeX - 28f, planeX + 28f, runStart, runEnd));
-        }
+    }
+
+    private static bool ExposedWalkable(int column, int row, int dc, int dr)
+    {
+        if ((uint)column >= 256 || (uint)row >= 64)
+            return false;
+        if (!Stage2HeightField.IsWalkable(Stage2HeightField.GroundAt(column, row)))
+            return false;
+        var nc = column + dc;
+        var nr = row + dr;
+        if ((uint)nc >= 256 || (uint)nr >= 64)
+            return true;
+        return Stage2HeightField.IsPit(Stage2HeightField.GroundAt(nc, nr));
     }
 }

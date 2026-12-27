@@ -12,10 +12,10 @@ internal static class Stage2TerrainMesh
 {
     public readonly record struct Mesh(float[] Positions, float[] Normals, float[] Uvs, uint[] Indices);
 
-    public const float WaterArcadeY = 5008f;
+    public const float WaterArcadeY = 4988f;
     public const float WaterHeight = Stage2HeightField.FloorY - WaterArcadeY;
-    public const float BlockedDrop = 18f;
-    public const int ScenicBackRows = 6;
+    public const float BlockedDrop = 22f;
+    public const int ScenicBackRows = 12;
 
     public static Mesh PlateauTop { get; } = BuildTops(TopKind.Plateau);
     public static Mesh TurtleShellTop { get; } = BuildTops(TopKind.TurtleShell);
@@ -27,7 +27,8 @@ internal static class Stage2TerrainMesh
     public static Mesh TurtleRim { get; } = BuildTurtleRim();
     public static Mesh LowerShell { get; } = BuildLowerShell();
     public static Mesh Water { get; } = BuildWater();
-    public static Mesh GrassTufts { get; } = BuildGrassTufts();
+    public static Mesh Barnacles { get; } = BuildBarnacles();
+    public static Mesh VillagePaving { get; } = BuildVillagePaving();
 
     public static bool HasGeometry =>
         PlateauTop.Indices.Length > 0 && TurtleShellTop.Indices.Length > 0 &&
@@ -36,7 +37,8 @@ internal static class Stage2TerrainMesh
 
     public static bool WalkableTopCovers(double x, double z)
     {
-        return Covers(PlateauTop, x, z) || Covers(TurtleShellTop, x, z) || Covers(VillageTop, x, z);
+        return Covers(PlateauTop, x, z) || Covers(TurtleShellTop, x, z) ||
+               Covers(VillageTop, x, z) || Covers(VillagePaving, x, z);
     }
 
     public static bool PitCellIsOpen(int column, int row)
@@ -133,16 +135,45 @@ internal static class Stage2TerrainMesh
                 {
                     TopKind.Plateau => Stage2HeightField.IsPlateau(ground),
                     TopKind.TurtleShell => Stage2HeightField.IsTurtle(ground) && x0 < 4850,
-                    _ => Stage2HeightField.IsTurtle(ground) && x0 >= 4850
+                    _ => Stage2HeightField.IsTurtle(ground) && x0 >= 4850 && Stage2HeightField.CellZ0(row) < 4304
                 };
                 if (!match)
                     continue;
                 var z0 = Stage2HeightField.CellZ0(row);
                 var z1 = z0 + Stage2HeightField.Cell;
                 var y = Stage2HeightField.HeightAboveFloor(ground);
+                var uv = kind == TopKind.TurtleShell ? 92f : kind == TopKind.Village ? 36f : 52f;
                 AddQuad(positions, normals, uvs, indices,
                     x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1,
-                    0, 1, 0, x0, z0);
+                    0, 1, 0, uv);
+            }
+        }
+        return Finish(positions, normals, uvs, indices);
+    }
+
+    private static Mesh BuildVillagePaving()
+    {
+        var positions = new List<float>(2048);
+        var normals = new List<float>(2048);
+        var uvs = new List<float>(2048);
+        var indices = new List<uint>(2048);
+        for (var column = 0; column < 256; column++)
+        {
+            var x0 = Stage2HeightField.CellX0(column);
+            if (x0 < 4850)
+                continue;
+            var x1 = x0 + Stage2HeightField.Cell;
+            for (var row = 0; row < 64; row++)
+            {
+                var ground = Stage2HeightField.GroundAt(column, row);
+                if (!Stage2HeightField.IsTurtle(ground) || Stage2HeightField.CellZ0(row) < 4304)
+                    continue;
+                var z0 = Stage2HeightField.CellZ0(row);
+                var z1 = z0 + Stage2HeightField.Cell;
+                var y = Stage2HeightField.HeightAboveFloor(ground);
+                AddQuad(positions, normals, uvs, indices,
+                    x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1,
+                    0, 1, 0, 40f);
             }
         }
         return Finish(positions, normals, uvs, indices);
@@ -172,7 +203,8 @@ internal static class Stage2TerrainMesh
             var x0 = Stage2HeightField.CellX0(column);
             var x1 = x0 + Stage2HeightField.Cell;
             var y = Stage2HeightField.HeightAboveFloor(ground);
-            for (var row = Math.Max(0, backRow - ScenicBackRows); row < backRow; row++)
+            var firstRow = column >= 100 ? Math.Max(0, backRow - ScenicRowsFor(column)) : 0;
+            for (var row = firstRow; row < backRow; row++)
             {
                 var cell = Stage2HeightField.GroundAt(column, row);
                 if (Stage2HeightField.IsPit(cell) || Stage2HeightField.IsWalkable(cell) ||
@@ -182,7 +214,7 @@ internal static class Stage2TerrainMesh
                 var z1 = z0 + Stage2HeightField.Cell;
                 AddQuad(positions, normals, uvs, indices,
                     x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1,
-                    0, 1, 0, x0, z0);
+                    0, 1, 0, 52f);
             }
         }
         return Finish(positions, normals, uvs, indices);
@@ -208,14 +240,14 @@ internal static class Stage2TerrainMesh
                 var y = Stage2HeightField.HeightAboveFloor(walk) - 6f;
                 AddQuad(positions, normals, uvs, indices,
                     x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1,
-                    0, 1, 0, x0, z0);
+                    0, 1, 0, 40f);
 
                 if (row == 63 || !Stage2HeightField.IsBlockedLedge(Stage2HeightField.GroundAt(column, row + 1)))
                 {
                     var drop = y - BlockedDrop;
                     AddQuad(positions, normals, uvs, indices,
                         x0, drop, z1, x1, drop, z1, x1, y, z1, x0, y, z1,
-                        0, 0, 1, x0, z1);
+                        0, 0, 1, 40f);
                 }
             }
         }
@@ -262,7 +294,7 @@ internal static class Stage2TerrainMesh
             return;
         AddQuad(positions, normals, uvs, indices,
             xa, WaterHeight, za, xb, WaterHeight, zb, xb, y, zb, xa, y, za,
-            nx, ny, nz, xa, za);
+            nx, ny, nz, 40f);
     }
 
     private static Mesh BuildStepFaces()
@@ -312,13 +344,13 @@ internal static class Stage2TerrainMesh
         {
             AddQuad(positions, normals, uvs, indices,
                 plane, yLo, a, plane, yLo, b, plane, yHi, b, plane, yHi, a,
-                nx, ny, nz, plane, a);
+                nx, ny, nz, 40f);
         }
         else
         {
             AddQuad(positions, normals, uvs, indices,
                 a, yLo, plane, b, yLo, plane, b, yHi, plane, a, yHi, plane,
-                nx, ny, nz, a, plane);
+                nx, ny, nz, 40f);
         }
     }
 
@@ -328,26 +360,23 @@ internal static class Stage2TerrainMesh
         var normals = new List<float>(4096);
         var uvs = new List<float>(4096);
         var indices = new List<uint>(4096);
-        for (var column = 0; column < 256; column++)
+        var y = Stage2HeightField.HeightAboveFloor(Stage2HeightField.TurtleY);
+        for (var column = 0; column < 255; column++)
         {
             var x0 = Stage2HeightField.CellX0(column);
             if (x0 < 4488 || x0 > 4850)
                 continue;
+            if (!TryShellFront(column, out _) || !TryShellFront(column + 1, out _))
+                continue;
             var x1 = x0 + Stage2HeightField.Cell;
-            for (var row = 0; row < 64; row++)
-            {
-                if (!Stage2HeightField.IsTurtle(Stage2HeightField.GroundAt(column, row)))
-                    continue;
-                if (!TouchesPit(column, row))
-                    continue;
-                var z0 = Stage2HeightField.CellZ0(row);
-                var z1 = z0 + Stage2HeightField.Cell;
-                var y = Stage2HeightField.HeightAboveFloor(Stage2HeightField.TurtleY);
-                var bulge = 4.2f + 1.4f * MathF.Sin(x0 * 0.045f);
-                AddQuad(positions, normals, uvs, indices,
-                    x0 - 1f, y + 2.4f, z0 - 1f, x1 + 1f, y + 2.4f, z0 - 1f, x1 + 1f, y + bulge, z1 + 5f, x0 - 1f, y + bulge, z1 + 5f,
-                    0, 1, 0, x0, z0);
-            }
+            var front0 = SmoothShellFront(column);
+            var front1 = SmoothShellFront(column + 1);
+            var bulge0 = 4.4f + 1.8f * MathF.Sin(x0 * 0.034f);
+            var bulge1 = 4.4f + 1.8f * MathF.Sin(x1 * 0.034f);
+            AddQuad(positions, normals, uvs, indices,
+                x0, y + 1.6f, front0 - 18f, x1, y + 1.6f, front1 - 18f,
+                x1, y + bulge1, front1 + 7f, x0, y + bulge0, front0 + 7f,
+                0, 1, 0, 92f);
         }
         return Finish(positions, normals, uvs, indices);
     }
@@ -358,29 +387,26 @@ internal static class Stage2TerrainMesh
         var normals = new List<float>(4096);
         var uvs = new List<float>(4096);
         var indices = new List<uint>(4096);
-        for (var column = 0; column < 256; column++)
+        var y = Stage2HeightField.HeightAboveFloor(Stage2HeightField.TurtleY);
+        for (var column = 0; column < 255; column++)
         {
             var x0 = Stage2HeightField.CellX0(column);
             if (x0 < 4488 || x0 > 4864)
                 continue;
+            if (!TryShellFront(column, out _) || !TryShellFront(column + 1, out _))
+                continue;
             var x1 = x0 + Stage2HeightField.Cell;
-            for (var row = 0; row < 64; row++)
-            {
-                if (!Stage2HeightField.IsTurtle(Stage2HeightField.GroundAt(column, row)))
-                    continue;
-                if (!TouchesPit(column, row))
-                    continue;
-                var z1 = Stage2HeightField.CellZ0(row) + Stage2HeightField.Cell;
-                var y = Stage2HeightField.HeightAboveFloor(Stage2HeightField.TurtleY);
-                var midZ = z1 + 10f;
-                var midY = y - 46f;
-                AddQuad(positions, normals, uvs, indices,
-                    x0, y - 2f, z1, x1, y - 2f, z1, x1, midY, midZ, x0, midY, midZ,
-                    0, 0, 1, x0, z1);
-                AddQuad(positions, normals, uvs, indices,
-                    x0, midY, midZ, x1, midY, midZ, x1, WaterHeight + 8f, z1 + 18f, x0, WaterHeight + 8f, z1 + 18f,
-                    0, 0, 1, x0, midZ);
-            }
+            var front0 = SmoothShellFront(column);
+            var front1 = SmoothShellFront(column + 1);
+            var midY = y - 28f;
+            AddQuad(positions, normals, uvs, indices,
+                x0, y - 1f, front0 + 6f, x1, y - 1f, front1 + 6f,
+                x1, midY, front1 + 16f, x0, midY, front0 + 16f,
+                0, 0, 1, 56f);
+            AddQuad(positions, normals, uvs, indices,
+                x0, midY, front0 + 16f, x1, midY, front1 + 16f,
+                x1, WaterHeight + 4f, front1 + 22f, x0, WaterHeight + 4f, front0 + 22f,
+                0, 0, 1, 56f);
         }
         return Finish(positions, normals, uvs, indices);
     }
@@ -403,33 +429,68 @@ internal static class Stage2TerrainMesh
                 var xb = x0 + (x1 - x0) * (ix + 1) / nx;
                 AddQuad(positions, normals, uvs, indices,
                     xa, WaterHeight, za, xb, WaterHeight, za, xb, WaterHeight, zb, xa, WaterHeight, zb,
-                    0, 1, 0, xa, za);
+                    0, 1, 0, 64f);
             }
         }
         return Finish(positions, normals, uvs, indices);
     }
 
-    private static Mesh BuildGrassTufts()
+    private static Mesh BuildBarnacles()
     {
-        var positions = new List<float>(1024);
-        var normals = new List<float>(1024);
-        var uvs = new List<float>(1024);
-        var indices = new List<uint>(1024);
-        float[] xs = [4148, 4196, 4260, 4334, 4390, 4458, 4510];
-        for (var i = 0; i < xs.Length; i++)
+        var positions = new List<float>(2048);
+        var normals = new List<float>(2048);
+        var uvs = new List<float>(2048);
+        var indices = new List<uint>(2048);
+        for (var x = 4748f; x <= 5612f; x += 14f)
         {
-            var x = xs[i];
-            var z = 4144f + (i % 3) * 6f;
-            var y = Stage2HeightField.HeightAboveFloor(Stage2HeightField.PlateauY);
-            var h = 11f + (i % 3) * 2f;
+            var z = 4336f + (x * 0.17f % 9f);
+            var y = Stage2HeightField.HeightAboveFloor(Stage2HeightField.TurtleY) - 5f;
+            var s = 5.4f + (x * 0.09f % 3.4f);
+            var h = 4.6f + (x * 0.05f % 2.2f);
             AddQuad(positions, normals, uvs, indices,
-                x - 4f, y, z, x + 4f, y, z, x + 3f, y + h, z + 1.5f, x - 3f, y + h, z + 1.5f,
-                0, 0, 1, x, z);
+                x - s, y, z - s, x + s, y, z - s, x + s, y + h, z + s * 0.4f, x - s, y + h, z + s * 0.4f,
+                0, 0.7f, 0.7f, 18f);
             AddQuad(positions, normals, uvs, indices,
-                x, y, z - 4f, x, y, z + 4f, x + 1.2f, y + h * 0.86f, z + 3f, x + 1.2f, y + h * 0.86f, z - 3f,
-                1, 0, 0, x, z);
+                x - s, y + h, z + s * 0.4f, x + s, y + h, z + s * 0.4f, x + s * 0.6f, y + h * 0.4f, z + s, x - s * 0.6f, y + h * 0.4f, z + s,
+                0, 0.4f, 0.9f, 18f);
         }
         return Finish(positions, normals, uvs, indices);
+    }
+
+    private static bool TryShellFront(int column, out float front)
+    {
+        front = 0f;
+        if ((uint)column >= 256)
+            return false;
+        for (var row = 63; row >= 0; row--)
+        {
+            if (!Stage2HeightField.IsTurtle(Stage2HeightField.GroundAt(column, row)))
+                continue;
+            if (!TouchesPit(column, row) && row < 63 &&
+                Stage2HeightField.IsTurtle(Stage2HeightField.GroundAt(column, row + 1)))
+                continue;
+            front = Stage2HeightField.CellZ0(row) + Stage2HeightField.Cell;
+            return true;
+        }
+        return false;
+    }
+
+    private static float SmoothShellFront(int column)
+    {
+        if (!TryShellFront(column, out var z))
+            z = Stage2HeightField.FrontWalkableZ(column);
+        var sum = z;
+        var count = 1;
+        for (var dc = -3; dc <= 3; dc++)
+        {
+            if (dc == 0)
+                continue;
+            if (!TryShellFront(column + dc, out var neighbor))
+                continue;
+            sum += neighbor;
+            count++;
+        }
+        return sum / count;
     }
 
     private static bool TouchesPit(int column, int row)
@@ -457,8 +518,11 @@ internal static class Stage2TerrainMesh
             ground = g;
             break;
         }
-        return backRow > 0 && row >= Math.Max(0, backRow - ScenicBackRows) && row < backRow;
+        var firstRow = column >= 100 ? Math.Max(0, backRow - ScenicRowsFor(column)) : 0;
+        return backRow > 0 && row >= firstRow && row < backRow;
     }
+
+    private static int ScenicRowsFor(int column) => column >= 100 ? 6 : ScenicBackRows;
 
     private static bool Covers(in Mesh mesh, double x, double z)
     {
@@ -478,7 +542,7 @@ internal static class Stage2TerrainMesh
 
     private static bool TopHeightNear(double x, double z, float expected)
     {
-        foreach (var mesh in new[] { PlateauTop, TurtleShellTop, VillageTop })
+            foreach (var mesh in new[] { PlateauTop, TurtleShellTop, VillageTop, VillagePaving })
         {
             for (var i = 0; i < mesh.Indices.Length; i += 3)
             {
@@ -519,14 +583,29 @@ internal static class Stage2TerrainMesh
 
     private static void AddQuad(List<float> positions, List<float> normals, List<float> uvs, List<uint> indices,
         float x0, float y0, float z0, float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3,
-        float nx, float ny, float nz, float uOriginX, float uOriginZ)
+        float nx, float ny, float nz, float uvScale)
     {
         var baseIndex = (uint)(positions.Count / 3);
+        var scale = Math.Max(8f, uvScale);
         void Vert(float x, float y, float z)
         {
             positions.Add(x); positions.Add(y); positions.Add(z);
             normals.Add(nx); normals.Add(ny); normals.Add(nz);
-            uvs.Add((x - 4096f) / 64f); uvs.Add((z - 3968f) / 64f);
+            if (MathF.Abs(ny) > 0.5f)
+            {
+                uvs.Add((x - 4096f) / scale);
+                uvs.Add((z - 3968f) / scale);
+            }
+            else if (MathF.Abs(nx) > 0.5f)
+            {
+                uvs.Add((z - 3968f) / scale);
+                uvs.Add(y / scale);
+            }
+            else
+            {
+                uvs.Add((x - 4096f) / scale);
+                uvs.Add(y / scale);
+            }
         }
         Vert(x0, y0, z0);
         Vert(x1, y1, z1);
@@ -538,8 +617,6 @@ internal static class Stage2TerrainMesh
         indices.Add(baseIndex);
         indices.Add(baseIndex + 2);
         indices.Add(baseIndex + 3);
-        _ = uOriginX;
-        _ = uOriginZ;
     }
 
     private static Mesh Finish(List<float> positions, List<float> normals, List<float> uvs, List<uint> indices) =>

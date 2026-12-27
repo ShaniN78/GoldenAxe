@@ -32,7 +32,7 @@ internal static class Stage2Environment3D
     public const float TurtleY = Stage2HeightField.TurtleY;
     public const float LaneZ = 4240f;
     public const float CullMargin = 240f;
-    public const int MaxInstances = 96;
+    public const int MaxInstances = 192;
     public const int BossProgress = 5312;
     public const string SignModel = Stage1Environment3D.TurtleVillageSignModel;
     public const string BoulderModel = "environment/stage1/stage1_boulder_cluster.glb";
@@ -173,31 +173,44 @@ internal static class Stage2Environment3D
         var id = 0;
 
         list.Add(Prop(Stage2PropKind.Sign, 4236, 4128, Stage2HeightField.PlateauY, 0.90f, id++));
-        list.Add(Prop(Stage2PropKind.Boulder, 4168, 4148, Stage2HeightField.PlateauY, 0.24f, id++));
-        list.Add(Prop(Stage2PropKind.Boulder, 4310, 4144, Stage2HeightField.PlateauY, 0.22f, id++));
-        list.Add(Prop(Stage2PropKind.Boulder, 4418, 4152, Stage2HeightField.PlateauY, 0.20f, id++));
-        list.Add(Prop(Stage2PropKind.GnarledTree, 4144, 4134, Stage2HeightField.PlateauY, 0.18f, id++));
-        list.Add(Prop(Stage2PropKind.GnarledTree, 4288, 4130, Stage2HeightField.PlateauY, 0.17f, id++));
-        list.Add(Prop(Stage2PropKind.GnarledTree, 4376, 4136, Stage2HeightField.PlateauY, 0.19f, id++));
-        list.Add(Prop(Stage2PropKind.GnarledTree, 4472, 4132, Stage2HeightField.PlateauY, 0.16f, id++));
+        float[] ridgeX = [4128, 4168, 4212, 4260, 4308, 4356, 4404, 4452, 4496];
+        for (var i = 0; i < ridgeX.Length; i++)
+        {
+            list.Add(Prop(Stage2PropKind.Boulder, ridgeX[i], 4144 + (i % 3) * 3, Stage2HeightField.PlateauY,
+                0.22f + (i % 3) * 0.03f, id++));
+            list.Add(Prop(Stage2PropKind.GnarledTree, ridgeX[i] + 18, 4126 + (i % 2) * 4, Stage2HeightField.PlateauY,
+                0.17f + (i % 3) * 0.012f, id++));
+        }
 
-        float[] rootX = [4568, 4648, 4736, 4824];
-        float[] rootZ = [4168, 4188, 4210, 4248];
+        float[] rootX = [4548, 4616, 4688, 4760, 4832];
+        float[] rootZ = [4164, 4180, 4202, 4228, 4256];
         for (var i = 0; i < rootX.Length; i++)
-            list.Add(Prop(Stage2PropKind.RootsTree, rootX[i], rootZ[i], GroundY(rootX[i], rootZ[i]), 0.30f + (i % 2) * 0.02f, id++));
+            list.Add(Prop(Stage2PropKind.RootsTree, rootX[i], rootZ[i], GroundY(rootX[i], rootZ[i]), 0.31f + (i % 2) * 0.02f, id++));
 
-        float[] bushX = [4528, 4610, 4704, 4792, 4988, 5120, 5264, 5388, 5516, 5604];
-        float[] bushZ = [4156, 4164, 4188, 4236, 4248, 4210, 4176, 4152, 4148, 4156];
+        float[] bushX =
+        [
+            4520, 4576, 4636, 4696, 4756, 4816,
+            4888, 4936, 4988, 5044, 5100, 5156, 5212, 5268, 5324, 5380, 5436, 5492, 5548, 5600
+        ];
         for (var i = 0; i < bushX.Length; i++)
-            list.Add(Prop(Stage2PropKind.BushyTree, bushX[i], ScenicZ(bushX[i], bushZ[i]), GroundY(bushX[i], bushZ[i]),
-                0.27f + (i % 3) * 0.012f, id++));
+        {
+            var z = ScenicZ(bushX[i], 4168 - (i % 3) * 6);
+            list.Add(Prop(Stage2PropKind.BushyTree, bushX[i], z, GroundY(bushX[i], z),
+                0.30f + (i % 3) * 0.014f, id++));
+            if (bushX[i] >= 4870)
+            {
+                var back = ScenicZ(bushX[i] + 22, 4148);
+                list.Add(Prop(Stage2PropKind.BushyTree, bushX[i] + 22, back, GroundY(bushX[i] + 22, back),
+                    0.27f + (i % 2) * 0.02f, id++));
+            }
+        }
 
-        list.Add(Hut(Stage2PropKind.HutSmall, 4924, 0.34f, id++));
-        list.Add(Hut(Stage2PropKind.HutPorch, 5056, 0.32f, id++));
-        list.Add(Hut(Stage2PropKind.HutPorch, 5178, 0.33f, id++));
-        list.Add(Hut(Stage2PropKind.HutPorch, 5304, 0.32f, id++));
-        list.Add(Hut(Stage2PropKind.VillageHall, 5456, 0.30f, id++));
-        list.Add(Hut(Stage2PropKind.HutSmall, 5578, 0.33f, id++));
+        list.Add(Hut(Stage2PropKind.HutSmall, 4904, 0.34f, id++));
+        list.Add(Hut(Stage2PropKind.HutPorch, 5008, 0.33f, id++));
+        list.Add(Hut(Stage2PropKind.HutPorch, 5112, 0.33f, id++));
+        list.Add(Hut(Stage2PropKind.HutPorch, 5216, 0.33f, id++));
+        list.Add(Hut(Stage2PropKind.VillageHall, 5368, 0.31f, id++));
+        list.Add(Hut(Stage2PropKind.HutSmall, 5528, 0.33f, id++));
 
         return list.ToArray();
     }
