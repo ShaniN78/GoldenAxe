@@ -100,14 +100,15 @@ Dean found this hopping animation in the original Golden Axe ROM. As far as he c
 
 Press a key or any face button on a connected gamepad to start. At the skull, move left or right to rotate the heroes and up or down to choose Easy, Arcade, or Hard, then press Attack to confirm both. Arcade is the default. Easy gives four health bars, reduces enemy health by 25%, and prevents camp thieves from stealing your potions. Arcade and Hard give three health bars. Hard increases enemy health by 25%. Difficulty is included in saved games.
 
-| Action | Keyboard | Gamepad |
-| --- | --- | --- |
-| Move | Arrow keys | D-pad or left stick |
-| Run | Double-tap Left or Right | Double-tap left or right on the D-pad or stick |
-| Attack, choose a hero, advance dialogue or skip the map | Ctrl or S | Left face button (Xbox X / PlayStation □) |
-| Jump | Space or D | Top face button (Y / △) |
-| Cast magic | Tab or A | Right face button (B / ○) |
-| Dismount | Shift + Space or Shift + D | Left shoulder + Jump |
+| Action | Player 1 keyboard | Player 2 keyboard | Gamepad |
+| --- | --- | --- | --- |
+| Move | Arrow keys | W A S D | D-pad or left stick |
+| Run | Double-tap Left or Right | Double-tap A or D | Double-tap left or right on the D-pad or stick |
+| Attack, choose a hero, advance dialogue or skip the map | P or Numpad 1 (Ctrl still works) | F | Left face button (Xbox X / PlayStation □) |
+| Jump | O or Numpad 2 (Space still works) | G | Top face button (Y / △) |
+| Cast magic | I or Numpad 3 (Tab still works) | H | Right face button (B / ○) |
+| Dismount | Shift + O or Shift + Space | Shift + G | Left shoulder + Jump |
+| Start / join / continue | Enter or 1 | 2 or Right Shift | Start |
 | Show / hide Help & Shortcuts | F1 | — |
 | Cycle Classic CRT, Classic Original, HD Modern, and Live 3D | F2 (Fn + F2 on some Macs) | — |
 | Toggle HD Modern and the last classic mode | F3 | — |
@@ -116,7 +117,8 @@ Press a key or any face button on a connected gamepad to start. At the skull, mo
 | Toggle Lighting & VFX on Live 3D and HD Modern | F6 | — |
 | Toggle the Live 3D Camera Tuner | F7 | — |
 | Toggle fullscreen | Alt + Enter (Windows/Linux), Command + Return (Mac) | — |
-| Pause or resume | P | Start / Options |
+| Pause or resume | Esc or Pause | Start / Options on gamepad 1 |
+| Toggle friendly fire | F12 | — |
 | Load the saved area | F9 | — |
 | Toggle Stage 1 / Camp 3D environment | F8 | — |
 | Cycle Live 3D quality | F10 | — |
@@ -125,7 +127,7 @@ Press a key or any face button on a connected gamepad to start. At the skull, mo
 
 While the F7 Camera Tuner is on in Live 3D: **I/K** pitch ±1°, **J/L** yaw ±2°, **U/O** scale ±0.05, **Y/H** foot Y ±2px, **R** reset.
 
-Plug in a controller at any time. Its name appears briefly in the corner. If you have several connected, press a button or move the stick or D-pad on the one you want to use.
+Plug in a controller at any time. Its name appears briefly in the corner. Gamepad 1 controls Player 1 and gamepad 2 controls Player 2. If only one pad is connected, it stays on Player 1 and Player 2 can still use the keyboard. Friendly fire is on by default, matching the arcade, and F12 toggles it.
 
 For USB controllers without an SDL mapping, try buttons 1, 2 and 3 for attack, magic and jump. Button 5 acts as the left shoulder. Back and Start use buttons 7 and 8, or 9 and 10 on controllers with ten or more buttons. Physical labels vary by model.
 

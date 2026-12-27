@@ -27,7 +27,7 @@ internal static class HdLightingGrade
 
             if (game.MagicTick >= 0)
             {
-                LightingRig.MagicColor(game.Character.MagicKey, out var r, out var g, out var b);
+                LightingRig.MagicColor(game.MagicCharacter.MagicKey, out var r, out var g, out var b);
                 Tint(pixels, width * height, r, g, b, 0.10f);
             }
         }

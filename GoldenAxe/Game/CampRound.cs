@@ -39,7 +39,7 @@ internal sealed class CampRound
         m_data = data;
         m_bedsidePotions = bedsidePotions;
         var hero = game.Hero;
-        game.Actors.RemoveAll(a => a != hero);
+        game.Actors.RemoveAll(a => a != hero && a != game.Hero2);
         hero.Mount = hero.Victim = hero.HeldBy = null;
         hero.Vx = hero.Vy = 0;
         hero.Invulnerable = 0;
@@ -57,6 +57,7 @@ internal sealed class CampRound
         m_frogOrigin = (hero.X - 76, back + 10);
         hero.SetState(FighterState.Sleeping);
         hero.Animation.HoldFrame(game.Character.SleepFrame);
+        game.PlaceCampHeroes();
         var fireX = hero.X + 24;
         var fire = game.Add(ActorKind.Campfire, Moves.Thief, 0x45, 1, fireX, game.FindFloor(fireX, hero.Z + 2));
         fire.Animation.Play(0x18aa6);
@@ -106,8 +107,8 @@ internal sealed class CampRound
 
     private void UpdateFrog()
     {
-        var hero = m_game.Hero;
-        if (m_frogTakeoff.HasValue || hero.State == FighterState.Sleeping)
+        var hero = m_game.Heroes.FirstOrDefault(h => h.State != FighterState.Sleeping) ?? m_game.Hero;
+        if (m_frogTakeoff.HasValue || m_game.Heroes.All(h => h.State == FighterState.Sleeping))
             return;
         var frog = PatrolPose();
         if (m_frogExitDirection == 0)
@@ -133,15 +134,18 @@ internal sealed class CampRound
             foreach (var spawn in m_data.CampSpawns.Where(s => s.Routine is 0x17c7c or 0x17d00 or 0x17d24))
                 m_game.Spawn(spawn);
         }
-        if (hero.State == FighterState.Sleeping && m_wakeTick == 0 &&
+        if (m_game.Heroes.Any(h => h.State == FighterState.Sleeping) && m_wakeTick == 0 &&
             (m_bedsidePotions > 0
                 ? m_game.Actors.Count(a => a.Kind == ActorKind.CampPotion && !a.IsGone) < m_bedsidePotions
-                : m_game.Actors.Any(a => a.Kind == ActorKind.Thief && Math.Abs(a.X - hero.X) < 40 && Math.Abs(a.Z - hero.Z) < 12)))
+                : m_game.Actors.Any(a => a.Kind == ActorKind.Thief && m_game.Heroes.Any(h => Math.Abs(a.X - h.X) < 40 && Math.Abs(a.Z - h.Z) < 12))))
             m_wakeTick = Ticks + 20;
         // Wake shortly after the theft, or when a thief approaches an empty-handed hero.
         // Keep a deadline in case terrain prevents the thieves from reaching camp.
-        if (hero.State == FighterState.Sleeping && (m_wakeTick > 0 && Ticks >= m_wakeTick || Ticks >= 450))
-            hero.SetState(FighterState.GettingUp, hero.Moves.GetUp);
+        if (m_wakeTick > 0 && Ticks >= m_wakeTick || Ticks >= 450)
+        {
+            foreach (var sleeper in m_game.Heroes.Where(h => h.State == FighterState.Sleeping))
+                sleeper.SetState(FighterState.GettingUp, sleeper.Moves.GetUp);
+        }
     }
 
     public void AfterTick()

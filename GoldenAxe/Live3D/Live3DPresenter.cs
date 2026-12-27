@@ -203,7 +203,7 @@ internal sealed class Live3DPresenter : IDisposable
         if (m_drawnActors.Count == 0) return false;
         foreach (var actor in m_snapshot.Actors)
             if (!m_drawnActors.Contains(actor.Id) && Live3DCoverage.ActorOnScreen(actor, m_snapshot)
-                && m_catalog.TryBind(actor.Kind, actor.Palette, actor.Kind == ActorKind.Hero ? m_game.Character.MagicKey : null) != null)
+                && m_catalog.TryBind(actor.Kind, actor.Palette, actor.Kind == ActorKind.Hero ? Game.HeroKeyFromPalette(actor.Palette) : null) != null)
                 return false;
         return true;
     }
@@ -253,7 +253,7 @@ internal sealed class Live3DPresenter : IDisposable
             return m_renderer?.CanDrawPickup(actor.Kind) == true;
         if (CampScene3D.IsCampfire(actor.Kind))
             return m_renderer?.CanDrawCampfire() == true;
-        var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
+        var hero = actor.Kind == ActorKind.Hero ? Game.HeroKeyFromPalette(actor.Palette) : null;
         var binding = m_catalog.TryBind(actor.Kind, actor.Palette, hero);
         return binding != null && m_models.TryLoad(binding.Model) != null;
     }
@@ -283,7 +283,7 @@ internal sealed class Live3DPresenter : IDisposable
         foreach (var actor in m_snapshot.Actors)
         {
             if (m_drawnActors.Contains(actor.Id) || !Live3DCoverage.ActorOnScreen(actor, m_snapshot)) continue;
-            var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
+            var hero = actor.Kind == ActorKind.Hero ? Game.HeroKeyFromPalette(actor.Palette) : null;
             var binding = m_catalog.TryBind(actor.Kind, actor.Palette, hero);
             if (binding != null && m_models.IsLoaded(binding.Model)) return true;
         }
@@ -301,7 +301,7 @@ internal sealed class Live3DPresenter : IDisposable
         var expectVisible = false;
         foreach (var actor in m_snapshot.Actors)
         {
-            var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
+            var hero = actor.Kind == ActorKind.Hero ? Game.HeroKeyFromPalette(actor.Palette) : null;
             if (m_catalog.TryBind(actor.Kind, actor.Palette, hero) != null && Live3DCoverage.ActorOnScreen(actor, m_snapshot))
                 expectVisible = true;
         }

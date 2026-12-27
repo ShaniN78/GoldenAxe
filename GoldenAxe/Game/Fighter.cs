@@ -37,6 +37,8 @@ internal sealed class Fighter
     public int DownTicks = DefaultDownTicks;
     public int FlankSide;
     public int SpawnParameter;
+    public int PlayerIndex = -1;
+    public string HeroKey;
     public bool WaitingUnderMound => State == FighterState.Emerging && SpawnParameter != 0;
     public double ChargeAttackX;
     public bool ChargeJump;
