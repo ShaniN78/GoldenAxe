@@ -42,12 +42,17 @@ internal static class CampEnvironment3D
     public const float BedrollHalfLengthArcade = 0.9512f * ArcadeUnitsPerMeter * BedrollScale;
     public const float BedrollHalfDepthArcade = 0.6613f * ArcadeUnitsPerMeter * BedrollScale;
     /// <summary>
-    /// Mesh length runs along local +X. Yaw -90° lays that axis on arcade Z so the mat
-    /// follows the sleeper's head-to-boots camera axis, with the rolled pillow toward the head.
+    /// Mesh length runs along local +X. Yaw 0 keeps that axis left-to-right on screen,
+    /// matching the sleeping hero: pillow on the left under the head, boots on the right.
     /// </summary>
-    public const float BedrollYaw = -MathF.PI / 2f;
+    public const float BedrollYaw = 0f;
     public const float BedrollOffsetX = 4.4f;
-    public const float BedrollOffsetZ = 5.7f;
+    /// <summary>
+    /// Arcade Z that places the mat under the sleeper on screen. The hero camera lifts the
+    /// lying body, while the bedroll uses the oblique ground projection, so world-Z centering
+    /// alone leaves the hero on the far edge of the mat.
+    /// </summary>
+    public const float BedrollOffsetZ = -21.3f;
     public const float BedrollPillowLocalX = -0.72f;
     public const float BedrollFootLocalX = 0.72f;
     public const float SleepLiftArcade = 10f;
@@ -155,16 +160,16 @@ internal static class CampEnvironment3D
         }
     }
 
-    public static void BedrollPillowAndFoot(in CampInstance bed, out float pillowZ, out float footZ)
+    public static void BedrollPillowAndFoot(in CampInstance bed, out float pillowX, out float footX)
     {
-        pillowZ = BedrollLocalZ(bed, BedrollPillowLocalX);
-        footZ = BedrollLocalZ(bed, BedrollFootLocalX);
+        pillowX = BedrollLocalX(bed, BedrollPillowLocalX);
+        footX = BedrollLocalX(bed, BedrollFootLocalX);
     }
 
-    private static float BedrollLocalZ(in CampInstance bed, float localXMeters)
+    private static float BedrollLocalX(in CampInstance bed, float localXMeters)
     {
         var x = localXMeters * ArcadeUnitsPerMeter * bed.Scale;
-        return bed.Z + (-x * MathF.Sin(bed.Yaw));
+        return bed.X + x * MathF.Cos(bed.Yaw);
     }
 
     public static void WalkBounds(Game game, out float minX, out float maxX, out float minZ, out float maxZ)
