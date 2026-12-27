@@ -4,7 +4,7 @@ using System.Reflection;
 
 namespace Avalonia.Input
 {
-    internal enum Key { None, Left, Right, Up, Down, S, LeftCtrl, RightCtrl, D, Space, LeftShift, RightShift, A, Tab, P, F5, F9, Escape }
+    internal enum Key { None, Left, Right, Up, Down, S, LeftCtrl, RightCtrl, D, Space, LeftShift, RightShift, A, Tab, P, F5, F9, F12, Escape, Pause, Enter, W, F, G, H, I, O, D1, D2, NumPad1, NumPad2, NumPad3 }
 }
 namespace DTC.Core
 {

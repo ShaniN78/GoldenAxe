@@ -100,12 +100,19 @@ internal sealed class Campaign : IDisposable
             m_albumFadeAt = Math.Min(m_albumFadeAt, m_mapSeconds);
             return;
         }
-        if (key == Key.P && CanPause)
+        if ((key is Key.Escape or Key.Pause) && CanPause)
             m_keyboard.SetKey(key, true);
         else if (m_pause.Paused)
             return;
         else if (!IsInteractive || key == Key.Escape && m_selection != null)
             StartCycle();
+        else if (key == Key.F12)
+        {
+            var on = CoopSettings.ToggleFriendlyFire();
+            if (m_game != null)
+                m_game.FriendlyFire = on;
+            return;
+        }
         else if (m_introTicks == 0 && m_titleSeconds.HasValue)
             StartSelection(demo: false);
         else
@@ -117,6 +124,7 @@ internal sealed class Campaign : IDisposable
         m_pressedKeys.Clear();
         m_gamepadKeys.Clear();
         m_keyboard.Clear();
+        m_keyboard.Player2Active = m_game?.Player2Joined == true;
     }
 
     public void Dispose()
@@ -203,7 +211,8 @@ internal sealed class Campaign : IDisposable
 
             if (m_selection != null)
             {
-                if (m_selection.Tick(IsInteractive ? m_keyboard.Read() : default))
+                var select = IsInteractive ? m_keyboard.ReadCoop() : new CoopInput(default);
+                if (m_selection.Tick(select.Player1, select.Player2, select.JoinPlayer2))
                 {
                     int hero = m_selection.Hero;
                     if (IsInteractive)
@@ -211,12 +220,22 @@ internal sealed class Campaign : IDisposable
                     m_difficulty = m_selection.Difficulty;
                     if (m_game.Character != HeroDefinition.All[hero] || m_game.Difficulty != m_difficulty)
                         StartGame(hero);
+                    if (m_selection.Player2Joined)
+                        m_game.JoinPlayer2(m_selection.Hero2);
+                    m_keyboard.Player2Active = m_game.Player2Joined;
                     m_selection = null;
                     m_keyboard.Clear();
                 }
                 continue;
             }
-            m_game.Tick(IsInteractive ? m_keyboard.Read() : m_controller.Read(m_game));
+            if (IsInteractive)
+            {
+                var coop = m_keyboard.ReadCoop();
+                m_game.TickCoop(coop);
+                m_keyboard.Player2Active = m_game.Player2Joined;
+            }
+            else
+                m_game.Tick(m_controller.Read(m_game));
             if ((m_game.Complete || m_game.GameOver) && ++m_endTicks >= EndDelayTicks(m_game))
             {
                 m_keyboard.Clear();
@@ -407,6 +426,7 @@ internal sealed class Campaign : IDisposable
     {
         m_album = new VictoryAlbum();
         BeginArea(new Game(m_data, hero, playOpening: true, difficulty: m_difficulty));
+        m_keyboard.Player2Active = false;
     }
 
     private void BeginArea(Game game)

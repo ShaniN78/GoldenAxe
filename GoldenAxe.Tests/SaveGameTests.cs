@@ -205,7 +205,7 @@ public class SaveGameTests
     {
         var checkpoint = new AreaCheckpoint(2, 2, 30, 2, 2);
         Play(checkpoint);
-        Tap(Key.P);
+        Tap(Key.Pause);
         m_campaign.Update(0.1);
         Tap(Key.F5);
         Assert.That(Field<PauseScreen>("m_pause").Paused, Is.True);

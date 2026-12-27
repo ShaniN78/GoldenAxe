@@ -31,6 +31,7 @@ Start with `dotnet run -c Release --project GoldenAxe -- --quality=low --fps` fo
 | **F9** | Load the saved area |
 | **F10** | Cycle Low, Balanced and High |
 | **F11** | Toggle FPS and adapter display |
+| **F12** | Toggle friendly fire for local 2-player co-op |
 
 ## What Live 3D draws
 

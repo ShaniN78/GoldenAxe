@@ -68,7 +68,7 @@ internal sealed class Software3DRasterizer
         var visible = 0;
         foreach (var actor in snapshot.Actors)
         {
-            var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
+            var hero = actor.Kind == ActorKind.Hero ? Game.HeroKeyFromPalette(actor.Palette) : null;
             if (m_catalog.TryBind(actor.Kind, actor.Palette, hero) != null)
                 visible++;
         }
@@ -79,7 +79,7 @@ internal sealed class Software3DRasterizer
         foreach (var band in bands)
         {
             var actor = band.Actor;
-            var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
+            var hero = actor.Kind == ActorKind.Hero ? Game.HeroKeyFromPalette(actor.Palette) : null;
             var binding = m_catalog.TryBind(actor.Kind, actor.Palette, hero);
             if (binding == null)
                 continue;

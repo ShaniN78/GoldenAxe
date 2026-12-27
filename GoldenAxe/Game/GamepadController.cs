@@ -11,20 +11,29 @@ namespace GoldenAxe;
 internal sealed unsafe class GamepadController : IDisposable
 {
     // Process the dismount modifier before jump if both arrive in the same sample.
-    private static readonly (SDL_GamepadButton Button, Key Key)[] Bindings =
+    private static readonly (SDL_GamepadButton Button, Key Key)[] Player1Bindings =
     [
         (SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, Key.LeftShift),
         (SDL_GAMEPAD_BUTTON_DPAD_LEFT, Key.Left), (SDL_GAMEPAD_BUTTON_DPAD_RIGHT, Key.Right),
         (SDL_GAMEPAD_BUTTON_DPAD_UP, Key.Up), (SDL_GAMEPAD_BUTTON_DPAD_DOWN, Key.Down),
-        (SDL_GAMEPAD_BUTTON_WEST, Key.LeftCtrl), (SDL_GAMEPAD_BUTTON_NORTH, Key.Space),
-        (SDL_GAMEPAD_BUTTON_EAST, Key.Tab), (SDL_GAMEPAD_BUTTON_START, Key.P),
+        (SDL_GAMEPAD_BUTTON_WEST, Key.P), (SDL_GAMEPAD_BUTTON_NORTH, Key.O),
+        (SDL_GAMEPAD_BUTTON_EAST, Key.I), (SDL_GAMEPAD_BUTTON_START, Key.Pause),
         (SDL_GAMEPAD_BUTTON_BACK, Key.Escape), (SDL_GAMEPAD_BUTTON_SOUTH, Key.Enter)
+    ];
+
+    private static readonly (SDL_GamepadButton Button, Key Key)[] Player2Bindings =
+    [
+        (SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, Key.RightShift),
+        (SDL_GAMEPAD_BUTTON_DPAD_LEFT, Key.A), (SDL_GAMEPAD_BUTTON_DPAD_RIGHT, Key.D),
+        (SDL_GAMEPAD_BUTTON_DPAD_UP, Key.W), (SDL_GAMEPAD_BUTTON_DPAD_DOWN, Key.S),
+        (SDL_GAMEPAD_BUTTON_WEST, Key.F), (SDL_GAMEPAD_BUTTON_NORTH, Key.G),
+        (SDL_GAMEPAD_BUTTON_EAST, Key.H), (SDL_GAMEPAD_BUTTON_START, Key.D2),
+        (SDL_GAMEPAD_BUTTON_BACK, Key.Escape), (SDL_GAMEPAD_BUTTON_SOUTH, Key.D2)
     ];
 
     private readonly Action<Key, bool> m_setKey;
     private readonly List<GamepadDevice> m_devices = [];
-    private GamepadDevice m_current;
-    private uint m_sent;
+    private readonly uint[] m_sent = new uint[2];
     private long m_nextScan;
     public event Action<string> Connected;
 
@@ -54,12 +63,10 @@ internal sealed unsafe class GamepadController : IDisposable
     public void Poll(bool active)
     {
         SDL_UpdateGamepads();
-        var previous = m_current;
         for (int i = m_devices.Count - 1; i >= 0; i--)
         {
             var device = m_devices[i];
             if (device.Connected) continue;
-            if (device == m_current) m_current = null;
             device.Dispose();
             m_devices.RemoveAt(i);
             m_nextScan = 0;
@@ -78,33 +85,37 @@ internal sealed unsafe class GamepadController : IDisposable
             }
         }
 
-        // A held direction on an idle controller must not steal control back.
-        foreach (var device in m_devices)
+        if (!active)
         {
-            uint held = ReadButtons(device);
-            if (active && (held & ~device.Held) != 0)
-                m_current = device;
-            device.Held = held;
+            SendButtons(0, Player1Bindings, 0);
+            SendButtons(1, Player2Bindings, 0);
+            return;
         }
-        if (!active) m_current = null;
-        if (previous != m_current) SendButtons(0);
-        SendButtons(m_current?.Held ?? 0);
+
+        // Gamepad 0 always drives Player 1. A second pad drives Player 2.
+        // A lone pad stays on Player 1 so the keyboard can still join as Player 2.
+        var pad0 = m_devices.Count > 0 ? m_devices[0] : null;
+        var pad1 = m_devices.Count > 1 ? m_devices[1] : null;
+        SendButtons(0, Player1Bindings, pad0 == null ? 0 : ReadButtons(pad0, Player1Bindings));
+        SendButtons(1, Player2Bindings, pad1 == null ? 0 : ReadButtons(pad1, Player2Bindings));
+        if (pad0 != null) pad0.Held = ReadButtons(pad0, Player1Bindings);
+        if (pad1 != null) pad1.Held = ReadButtons(pad1, Player2Bindings);
     }
 
-    private static uint ReadButtons(GamepadDevice device)
+    private static uint ReadButtons(GamepadDevice device, (SDL_GamepadButton Button, Key Key)[] bindings)
     {
         const int deadZone = 12000;
         var (x, y) = device.Direction();
         uint held = 0;
-        for (var i = 0; i < Bindings.Length; i++)
+        for (var i = 0; i < bindings.Length; i++)
         {
-            var (button, key) = Bindings[i];
+            var (button, key) = bindings[i];
             if (device.Pressed(button) || (key switch
             {
-                Key.Left => x < -deadZone,
-                Key.Right => x > deadZone,
-                Key.Up => y < -deadZone,
-                Key.Down => y > deadZone,
+                Key.Left or Key.A => x < -deadZone,
+                Key.Right or Key.D => x > deadZone,
+                Key.Up or Key.W => y < -deadZone,
+                Key.Down or Key.S => y > deadZone,
                 _ => false
             }))
                 held |= 1u << i;
@@ -112,15 +123,15 @@ internal sealed unsafe class GamepadController : IDisposable
         return held;
     }
 
-    private void SendButtons(uint held)
+    private void SendButtons(int player, (SDL_GamepadButton Button, Key Key)[] bindings, uint held)
     {
-        for (var i = 0; i < Bindings.Length; i++)
+        for (var i = 0; i < bindings.Length; i++)
         {
             uint bit = 1u << i;
-            if (((held ^ m_sent) & bit) != 0)
-                m_setKey(Bindings[i].Key, (held & bit) != 0);
+            if (((held ^ m_sent[player]) & bit) != 0)
+                m_setKey(bindings[i].Key, (held & bit) != 0);
         }
-        m_sent = held;
+        m_sent[player] = held;
     }
 
     public void Dispose()

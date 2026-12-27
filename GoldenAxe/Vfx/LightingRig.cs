@@ -107,14 +107,14 @@ internal sealed class LightingRig
 
         if (game.MagicTick >= 0)
         {
-            MagicColor(game.Character.MagicKey, out var r, out var g, out var b);
+            MagicColor(game.MagicCharacter.MagicKey, out var r, out var g, out var b);
             var age = game.MagicTick;
             var fade = age < 8 ? age / 8f : Math.Clamp(1f - (age - 8) / (float)Math.Max(12, game.MagicDuration), 0.2f, 1f);
             TryAdd(new PointLight
             {
-                X = (float)game.Hero.X,
-                Y = (float)(game.Hero.Y - 24),
-                Z = (float)game.Hero.Z,
+                X = (float)game.MagicCaster.X,
+                Y = (float)(game.MagicCaster.Y - 24),
+                Z = (float)game.MagicCaster.Z,
                 R = r, G = g, B = b,
                 Radius = 140f,
                 Intensity = 1.55f * fade,

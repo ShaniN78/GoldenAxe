@@ -18,11 +18,11 @@ internal static class LightningCage
 
     // The two- and three-potion spell has no cage around the caster in the arcade.
     public static IEnumerable<Fighter> Targets(Game game) =>
-        game.MagicLevel == 2 ? game.MagicTargets : game.MagicTargets.Prepend(game.Hero);
+        game.MagicLevel == 2 ? game.MagicTargets : game.MagicTargets.Prepend(game.MagicCaster);
 
     public static int SampleTick(Game game)
     {
-        if (game.Character.MagicKey != "gilius" || game.MagicTick < game.MagicShakeStart)
+        if (game.MagicCharacter.MagicKey != "gilius" || game.MagicTick < game.MagicShakeStart)
             return -1;
         var source = game.MagicEffects[0];
         // Preserve the original sequence, fitting its post-potion portion to the selected spell.

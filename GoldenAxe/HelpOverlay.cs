@@ -32,18 +32,25 @@ internal sealed class HelpOverlay
         body.Children.Add(Line(OperatingSystem.IsMacOS()
             ? "Cmd+Enter  -  Toggle Fullscreen"
             : "Alt+Enter  -  Toggle Fullscreen"));
-        body.Children.Add(Heading("Gameplay"));
-        body.Children.Add(Line("Arrow keys  -  Move"));
-        body.Children.Add(Line("Double-tap Left / Right  -  Run"));
-        body.Children.Add(Line("Ctrl or S  -  Attack, choose a hero, advance dialogue, skip the map"));
-        body.Children.Add(Line("Space or D  -  Jump"));
+        body.Children.Add(Heading("Player 1"));
+        body.Children.Add(Line("Arrow keys  -  Move     Double-tap Left / Right  -  Run"));
+        body.Children.Add(Line("P or Numpad 1  -  Attack, choose a hero, advance dialogue, skip the map"));
+        body.Children.Add(Line("O or Numpad 2  -  Jump     I or Numpad 3  -  Cast magic"));
+        body.Children.Add(Line("Ctrl / Space / Tab  -  Legacy attack / jump / magic"));
+        body.Children.Add(Line("Enter or 1  -  Start / continue"));
+        body.Children.Add(Line("Shift + O or Shift + Space  -  Dismount"));
+        body.Children.Add(Heading("Player 2"));
+        body.Children.Add(Line("W A S D  -  Move     Double-tap A / D  -  Run"));
+        body.Children.Add(Line("F  -  Attack     G  -  Jump     H  -  Cast magic"));
+        body.Children.Add(Line("2, Right Shift, or gamepad 2 Start  -  Join / continue"));
+        body.Children.Add(Line("Shift + G  -  Dismount"));
         body.Children.Add(Line("Down + Attack in air  -  Plunge (downward stab)"));
-        body.Children.Add(Line("Tab or A  -  Cast magic"));
-        body.Children.Add(Line("Shift + Space or Shift + D  -  Dismount"));
-        body.Children.Add(Line("P  -  Pause or resume"));
+        body.Children.Add(Heading("Co-op & system"));
+        body.Children.Add(Line("F12  -  Toggle friendly fire (ON by default, arcade-authentic)"));
+        body.Children.Add(Line("Esc or Pause  -  Pause or resume     Esc  -  Return from hero selection to the title"));
         body.Children.Add(Line("F9  -  Load the saved area"));
-        body.Children.Add(Line("Esc  -  Return from hero selection to the title"));
-        body.Children.Add(Line("USB / Bluetooth gamepad  -  D-pad or left stick move; X attack; Y jump; B magic; LB + jump dismount; Start pause; Back title"));
+        body.Children.Add(Line("Gamepad 1  -  Player 1     Gamepad 2  -  Player 2     One pad stays on Player 1"));
+        body.Children.Add(Line("USB / Bluetooth gamepad  -  D-pad or left stick move; X attack; Y jump; B magic; LB + jump dismount; Start pause/join; Back title"));
         body.Children.Add(Heading("Live status"));
         body.Children.Add(m_status);
 

@@ -103,7 +103,7 @@ internal sealed class WorldCompositor : IDisposable
         gl.Uniform4(m_grade, s?.GradeR ?? 1f, s?.GradeG ?? 1f, s?.GradeB ?? 1f, s?.Vignette ?? 0f);
         if (lighting != null && game.MagicTick >= 0)
         {
-            LightingRig.MagicColor(game.Character.MagicKey, out var r, out var g, out var b);
+            LightingRig.MagicColor(game.MagicCharacter.MagicKey, out var r, out var g, out var b);
             gl.Uniform4(m_flash, r, g, b, 0.10f);
         }
         else

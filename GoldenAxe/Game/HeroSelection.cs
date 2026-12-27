@@ -18,7 +18,10 @@ internal sealed class HeroSelection
     private readonly byte[][] m_pens;
     private readonly bool m_demo;
     private int m_target, m_previousDirection, m_previousVertical, m_age;
+    private int m_target2, m_previousDirection2;
     private double m_position;
+    internal bool Player2Joined { get; private set; }
+    internal int Hero2 => (m_target2 % 3 + 3) % 3;
     private readonly Action<ArcadeSound, float> m_playSound;
     private readonly Action<ArcadeSound, float> m_playNavigationSound;
     private int m_confirmTicks, m_fadeTicks;
@@ -45,6 +48,7 @@ internal sealed class HeroSelection
         m_skull = skull;
         m_demo = demo;
         m_target = demo ? (hero + 1) % 3 : hero;
+        m_target2 = (m_target + 1) % 3;
         m_position = m_target;
         int count = skull.Pixels.Max() + 1;
         byte Pen(Rgb color)
@@ -62,9 +66,17 @@ internal sealed class HeroSelection
             .Select(c => Pen(new Rgb((byte)(c >> 16), (byte)(c >> 8), (byte)c))).ToArray()).ToArray();
     }
 
-    internal bool Tick(GameInput input)
+    internal bool Tick(GameInput input) => Tick(input, default, false);
+
+    internal bool Tick(GameInput input, GameInput player2, bool joinPlayer2)
     {
         m_age++;
+        if (joinPlayer2 && !m_demo)
+        {
+            Player2Joined = true;
+            if (Hero2 == Hero)
+                m_target2 = (Hero + 1) % 3;
+        }
         if (m_confirmTicks == 0)
         {
             // The demo turns the carousel once to bring its chosen hero to the front.
@@ -72,6 +84,16 @@ internal sealed class HeroSelection
             if (direction != 0 && direction != m_previousDirection)
                 m_target -= direction;
             m_previousDirection = direction;
+            if (Player2Joined)
+            {
+                if (player2.X != 0 && player2.X != m_previousDirection2)
+                {
+                    m_target2 -= player2.X;
+                    if (Hero2 == Hero)
+                        m_target2 -= player2.X;
+                }
+                m_previousDirection2 = player2.X;
+            }
             if (!m_demo && input.Z != 0 && input.Z != m_previousVertical)
             {
                 var next = (Difficulty)Math.Clamp((int)Difficulty + input.Z, 0, 2);
@@ -159,6 +181,7 @@ internal sealed class HeroSelection
             }
             Text(screen, "LEFT/RIGHT", 32, 212, m_ink);
             Text(screen, "UP/DOWN", 212, 212, m_ink);
+            Text(screen, Player2Joined ? $"P2 {HeroDefinition.All[Hero2].Name}" : "P2 PRESS 2 TO JOIN", 16, 8, m_gold);
         }
     }
 

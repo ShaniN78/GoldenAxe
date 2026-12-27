@@ -89,7 +89,7 @@ public class PresentationRegressionTests
             Assert.That(store.Save(new AreaCheckpoint(0, 0, 30, 2, 1)), Is.True);
             var log = new HdDrawLog();
             using var campaign = new Campaign(false, store) { HdLog = log };
-            foreach (var key in new[] { Key.F9, Key.P, Key.F5 })
+            foreach (var key in new[] { Key.F9, Key.Pause, Key.F5 })
             {
                 campaign.SetKey(key, true);
                 campaign.SetKey(key, false);

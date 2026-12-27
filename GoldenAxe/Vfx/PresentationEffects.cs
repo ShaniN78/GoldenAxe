@@ -146,7 +146,7 @@ internal sealed class PresentationEffects
 
         if (game.MagicTick >= 0)
         {
-            var hero = game.ProjectView(game.Hero.X, game.Hero.Z, game.Hero.Y);
+            var hero = game.ProjectView(game.MagicCaster.X, game.MagicCaster.Z, game.MagicCaster.Y);
             SpawnMagic(game, (float)hero.X * HdAssetKeys.Scale, (float)hero.Y * HdAssetKeys.Scale);
         }
 
@@ -309,11 +309,11 @@ internal sealed class PresentationEffects
 
     private void SpawnMagic(Game game, float x, float y)
     {
-        LightingRig.MagicColor(game.Character.MagicKey, out var r, out var g, out var b);
+        LightingRig.MagicColor(game.MagicCharacter.MagicKey, out var r, out var g, out var b);
         var rb = (byte)(r * 255f);
         var gb = (byte)(g * 255f);
         var bb = (byte)(b * 255f);
-        var key = game.Character.MagicKey;
+        var key = game.MagicCharacter.MagicKey;
         var count = key == "gilius" ? 5 : 4;
         for (var i = 0; i < count; i++)
         {

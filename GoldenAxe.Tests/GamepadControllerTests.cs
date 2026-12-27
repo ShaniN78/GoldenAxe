@@ -46,10 +46,10 @@ public class GamepadControllerTests
         Assert.That(Field<double?>("m_titleSeconds"), Is.Null);
         Assert.That(Field<Game>("m_game").Difficulty, Is.EqualTo(Difficulty.Easy));
         Assert.That(Field<Game>("m_game").Hero.Health, Is.EqualTo(48));
-        Tap(Key.P);
+        Tap(Key.Pause);
         campaign.Update(1.0 / 60);
         Assert.That(Field<PauseScreen>("m_pause").Paused, Is.True);
-        Tap(Key.P);
+        Tap(Key.Pause);
         campaign.Update(1.0 / 60);
         Assert.That(Field<PauseScreen>("m_pause").Paused, Is.False);
 
@@ -156,12 +156,15 @@ public class GamepadControllerTests
             SDL_SetJoystickVirtualAxis(pad, 0, 24000);
             reader.Poll(true);
             Assert.That(controls.Read().X, Is.EqualTo(1));
+            controls.Player2Active = true;
             SDL_SetJoystickVirtualHat(raw, 0, (byte)SDL_HAT_LEFT);
             SDL_SetJoystickVirtualButton(raw, 0, true);
             reader.Poll(true);
-            Assert.That(controls.Read(), Is.EqualTo(new GameInput(X: -1, Attack: true, AdvanceDialogue: true)));
+            var coop = controls.ReadCoop();
+            Assert.That(coop.Player1.X, Is.EqualTo(1));
+            Assert.That(coop.Player2, Is.EqualTo(new GameInput(X: -1, Attack: true, AdvanceDialogue: true)));
             reader.Poll(true);
-            Assert.That(controls.Read().X, Is.EqualTo(-1));
+            Assert.That(controls.ReadCoop().Player2.X, Is.EqualTo(-1));
             SDL_SetJoystickVirtualButton(pad, (int)SDL_GAMEPAD_BUTTON_NORTH, true);
             reader.Poll(true);
             Assert.That(controls.Read(), Is.EqualTo(new GameInput(X: 1, Jump: true)));

@@ -215,7 +215,7 @@ internal sealed class Live3DRenderer : IDisposable
         foreach (var band in Live3DDepth.AssignBands(snapshot.Actors))
         {
             var actor = band.Actor;
-            var hero = actor.Kind == ActorKind.Hero ? game.Character.MagicKey : null;
+            var hero = actor.Kind == ActorKind.Hero ? Game.HeroKeyFromPalette(actor.Palette) : null;
             var binding = m_catalog.TryBind(actor.Kind, actor.Palette, hero);
             if (binding == null)
                 continue;
@@ -636,7 +636,12 @@ internal sealed class Live3DRenderer : IDisposable
     internal static Moves MovesFor(ActorSnapshot actor, Game game)
     {
         if (actor.Kind == ActorKind.Hero)
+        {
+            foreach (var live in game.Actors)
+                if (live.Id == actor.Id)
+                    return game.CharacterOf(live).Moves;
             return game.Character.Moves;
+        }
         foreach (var live in game.Actors)
         {
             if (live.Id == actor.Id)

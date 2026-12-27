@@ -206,6 +206,11 @@ internal sealed class GameWindow : Window
             }
             m_vfxKeyHeld = true;
         }
+        else if (e.Key == Key.F12)
+        {
+            var on = CoopSettings.ToggleFriendlyFire();
+            m_help.ShowToast(on ? "Friendly fire ON" : "Friendly fire OFF");
+        }
         else if (e.Key == Key.F8 && m_display.UseLive3D)
         {
             if (!m_stage1KeyHeld)
