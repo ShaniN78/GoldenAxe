@@ -76,6 +76,8 @@ internal sealed class AnimationDriver
             return Live3DClip.GetUp;
         if (actor.State == FighterState.Chuckling)
             return Live3DClip.Laugh;
+        if (actor.ThrowFlight && actor.State == FighterState.Flying && actor.Ground - actor.Y > 5.0)
+            return Live3DClip.Hurt;
         if (actor.State is FighterState.Down or FighterState.Dying or FighterState.Collapsing or FighterState.Flying or FighterState.StruckByOwnAxe or FighterState.Petrified)
             return Live3DClip.Knockdown;
         if (actor.State is FighterState.Hurt or FighterState.Held)

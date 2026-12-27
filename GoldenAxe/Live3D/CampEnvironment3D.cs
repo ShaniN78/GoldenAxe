@@ -41,6 +41,15 @@ internal static class CampEnvironment3D
     public const float BedrollScale = 1f;
     public const float BedrollHalfLengthArcade = 0.9512f * ArcadeUnitsPerMeter * BedrollScale;
     public const float BedrollHalfDepthArcade = 0.6613f * ArcadeUnitsPerMeter * BedrollScale;
+    /// <summary>
+    /// Mesh length runs along local +X. Yaw -90° lays that axis on arcade Z so the mat
+    /// follows the sleeper's head-to-boots camera axis, with the rolled pillow toward the head.
+    /// </summary>
+    public const float BedrollYaw = -MathF.PI / 2f;
+    public const float BedrollOffsetX = 4.4f;
+    public const float BedrollOffsetZ = 5.7f;
+    public const float BedrollPillowLocalX = -0.72f;
+    public const float BedrollFootLocalX = 0.72f;
     public const float SleepLiftArcade = 10f;
     public const float CampfireLightRadius = 196f;
     public const float CampfireLightIntensity = 1.78f;
@@ -87,6 +96,11 @@ internal static class CampEnvironment3D
 
     public static float HalfWidth(in CampInstance instance)
     {
+        if (instance.Kind == CampPropKind.Bedroll)
+        {
+            BedrollWorldBounds(instance, out var minX, out var maxX, out _, out _);
+            return (maxX - minX) * 0.5f;
+        }
         var meters = instance.Kind switch
         {
             CampPropKind.Ground => 4.0f,
@@ -94,7 +108,6 @@ internal static class CampEnvironment3D
             CampPropKind.Boulder => 2.0f,
             CampPropKind.Cliff => 1.05f,
             CampPropKind.FallenLog => 1.30f,
-            CampPropKind.Bedroll => 0.96f,
             _ => 1.5f
         };
         return meters * ArcadeUnitsPerMeter * instance.Scale;
@@ -102,6 +115,11 @@ internal static class CampEnvironment3D
 
     public static float HalfDepth(in CampInstance instance)
     {
+        if (instance.Kind == CampPropKind.Bedroll)
+        {
+            BedrollWorldBounds(instance, out _, out _, out var minZ, out var maxZ);
+            return (maxZ - minZ) * 0.5f;
+        }
         var meters = instance.Kind switch
         {
             CampPropKind.Ground => 3.2f,
@@ -109,10 +127,44 @@ internal static class CampEnvironment3D
             CampPropKind.Boulder => 1.2f,
             CampPropKind.Cliff => 0.32f,
             CampPropKind.FallenLog => 0.40f,
-            CampPropKind.Bedroll => 0.67f,
             _ => 1f
         };
         return meters * ArcadeUnitsPerMeter * instance.Scale;
+    }
+
+    public static void BedrollWorldBounds(in CampInstance bed, out float minX, out float maxX, out float minZ, out float maxZ)
+    {
+        minX = float.PositiveInfinity;
+        maxX = float.NegativeInfinity;
+        minZ = float.PositiveInfinity;
+        maxZ = float.NegativeInfinity;
+        var hx = 0.9512f * ArcadeUnitsPerMeter * bed.Scale;
+        var hz = 0.6613f * ArcadeUnitsPerMeter * bed.Scale;
+        var c = MathF.Cos(bed.Yaw);
+        var s = MathF.Sin(bed.Yaw);
+        ReadOnlySpan<float> xs = [-hx, hx, hx, -hx];
+        ReadOnlySpan<float> zs = [-hz, -hz, hz, hz];
+        for (var i = 0; i < 4; i++)
+        {
+            var lx = xs[i] * c + zs[i] * s;
+            var lz = -xs[i] * s + zs[i] * c;
+            minX = Math.Min(minX, bed.X + lx);
+            maxX = Math.Max(maxX, bed.X + lx);
+            minZ = Math.Min(minZ, bed.Z + lz);
+            maxZ = Math.Max(maxZ, bed.Z + lz);
+        }
+    }
+
+    public static void BedrollPillowAndFoot(in CampInstance bed, out float pillowZ, out float footZ)
+    {
+        pillowZ = BedrollLocalZ(bed, BedrollPillowLocalX);
+        footZ = BedrollLocalZ(bed, BedrollFootLocalX);
+    }
+
+    private static float BedrollLocalZ(in CampInstance bed, float localXMeters)
+    {
+        var x = localXMeters * ArcadeUnitsPerMeter * bed.Scale;
+        return bed.Z + (-x * MathF.Sin(bed.Yaw));
     }
 
     public static void WalkBounds(Game game, out float minX, out float maxX, out float minZ, out float maxZ)
@@ -186,7 +238,8 @@ internal static class CampEnvironment3D
 
         var sleepX = heroX + CampScene3D.SleepOffsetX;
         var sleepZ = heroZ + CampScene3D.SleepOffsetZ;
-        list.Add(new CampInstance(CampPropKind.Bedroll, sleepX, sleepZ, floor, BedrollScale, 0.08f, id++));
+        list.Add(new CampInstance(CampPropKind.Bedroll, sleepX + BedrollOffsetX, sleepZ + BedrollOffsetZ,
+            floor, BedrollScale, BedrollYaw, id++));
 
         float[] treeX = [minX - 36, minX + 48, heroX - 70, heroX + 86, maxX - 40, maxX + 28, heroX - 150, heroX + 160];
         float[] treeZ = [minZ - 28, minZ - 32, minZ - 26, minZ - 30, minZ - 27, minZ - 34, maxZ + 42, maxZ + 46];
