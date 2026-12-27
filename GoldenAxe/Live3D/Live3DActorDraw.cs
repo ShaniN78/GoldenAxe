@@ -62,7 +62,8 @@ internal sealed class Live3DActorDraw
         var lying = Live3DDefeat.IsLying(actor);
         var sleeping = actor.State == FighterState.Sleeping || clip == Live3DClip.Sleep;
         var grounded = lying || sleeping;
-        var cpuSkin = skinOnCpu || grounded;
+        var throwPitch = Live3DThrowPose.PitchRadians(actor);
+        var cpuSkin = skinOnCpu || grounded || Math.Abs(throwPitch) > 0.001f;
         if (!cpuSkin)
             StoreBones(actor.Id, bones);
 
@@ -108,6 +109,8 @@ internal sealed class Live3DActorDraw
         }
         if (!grounded)
             AppendSlashTrail(scratch, model, binding, actor, clip, time, previous, previousWeight, tick, instance);
+        if (Math.Abs(throwPitch) > 0.001f)
+            Live3DThrowPose.Apply(scratch.Posed, throwPitch);
         return scratch.Posed;
     }
 

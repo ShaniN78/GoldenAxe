@@ -113,15 +113,131 @@ public class Live3DCampEnvironmentTests
         var sleeper = snapshot.Actors.Single(a => a.Kind == ActorKind.Hero);
         Assert.That(sleeper.X, Is.EqualTo(arcadeHeroX + CampScene3D.SleepOffsetX).Within(0.01));
         Assert.That(sleeper.Z, Is.EqualTo(arcadeHeroZ + CampScene3D.SleepOffsetZ).Within(0.01));
-        Assert.That(bed.X, Is.EqualTo((float)sleeper.X).Within(6f),
+        Assert.That(bed.X, Is.EqualTo((float)sleeper.X).Within(10f),
             "bedroll must sit under the sleeping hero render position");
-        Assert.That(bed.Z, Is.EqualTo((float)sleeper.Z).Within(8f));
+        Assert.That(bed.Z, Is.EqualTo((float)sleeper.Z + CampEnvironment3D.BedrollOffsetZ).Within(0.05f));
         Assert.That(bed.Y, Is.EqualTo((float)game.Hero.Y).Within(0.05f));
+        Assert.That(Math.Abs(MathF.Cos(bed.Yaw)), Is.GreaterThan(0.92f),
+            "bedroll long axis must run left-to-right with the sleeping hero on screen");
 
-        var bedRight = bed.X + CampEnvironment3D.BedrollHalfLengthArcade;
+        CampEnvironment3D.BedrollWorldBounds(bed, out _, out var bedRight, out _, out _);
         var fireLeft = (float)fire.X - CampScene3D.CampfireRadiusArcade;
         Assert.That(bedRight + CampScene3D.SleepClearanceArcade, Is.LessThan(fireLeft),
             $"bedroll must stay clear of the campfire logs, bedRight={bedRight:0.00} fireLeft={fireLeft:0.00}");
+
+        Assert.That(game.Hero.X, Is.EqualTo(arcadeHeroX), "arcade camp rest X stays unchanged");
+        Assert.That(game.Hero.Z, Is.EqualTo(arcadeHeroZ));
+        Assert.That(fire.X, Is.EqualTo(arcadeHeroX + 24).Within(0.01));
+    }
+
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    public void SleepingHeroRenderedBoundsRestSquarelyOnTheBedrollClearOfTheCampfire(int character)
+    {
+        var game = new Game(new ArcadeData(ArcadeData.AssetDirectory, 0), character, startInCamp: true);
+        var fire = game.Actors.Single(a => a.Kind == ActorKind.Campfire);
+        var arcadeHeroX = game.Hero.X;
+        var arcadeHeroZ = game.Hero.Z;
+        var snapshot = SceneExtractor.Extract(game, null);
+        var sleeper = snapshot.Actors.Single(a => a.Kind == ActorKind.Hero);
+        var bed = CampEnvironment3D.BuildLayout(game).Single(i => i.Kind == CampPropKind.Bedroll);
+
+        var catalog = new Assets3DCatalog([Path.Combine(AppContext.BaseDirectory, "Assets", "3D")]);
+        var models = new GltfModelCache(catalog);
+        var draw = new Live3DActorDraw(models);
+        var binding = catalog.TryBind(ActorKind.Hero, game.Hero.Palette, game.Character.MagicKey);
+        var model = models.TryLoad(binding.Model);
+        var posed = draw.Pose(model, binding, sleeper, Live3DClip.Sleep, 0, null, 0, game.TickCount, false);
+        var yaw = ObliqueCamera.ArtisticYaw(sleeper.Facing, model.FacesPlusZ);
+
+        float bodyMinX = float.PositiveInfinity, bodyMaxX = float.NegativeInfinity;
+        foreach (var prim in posed)
+        {
+            if (prim.Positions == null || prim.Metal)
+                continue;
+            for (var i = 0; i < prim.Positions.Length; i += 3)
+            {
+                ObliqueCamera.TransformModel(prim.Positions[i], prim.Positions[i + 1], prim.Positions[i + 2],
+                    yaw, Live3DCameraTuner.PitchRadians, Live3DCameraTuner.Scale, out var rx, out _, out _);
+                bodyMinX = Math.Min(bodyMinX, (float)sleeper.X + rx);
+                bodyMaxX = Math.Max(bodyMaxX, (float)sleeper.X + rx);
+            }
+        }
+
+        var instance = model.Template.CreateInstance();
+        MixamoAnimator.Pose(instance, model, sleeper, Live3DClip.Sleep, 0, null, 0, game.TickCount);
+        var head = MixamoAnimator.JointPosition(instance, "mixamorig:Head") * model.Scale;
+        var boot = MixamoAnimator.JointPosition(instance, "mixamorig:LeftFoot") * model.Scale;
+        ObliqueCamera.TransformModel(head.X, head.Y, head.Z, yaw, Live3DCameraTuner.PitchRadians, Live3DCameraTuner.Scale,
+            out var headX, out _, out _);
+        ObliqueCamera.TransformModel(boot.X, boot.Y, boot.Z, yaw, Live3DCameraTuner.PitchRadians, Live3DCameraTuner.Scale,
+            out var bootX, out _, out _);
+        var worldHeadX = (float)sleeper.X + headX;
+        var worldBootX = (float)sleeper.X + bootX;
+        Assert.That(worldBootX, Is.GreaterThan(worldHeadX + 12f),
+            "the sleeper lies left-to-right on screen, head on the left and boots on the right");
+
+        CampEnvironment3D.BedrollWorldBounds(bed, out var bedMinX, out var bedMaxX, out var bedMinZ, out var bedMaxZ);
+        Assert.That(bedMaxX - bedMinX, Is.GreaterThan(bedMaxZ - bedMinZ + 8f),
+            "bedroll long axis must run left-to-right under the sleeper");
+        Assert.That(worldHeadX, Is.GreaterThanOrEqualTo(bedMinX - 1.5f),
+            "the hero's head must rest on the bedroll, not hang off the left edge");
+        Assert.That(worldBootX, Is.LessThanOrEqualTo(bedMaxX + 1.5f),
+            "the hero's boots must rest on the bedroll, not hang off the right edge");
+        Assert.That(bodyMinX, Is.GreaterThanOrEqualTo(bedMinX - 1.5f));
+        Assert.That(bodyMaxX, Is.LessThanOrEqualTo(bedMaxX + 1.5f),
+            "sleeping body must rest squarely on the bedroll from head to boots");
+
+        var bodyCenterX = (bodyMinX + bodyMaxX) * 0.5f;
+        Assert.That(bed.X, Is.EqualTo(bodyCenterX).Within(6f), "bedroll must be centered under the sleeper");
+        Assert.That(bed.Z, Is.EqualTo((float)sleeper.Z + CampEnvironment3D.BedrollOffsetZ).Within(0.05f));
+
+        float heroMinSX = float.PositiveInfinity, heroMaxSX = float.NegativeInfinity;
+        float heroMinSY = float.PositiveInfinity, heroMaxSY = float.NegativeInfinity;
+        foreach (var prim in posed)
+        {
+            if (prim.Positions == null || prim.Metal)
+                continue;
+            for (var i = 0; i < prim.Positions.Length; i += 3)
+            {
+                var (sx, sy) = ObliqueCamera.ProjectHero(sleeper.X, sleeper.Z, sleeper.Y, sleeper.Facing,
+                    prim.Positions[i], prim.Positions[i + 1], prim.Positions[i + 2], yaw,
+                    snapshot.CameraX, snapshot.CameraY, 0, 0);
+                heroMinSX = Math.Min(heroMinSX, (float)sx);
+                heroMaxSX = Math.Max(heroMaxSX, (float)sx);
+                heroMinSY = Math.Min(heroMinSY, (float)sy);
+                heroMaxSY = Math.Max(heroMaxSY, (float)sy);
+            }
+        }
+        float bedMinSX = float.PositiveInfinity, bedMaxSX = float.NegativeInfinity;
+        float bedMinSY = float.PositiveInfinity, bedMaxSY = float.NegativeInfinity;
+        foreach (var x in new[] { bedMinX, bedMaxX })
+        foreach (var z in new[] { bedMinZ, bedMaxZ })
+        {
+            var (sx, sy) = ObliqueCamera.Project(x, z, bed.Y, snapshot.CameraX, snapshot.CameraY);
+            bedMinSX = Math.Min(bedMinSX, (float)sx);
+            bedMaxSX = Math.Max(bedMaxSX, (float)sx);
+            bedMinSY = Math.Min(bedMinSY, (float)sy);
+            bedMaxSY = Math.Max(bedMaxSY, (float)sy);
+        }
+        Assert.That(heroMinSX, Is.GreaterThanOrEqualTo(bedMinSX - 2f));
+        Assert.That(heroMaxSX, Is.LessThanOrEqualTo(bedMaxSX + 2f),
+            "on screen the sleeper must lie on the bedroll from head to boots");
+        Assert.That((heroMinSY + heroMaxSY) * 0.5f, Is.EqualTo((bedMinSY + bedMaxSY) * 0.5f).Within(6f),
+            "on screen the bedroll must sit under the sleeper, not leave the body on the far edge");
+
+        CampEnvironment3D.BedrollPillowAndFoot(bed, out var pillowX, out var footX);
+        Assert.That(pillowX, Is.LessThan(footX), "the rolled pillow sits on the left, the foot of the mat on the right");
+        Assert.That(Math.Abs(worldHeadX - pillowX), Is.LessThan(Math.Abs(worldHeadX - footX)),
+            "head must rest nearer the rolled pillow than the foot of the mat");
+        Assert.That(Math.Abs(worldBootX - footX), Is.LessThan(Math.Abs(worldBootX - pillowX)),
+            "boots must rest nearer the foot of the mat than the pillow");
+
+        var fireLeft = (float)fire.X - CampScene3D.CampfireRadiusArcade;
+        Assert.That(bedMaxX + CampScene3D.SleepClearanceArcade, Is.LessThan(fireLeft),
+            $"rotated bedroll must stay clear of the campfire, bedMaxX={bedMaxX:0.00} fireLeft={fireLeft:0.00}");
+        Assert.That(bodyMaxX + CampScene3D.SleepClearanceArcade, Is.LessThan(fireLeft));
 
         Assert.That(game.Hero.X, Is.EqualTo(arcadeHeroX), "arcade camp rest X stays unchanged");
         Assert.That(game.Hero.Z, Is.EqualTo(arcadeHeroZ));

@@ -70,6 +70,8 @@ internal static class SceneExtractor
                 if (actor.State != FighterState.Magic)
                     state = mount.State;
             }
+            if (Live3DThrowPose.IsOverheadHold(actor))
+                y -= Live3DThrowPose.CarryLiftArcade;
             if (game.IsCamp && actor.Kind == ActorKind.Hero)
             {
                 var preview = new ActorSnapshot(
@@ -104,7 +106,11 @@ internal static class SceneExtractor
                 actor.State == FighterState.Petrified,
                 lift,
                 mountId,
-                actor.PetrifiedTick));
+                actor.PetrifiedTick,
+                actor.HeldBy?.Id ?? 0,
+                actor.CombatKnockback,
+                Live3DThrowPose.IsThrowFlight(actor),
+                Live3DThrowPose.IsOverheadHold(actor)));
         }
         CastleRescue.AppendCaptives(game, snapshot);
         return snapshot;
