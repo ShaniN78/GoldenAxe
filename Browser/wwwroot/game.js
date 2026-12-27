@@ -59,7 +59,7 @@ function input(token,key,down){
   }else if(held.delete(token)&&![...held.values()].includes(key))game.Input(key,false);
 }
 function tap(key){input('button',key,true);input('button',key,false)}
-const keys={ArrowLeft:'Left',ArrowRight:'Right',ArrowDown:'Down',ArrowUp:'Up',KeyA:'A',KeyS:'S',KeyD:'D',KeyP:'P',ShiftLeft:'LeftShift',ShiftRight:'RightShift',ControlLeft:'LeftCtrl',ControlRight:'RightCtrl',Space:'Space',Tab:'Tab',F5:'F5',F9:'F9',Escape:'Escape',Enter:'S'};
+const keys={ArrowLeft:'Left',ArrowRight:'Right',ArrowDown:'Down',ArrowUp:'Up',KeyA:'A',KeyS:'S',KeyD:'D',KeyW:'W',KeyP:'P',KeyO:'O',KeyI:'I',KeyF:'F',KeyG:'G',KeyH:'H',Digit1:'D1',Digit2:'D2',Numpad1:'NumPad1',Numpad2:'NumPad2',Numpad3:'NumPad3',ShiftLeft:'LeftShift',ShiftRight:'RightShift',ControlLeft:'LeftCtrl',ControlRight:'RightCtrl',Space:'Space',Tab:'Tab',F5:'F5',F9:'F9',F12:'F12',Escape:'Escape',Pause:'Pause',Enter:'Enter'};
 for(const type of ['keydown','keyup'])addEventListener(type,e=>{
   if(!running||((e.metaKey||e.altKey)&&type==='keydown'))return;
   if(e.code==='F2'){e.preventDefault();if(type==='keydown'&&!e.repeat)$('#crt').click();return}
