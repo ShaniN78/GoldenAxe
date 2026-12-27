@@ -6,6 +6,7 @@ using SkiaSharp;
 
 namespace GoldenAxe.Tests;
 
+[Explicit("Writes Stage 2 Turtle Village proof frames for the pull request.")]
 public class CaptureStage2EnvironmentProofTests
 {
     [TearDown]
@@ -63,7 +64,7 @@ public class CaptureStage2EnvironmentProofTests
     {
         var hd = HdPresenter.CreateDefault();
         using var presenter = new Live3DPresenter(hd);
-        if (!presenter.TryInitialize())
+        if (!presenter.TryInitialize() || presenter.FallbackReason != null)
             Assert.Ignore(presenter.FallbackReason ?? "OpenGL context unavailable");
         var effects = new PresentationEffects();
         effects.Update(game, 1f / 60f, world3D: true);
