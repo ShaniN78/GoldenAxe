@@ -56,6 +56,21 @@ internal static class Stage2CliffDressing
         return wide >= 2;
     }
 
+    public static bool DiagonalRootsFaceTheChasm()
+    {
+        var sideways = 0;
+        foreach (var prop in s_instances)
+        {
+            if (prop.Model != HangingModel || prop.X < 4420f || prop.X > 4540f)
+                continue;
+            var degrees = MathF.Abs(prop.Yaw) * 180f / MathF.PI;
+            if (degrees < 50f || degrees > 100f)
+                return false;
+            sideways++;
+        }
+        return sideways >= 2;
+    }
+
     private static Stage2CliffProp[] Build()
     {
         var list = new List<Stage2CliffProp>(96);
@@ -131,39 +146,84 @@ internal static class Stage2CliffDressing
 
     private static void TileStair(List<Stage2CliffProp> list, int start, int end)
     {
-        var x0 = Stage2HeightField.CellX0(start);
-        var x1 = Stage2HeightField.CellX0(end) + Stage2HeightField.Cell;
-        var minZ = float.MaxValue;
-        var maxZ = float.MinValue;
+        var plateauStart = -1;
+        var plateauEnd = -1;
         for (var column = start; column <= end; column++)
         {
-            if (!TryFrontEdge(column, out var row, out _))
+            if (!TryFrontEdge(column, out _, out var ground) || !Stage2HeightField.IsPlateau(ground))
                 continue;
-            var z = Stage2HeightField.CellZ0(row) + Stage2HeightField.Cell;
-            minZ = Math.Min(minZ, z);
-            maxZ = Math.Max(maxZ, z);
+            if (plateauStart < 0)
+                plateauStart = column;
+            plateauEnd = column;
         }
-        if (minZ > maxZ)
+        if (plateauStart < 0 || plateauEnd - plateauStart < 2)
             return;
 
-        var length = x1 - x0;
+        if (!TryDiagonalEdge(plateauStart, plateauEnd, out var x0, out var z0, out var x1, out var z1,
+                out var groundY))
+            return;
+
+        var dx = x1 - x0;
+        var dz = z1 - z0;
+        var length = MathF.Sqrt(dx * dx + dz * dz);
+        if (length < 48f)
+            return;
+
+        // Outward normal points into the pit, to the right of the descending diagonal.
+        var nx = -dz;
+        var nz = dx;
+        var inv = 1f / MathF.Sqrt(nx * nx + nz * nz);
+        nx *= inv;
+        nz *= inv;
+        if (nx < 0f)
+        {
+            nx = -nx;
+            nz = -nz;
+        }
+        var yaw = MathF.Atan2(nx, nz);
         var tiles = Math.Max(2, (int)Math.Ceiling(length / HangingTileArcade));
+        var minX = Math.Min(x0, x1) - 96f;
+        var maxX = Math.Max(x0, x1) + 96f;
+        var minZ = Math.Min(z0, z1) - 96f;
+        var maxZ = Math.Max(z0, z1) + 96f;
         for (var k = 0; k < tiles; k++)
         {
-            var x = x0 + (k + 0.5f) * (length / tiles);
-            var column = Math.Clamp(Stage2HeightField.Column(x), start, end);
-            if (!TryFrontEdge(column, out var row, out var ground))
-                continue;
-            var z = Stage2HeightField.CellZ0(row) + Stage2HeightField.Cell;
-            var hanging = ground <= Stage2HeightField.TurtleY;
+            var t = (k + 0.5f) / tiles;
+            var x = x0 + dx * t;
+            var z = z0 + dz * t;
             list.Add(new Stage2CliffProp(
-                hanging ? HangingModel : WallModel,
-                x, z, ground, 0f, hanging ? HangingScale : RockScale,
-                x0 - 24f, x1 + 24f, minZ - 40f, maxZ + 40f));
+                HangingModel, x, z, groundY, yaw, HangingScale,
+                minX, maxX, minZ, maxZ));
             list.Add(new Stage2CliffProp(
-                WallModel, x, z + 8f, ground, 0f, RockScale,
-                x0 - 24f, x1 + 24f, minZ - 40f, maxZ + 40f));
+                WallModel, x - nx * 4f, z - nz * 4f, groundY, yaw, RockScale,
+                minX, maxX, minZ, maxZ));
         }
+    }
+
+    private static bool TryDiagonalEdge(int start, int end, out float x0, out float z0, out float x1, out float z1,
+        out int ground)
+    {
+        x0 = z0 = x1 = z1 = 0f;
+        ground = Stage2HeightField.PlateauY;
+        var found = false;
+        for (var column = start; column <= end; column++)
+        {
+            if (!TryFrontEdge(column, out var row, out var cellGround) ||
+                !Stage2HeightField.IsPlateau(cellGround))
+                continue;
+            var edgeX = Stage2HeightField.CellX0(column) + Stage2HeightField.Cell;
+            var edgeZ = Stage2HeightField.CellZ0(row) + Stage2HeightField.Cell;
+            if (!found)
+            {
+                x0 = edgeX;
+                z0 = edgeZ;
+                ground = cellGround;
+                found = true;
+            }
+            x1 = edgeX;
+            z1 = Stage2HeightField.CellZ0(row);
+        }
+        return found && (MathF.Abs(x1 - x0) > 8f || MathF.Abs(z1 - z0) > 8f);
     }
 
     private static bool TryFrontEdge(int column, out int row, out int ground)

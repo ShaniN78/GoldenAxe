@@ -23,7 +23,7 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
     private readonly Locs m_locs;
     private readonly int m_skyAmbient, m_skyScroll, m_skyBoss;
     private readonly int m_waterCamera, m_waterShake, m_waterTime, m_waterFloor, m_waterBoss, m_waterSurf;
-    private GpuMesh m_plateau, m_shell, m_village, m_paving, m_scenic, m_ledge, m_cliff, m_step, m_rim, m_lower, m_water, m_barnacles;
+    private GpuMesh m_plateau, m_shell, m_earth, m_village, m_paving, m_scenic, m_ledge, m_cliff, m_diagCliff, m_diagLip, m_step, m_rim, m_lower, m_water, m_barnacles;
     private readonly int m_waterAlbedo;
     private int m_visibleCount;
     private double m_progress;
@@ -89,11 +89,14 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
             var gl = m_device.Gl;
             m_plateau = UploadMesh(gl, Stage2TerrainMesh.PlateauTop);
             m_shell = UploadMesh(gl, Stage2TerrainMesh.TurtleShellTop);
+            m_earth = UploadMesh(gl, Stage2TerrainMesh.TurtleEarth);
             m_village = UploadMesh(gl, Stage2TerrainMesh.VillageTop);
             m_paving = UploadMesh(gl, Stage2TerrainMesh.VillagePaving);
             m_scenic = UploadMesh(gl, Stage2TerrainMesh.ScenicBack);
             m_ledge = UploadMesh(gl, Stage2TerrainMesh.BlockedLedge);
             m_cliff = UploadMesh(gl, Stage2TerrainMesh.CliffFaces);
+            m_diagCliff = UploadMesh(gl, Stage2TerrainMesh.DiagonalCliff);
+            m_diagLip = UploadMesh(gl, Stage2TerrainMesh.DiagonalLip);
             m_step = UploadMesh(gl, Stage2TerrainMesh.StepFaces);
             m_rim = UploadMesh(gl, Stage2TerrainMesh.TurtleRim);
             m_lower = UploadMesh(gl, Stage2TerrainMesh.LowerShell);
@@ -163,11 +166,13 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
         DrawTextured(gl, m_plateau, Stage2TerrainTextures.PlateauAlbedo, Stage2TerrainTextures.PlateauNormal, 1f, 1f, 1f);
         DrawTextured(gl, m_scenic, Stage2TerrainTextures.PlateauAlbedo, Stage2TerrainTextures.PlateauNormal, 0.96f, 0.94f, 0.90f);
         DrawTextured(gl, m_village, Stage2TerrainTextures.VillageAlbedo, Stage2TerrainTextures.VillageNormal, 1f, 1f, 1f);
+        DrawTextured(gl, m_earth, Stage2TerrainTextures.VillageAlbedo, Stage2TerrainTextures.VillageNormal, 0.96f, 0.90f, 0.78f);
         DrawTextured(gl, m_paving, Stage2TerrainTextures.LedgeAlbedo, Stage2TerrainTextures.LedgeNormal, 1f, 1f, 1f);
         DrawTextured(gl, m_shell, Stage2TerrainTextures.ShellAlbedo, Stage2TerrainTextures.ShellNormal, 1f, 1f, 1f);
-        DrawTextured(gl, m_rim, Stage2TerrainTextures.ShellAlbedo, Stage2TerrainTextures.ShellNormal, 1.04f, 1.04f, 1.02f);
+        DrawTextured(gl, m_rim, Stage2TerrainTextures.ShellAlbedo, Stage2TerrainTextures.ShellNormal, 1.02f, 1.02f, 1.00f);
         DrawTextured(gl, m_ledge, Stage2TerrainTextures.LedgeAlbedo, Stage2TerrainTextures.LedgeNormal, 1f, 1f, 1f);
         DrawTextured(gl, m_cliff, Stage2TerrainTextures.CliffAlbedo, Stage2TerrainTextures.CliffNormal, 1f, 1f, 1f);
+        DrawTextured(gl, m_diagCliff, Stage2TerrainTextures.CliffAlbedo, Stage2TerrainTextures.CliffNormal, 1f, 0.98f, 0.94f);
         DrawTextured(gl, m_step, Stage2TerrainTextures.CliffAlbedo, Stage2TerrainTextures.CliffNormal, 1.02f, 0.98f, 0.92f);
         DrawTextured(gl, m_lower, Stage2TerrainTextures.LowerShellAlbedo, Stage2TerrainTextures.LowerShellNormal, 1f, 1f, 1f);
     }
@@ -245,9 +250,11 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
             var hang = prop.Model == Stage2CliffDressing.HangingModel ? 3.8f :
                 prop.Model == Stage2CliffDressing.EndModel ? 1.6f : 2.15f;
             var originY = prop.Y + hang * Stage2Environment3D.ArcadeUnitsPerMeter * prop.Scale;
-            var outward = MathF.Cos(prop.Yaw) * 6f;
-            var side = MathF.Sin(prop.Yaw) * 6f;
-            gl.Uniform3(m_locs.Instance, prop.X + side, prop.Z + outward, originY);
+            var halfDepth = (prop.Model == Stage2CliffDressing.HangingModel ? 0.42f : 0.28f) *
+                Stage2Environment3D.ArcadeUnitsPerMeter * prop.Scale;
+            var nx = MathF.Sin(prop.Yaw);
+            var nz = MathF.Cos(prop.Yaw);
+            gl.Uniform3(m_locs.Instance, prop.X - nx * halfDepth, prop.Z - nz * halfDepth, originY);
             gl.Uniform1(m_locs.Yaw, prop.Yaw);
             gl.Uniform1(m_locs.Scale, Stage2Environment3D.ArcadeUnitsPerMeter * prop.Scale);
             gl.Uniform4(m_locs.ClipXz, prop.ClipMinX, prop.ClipMaxX, prop.ClipMinZ, prop.ClipMaxZ);
@@ -448,7 +455,7 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
                 m_device.Gl.DeleteBuffer(mesh.Ebo);
                 m_device.Gl.DeleteVertexArray(mesh.Vao);
             }
-            foreach (var mesh in new[] { m_plateau, m_shell, m_village, m_paving, m_scenic, m_ledge, m_cliff, m_step, m_rim, m_lower, m_water, m_barnacles })
+            foreach (var mesh in new[] { m_plateau, m_shell, m_earth, m_village, m_paving, m_scenic, m_ledge, m_cliff, m_diagCliff, m_diagLip, m_step, m_rim, m_lower, m_water, m_barnacles })
             {
                 if (mesh.Vao == 0)
                     continue;

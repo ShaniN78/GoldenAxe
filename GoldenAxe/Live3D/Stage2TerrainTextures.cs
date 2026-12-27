@@ -69,18 +69,27 @@ internal static class Stage2TerrainTextures
     private static GltfTexture BuildShell(bool normal) =>
         Build(normal, (x, y, _) =>
         {
-            Plate(x, y, 156f, 108f, out var seam, out var plate, out var ridge);
-            var grain = Fbm(x * 0.04f, y * 0.04f, 4);
-            var r = 0.48f + plate * 0.12f + grain * 0.05f;
-            var g = 0.58f + plate * 0.09f + grain * 0.04f;
-            var b = 0.62f + plate * 0.08f + grain * 0.04f;
-            r = Mix(r, 0.20f, seam);
-            g = Mix(g, 0.26f, seam);
-            b = Mix(b, 0.28f, seam);
-            r = Mix(r, 0.60f, ridge * 0.28f);
-            g = Mix(g, 0.68f, ridge * 0.28f);
-            b = Mix(b, 0.70f, ridge * 0.28f);
-            var height = (1f - seam) * 0.58f + ridge * 0.18f + grain * 0.08f;
+            var grain = Fbm(x * 0.085f, y * 0.085f, 5);
+            var crack = Crack(x, y, 13f, 0.065f);
+            var fine = Crack(x + 27, y - 14, 6.5f, 0.04f);
+            var groove = 0f;
+            for (var i = 0; i < 4; i++)
+            {
+                var gy = 58f + i * 128f + MathF.Sin(x * 0.018f + i * 0.7f) * 11f;
+                var d = MathF.Abs(Wrap(y - gy));
+                groove = Math.Max(groove, d < 6.5f ? 1f - d / 6.5f : 0f);
+            }
+            var r = 0.50f + grain * 0.055f;
+            var g = 0.575f + grain * 0.045f;
+            var b = 0.595f + grain * 0.04f;
+            var wear = Math.Max(crack, fine * 0.7f);
+            r = Mix(r, 0.30f, wear);
+            g = Mix(g, 0.36f, wear);
+            b = Mix(b, 0.38f, wear);
+            r = Mix(r, 0.24f, groove);
+            g = Mix(g, 0.30f, groove);
+            b = Mix(b, 0.32f, groove);
+            var height = grain * 0.22f - wear * 0.55f - groove * 0.7f;
             return (r, g, b, height);
         });
 
@@ -124,15 +133,16 @@ internal static class Stage2TerrainTextures
     private static GltfTexture BuildLowerShell(bool normal) =>
         Build(normal, (x, y, _) =>
         {
-            Scute(x, y, 64f, out var seam, out var plate, out _);
-            var grit = Fbm(x * 0.08f, y * 0.08f, 4);
-            var r = 0.30f + plate * 0.08f + grit * 0.05f;
-            var g = 0.18f + plate * 0.05f + grit * 0.03f;
-            var b = 0.10f + grit * 0.02f;
-            r = Mix(r, 0.12f, seam);
-            g = Mix(g, 0.07f, seam);
-            b = Mix(b, 0.04f, seam);
-            var height = (1f - seam) * 0.55f + grit * 0.18f;
+            var grit = Fbm(x * 0.07f, y * 0.07f, 5);
+            var crack = Crack(x, y, 15f, 0.07f);
+            var strata = 0.5f + 0.5f * MathF.Sin(y * 0.045f + Fbm(x * 0.02f, y * 0.02f, 3) * 4f);
+            var r = 0.34f + grit * 0.07f + strata * 0.04f;
+            var g = 0.22f + grit * 0.04f + strata * 0.02f;
+            var b = 0.12f + grit * 0.02f;
+            r = Mix(r, 0.16f, crack);
+            g = Mix(g, 0.10f, crack);
+            b = Mix(b, 0.06f, crack);
+            var height = grit * 0.28f + strata * 0.18f - crack * 0.55f;
             return (r, g, b, height);
         });
 

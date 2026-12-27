@@ -90,9 +90,13 @@ public class Live3DStage2EnvironmentTests
         Assert.That(Stage2CliffDressing.Instances.Any(p => p.Model == Stage2CliffDressing.HangingModel), Is.True);
         Assert.That(Stage2CliffDressing.DiagonalRootsKeepNativeSpan(), Is.True,
             "hanging-root tiles on the pit diagonal must keep a native span, not 8-unit slivers");
+        Assert.That(Stage2CliffDressing.DiagonalRootsFaceTheChasm(), Is.True,
+            "opening pit diagonal hanging roots must face the chasm sideways, not the camera");
         Assert.That(Stage2CliffDressing.Instances.Any(p =>
             p.Model == Stage2CliffDressing.HangingModel && p.X >= 4420f && p.X <= 4540f), Is.True,
             "opening pit diagonal must carry hanging-root cliff slabs");
+        Assert.That(Stage2TerrainMesh.TurtleEarth.Indices.Length, Is.GreaterThan(0));
+        Assert.That(Stage2TerrainMesh.DiagonalCliff.Indices.Length, Is.GreaterThan(0));
         Assert.That(Stage2TerrainTextures.AllReady, Is.True);
         Assert.That(Stage2TerrainMesh.VillagePaving.Indices.Length, Is.GreaterThan(0));
         Assert.That(Stage2TerrainMesh.Barnacles.Indices.Length, Is.GreaterThan(0));
