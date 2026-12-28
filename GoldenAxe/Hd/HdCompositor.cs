@@ -51,11 +51,14 @@ internal sealed class HdCompositor
             m_classicHd.AsSpan(0, destLength).CopyTo(destination);
 
         var restoreFigures = false;
-        if (log != null && catalog != null && log.Screen == "select" &&
+        var selectScreen = log != null && (log.Screen == "select" || log.Screen == "difficulty");
+        if (selectScreen && catalog != null &&
             catalog.TryLoadFirst("screens/select", "select/backdrop") is { } backdrop)
         {
             Blit(backdrop, 0, 0, destWidth, destHeight, false, false, destination, destWidth, destHeight);
-            restoreFigures = true;
+            restoreFigures = log.Screen == "select";
+            if (log.Screen == "difficulty")
+                Darken(destination, destWidth, destHeight);
         }
 
         if (log != null && catalog != null)
@@ -84,6 +87,8 @@ internal sealed class HdCompositor
             }
             if (FullScreenCard(catalog, log) is { } card)
                 Blit(card, 0, 0, destWidth, destHeight, false, false, destination, destWidth, destHeight);
+            if (selectScreen)
+                RestoreHud(destination, destWidth, destHeight, log, scale);
         }
 
         if (applyPostProcess)
@@ -241,13 +246,13 @@ internal sealed class HdCompositor
             var originX = stamp.FlipX ? image.Width - 1 - image.AnchorX : image.AnchorX;
             var originY = stamp.FlipY ? image.Height - 1 - image.AnchorY : image.AnchorY;
             Blit(image, anchorX * scale - originX, anchorY * scale - originY, image.Width, image.Height,
-                stamp.FlipX, stamp.FlipY, destination, destWidth, destHeight);
+                stamp.FlipX, stamp.FlipY, destination, destWidth, destHeight, stamp.Opacity);
             return;
         }
 
         Blit(image, (stamp.Left + shakeX) * scale, (stamp.Top + shakeY) * scale,
             Math.Max(1, stamp.Width) * scale, Math.Max(1, stamp.Height) * scale,
-            stamp.FlipX, stamp.FlipY, destination, destWidth, destHeight);
+            stamp.FlipX, stamp.FlipY, destination, destWidth, destHeight, stamp.Opacity);
     }
 
     private static void BlitLayer(HdImage image, HdLayerStamp layer, int scale, int shakeX, int shakeY,
@@ -280,8 +285,49 @@ internal sealed class HdCompositor
         }
     }
 
+    private void RestoreHud(Span<int> destination, int destWidth, int destHeight, HdDrawLog log, int scale)
+    {
+        if (log == null || !log.HasHudMask || log.HudMask == null)
+            return;
+        var width = destWidth / scale;
+        var height = destHeight / scale;
+        if (log.HudMask.Length != width * height || m_classicHd.Length < destWidth * destHeight)
+            return;
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+        {
+            if (log.HudMask[y * width + x] == 0)
+                continue;
+            var left = x * scale;
+            var top = y * scale;
+            for (var row = 0; row < scale; row++)
+                m_classicHd.AsSpan((top + row) * destWidth + left, scale)
+                    .CopyTo(destination.Slice((top + row) * destWidth + left, scale));
+        }
+    }
+
+    private static void Darken(Span<int> destination, int destWidth, int destHeight)
+    {
+        var cx = (destWidth - 1) * 0.5f;
+        var cy = (destHeight - 1) * 0.5f;
+        var maxR = MathF.Sqrt(cx * cx + cy * cy);
+        for (var y = 0; y < destHeight; y++)
+        for (var x = 0; x < destWidth; x++)
+        {
+            var i = y * destWidth + x;
+            var pixel = destination[i];
+            var dx = x - cx;
+            var dy = y - cy;
+            var vignette = 0.42f + 0.28f * (1f - MathF.Sqrt(dx * dx + dy * dy) / maxR);
+            var b = (int)((pixel & 255) * vignette);
+            var g = (int)(((pixel >> 8) & 255) * vignette);
+            var r = (int)(((pixel >> 16) & 255) * vignette);
+            destination[i] = b | (g << 8) | (r << 16) | unchecked((int)0xff000000);
+        }
+    }
+
     private static void Blit(HdImage image, int destX, int destY, int destW, int destH, bool flipX, bool flipY,
-        Span<int> destination, int destWidth, int destHeight)
+        Span<int> destination, int destWidth, int destHeight, byte opacity = 255)
     {
         if (image.Width <= 0 || image.Height <= 0 || destW <= 0 || destH <= 0)
             return;
@@ -310,9 +356,11 @@ internal sealed class HdCompositor
                             localX = destW - 1 - localX;
                         var sourceX = oneToOne ? localX : localX * image.Width / destW;
                         var source = srcRow[sourceX];
-                        var alpha = (source >> 24) & 255;
+                        var alpha = ((source >> 24) & 255) * opacity / 255;
                         if (alpha <= 0)
                             continue;
+                        if (alpha < 255)
+                            source = (source & 0x00ffffff) | (alpha << 24);
                         dstRow[x] = alpha >= 255 ? source | unchecked((int)0xff000000) : Blend(dstRow[x], source);
                     }
                 }

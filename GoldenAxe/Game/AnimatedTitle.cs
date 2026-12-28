@@ -104,7 +104,7 @@ internal sealed class AnimatedTitle
         }
     }
 
-    internal void Draw(PixelScreenData screen, Rgb[] palette, int elapsed, int duration, double brightness = 1)
+    internal void Draw(PixelScreenData screen, Rgb[] palette, int elapsed, int duration, double brightness = 1, bool skipEmblem = false)
     {
         var tick = FirstTick + elapsed;
         m_blendPens.Clear();
@@ -128,7 +128,8 @@ internal sealed class AnimatedTitle
 
         if (tick <= FadeStart)
             DrawLetters(screen, tick, behind: true);
-        DrawEmblem(screen, Math.Max(0, 493 - tick), tick);
+        if (!skipEmblem)
+            DrawEmblem(screen, Math.Max(0, 493 - tick), tick);
         if (tick <= FadeStart)
             DrawLetters(screen, tick, behind: false);
         else if (tick < FadeStart + FadeTicks)
@@ -145,6 +146,47 @@ internal sealed class AnimatedTitle
 
         if (tick > SubtitleStart)
             DrawSubtitle(screen, tick);
+
+        var inset = Math.Clamp(Width / 2 - (duration - elapsed) * 2, 0, Width / 2);
+        if (inset == 0)
+            return;
+        for (var y = 0; y < Height; y++)
+        {
+            var row = screen.Pixels.AsSpan(y * Width, Width);
+            if (y < inset * Height / Width || y >= Height - inset * Height / Width)
+                row.Fill(m_black);
+            else
+            {
+                row[..inset].Fill(m_black);
+                row[(Width - inset)..].Fill(m_black);
+            }
+        }
+    }
+
+    /// <summary>Sky and rear orbiting letters only, used as the plate under the Live 3D emblem.</summary>
+    internal void DrawBackgroundOnly(PixelScreenData screen, Rgb[] palette, int elapsed, int duration, double brightness = 1)
+    {
+        var tick = FirstTick + elapsed;
+        m_blendPens.Clear();
+        screen.Clear(m_black);
+        screen.SetPalette(palette);
+        var dusk = Math.Clamp((tick - 590) / 30.0, 0, 1);
+        foreach (var (light, dark) in m_sky)
+        {
+            var a = palette[light];
+            var b = palette[dark];
+            screen.Palette[light] = dusk <= 0 ? a : dusk >= 1 ? b : new Rgb(
+                (byte)(a.R + (b.R - a.R) * dusk), (byte)(a.G + (b.G - a.G) * dusk), (byte)(a.B + (b.B - a.B) * dusk));
+        }
+
+        ArcadeTitleCard.ApplyBrightness(screen, brightness);
+        var scroll = tick < 560 ? (tick - 400) * 1.6 :
+            tick < 640 ? (tick - 560) * (207 / 80.0) : 207 + (tick - 640) * 0.5;
+        for (var y = 0; y < Height; y++)
+            Array.Copy(m_layers, ((y + (int)Math.Round(scroll)) & 255) * Width, screen.Pixels, y * Width, Width);
+
+        if (tick <= FadeStart)
+            DrawLetters(screen, tick, behind: true);
 
         var inset = Math.Clamp(Width / 2 - (duration - elapsed) * 2, 0, Width / 2);
         if (inset == 0)

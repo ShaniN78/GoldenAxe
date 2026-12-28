@@ -33,6 +33,7 @@ internal sealed class Campaign : IDisposable
     private readonly HashSet<Key> m_pressedKeys = [];
     private readonly HashSet<Key> m_gamepadKeys = [];
     private readonly PixelScreenData m_pixels;
+    private PixelScreenData m_titleScratch;
     private double m_accumulator;
     private int m_endTicks;
     private Rgb[][] m_fadePalettes;
@@ -105,7 +106,11 @@ internal sealed class Campaign : IDisposable
         else if (m_pause.Paused)
             return;
         else if (!IsInteractive || key == Key.Escape && m_selection != null)
+        {
+            if (m_selection?.TryBack() == true)
+                return;
             StartCycle();
+        }
         else if (key == Key.F12)
         {
             var on = CoopSettings.ToggleFriendlyFire();
@@ -124,7 +129,7 @@ internal sealed class Campaign : IDisposable
         m_pressedKeys.Clear();
         m_gamepadKeys.Clear();
         m_keyboard.Clear();
-        m_keyboard.Player2Active = m_game?.Player2Joined == true;
+        m_keyboard.Player2Active = m_selection?.Player2Joined == true || m_game?.Player2Joined == true;
     }
 
     public void Dispose()
@@ -212,7 +217,9 @@ internal sealed class Campaign : IDisposable
             if (m_selection != null)
             {
                 var select = IsInteractive ? m_keyboard.ReadCoop() : new CoopInput(default);
-                if (m_selection.Tick(select.Player1, select.Player2, select.JoinPlayer2))
+                m_keyboard.Player2Active = m_selection.Player2Joined;
+                var join = select.JoinPlayer2 || (!m_selection.Player2Joined && (select.Player2.Attack || select.Player2.AdvanceDialogue));
+                if (m_selection.Tick(select.Player1, select.Player2, join))
                 {
                     int hero = m_selection.Hero;
                     if (IsInteractive)
@@ -226,6 +233,8 @@ internal sealed class Campaign : IDisposable
                     m_selection = null;
                     m_keyboard.Clear();
                 }
+                else
+                    m_keyboard.Player2Active = m_selection.Player2Joined;
                 continue;
             }
             if (IsInteractive)
@@ -282,6 +291,30 @@ internal sealed class Campaign : IDisposable
 
     /// <summary>Live 3D reads the current area without touching simulation.</summary>
     internal Game ActiveGame => m_map == null && m_introTicks == 0 && !m_titleSeconds.HasValue && m_selection == null ? m_game : null;
+
+    /// <summary>True while the animated attract title is on screen and Live 3D may draw the emblem.</summary>
+    internal bool TitleActive => m_map == null && m_introTicks == 0 && m_titleSeconds.HasValue && m_animatedTitle != null;
+
+    internal int TitleElapsedTicks => m_titleSeconds is double seconds ? (int)(seconds * 60) : 0;
+
+    internal double TitleBrightness => m_titleSeconds is double seconds
+        ? (m_fadeInTitle ? Math.Min(1, (int)(seconds * 60) / (double)IntroFadeTicks) : 1)
+        : 1;
+
+    internal AnimatedTitle TitleArt => m_animatedTitle;
+
+    /// <summary>When set, the 2D title omits its gold emblem so Live 3D can draw the GLB instead.</summary>
+    internal bool HideTitleEmblem { get; set; }
+
+    internal void CopyTitleBackground(Span<int> destination)
+    {
+        if (!TitleActive)
+            return;
+        m_titleScratch ??= new PixelScreenData(ArcadeData.Width, ArcadeData.Height, m_animatedTitle.Palette);
+        var tick = TitleElapsedTicks;
+        m_animatedTitle.DrawBackgroundOnly(m_titleScratch, m_animatedTitle.Palette, tick, TitleIdleSeconds * 60, TitleBrightness);
+        m_titleScratch.CopyToBgra(destination);
+    }
 
     /// <summary>When set, matching actors skip classic/HD sprite pixels so Live 3D can draw them.</summary>
     internal Func<Fighter, bool> HideLive3DActor { get; set; }
@@ -343,7 +376,7 @@ internal sealed class Campaign : IDisposable
             var brightness = m_fadeInTitle ? Math.Min(1, tick / (double)IntroFadeTicks) : 1;
             if (m_animatedTitle != null)
             {
-                m_animatedTitle.Draw(pixels, m_animatedTitle.Palette, tick, TitleIdleSeconds * 60, brightness);
+                m_animatedTitle.Draw(pixels, m_animatedTitle.Palette, tick, TitleIdleSeconds * 60, brightness, HideTitleEmblem);
             }
             else
                 m_title.Draw(pixels, m_title.Palette, brightness);
@@ -353,7 +386,7 @@ internal sealed class Campaign : IDisposable
         if (m_selection != null)
         {
             if (HdLog != null)
-                HdLog.Screen = "select";
+                HdLog.Screen = m_selection.ChoosingDifficulty ? "difficulty" : "select";
             m_selection.Draw(pixels, m_selection.Palette, HdLog);
             return;
         }

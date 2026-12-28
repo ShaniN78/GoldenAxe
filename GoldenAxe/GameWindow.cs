@@ -329,7 +329,10 @@ internal sealed class GameWindow : Window
             return;
         }
         m_pendingFrame = false;
-        PresentLive(m_campaign.ActiveGame, framebuffer, width, height);
+        if (m_campaign.ActiveGame != null)
+            PresentLive(m_campaign.ActiveGame, framebuffer, width, height);
+        else if (m_campaign.TitleActive)
+            PresentTitle(framebuffer, width, height);
     }
 
     private void OnAssetsLoaded(bool ok)
@@ -380,6 +383,9 @@ internal sealed class GameWindow : Window
         m_campaign.HideLive3DActor = live ? actor => m_live3D.ShouldRender3D(actor, m_campaign.ActiveGame) : null;
         m_campaign.HideLive3DCaptives = live;
         m_campaign.Update(elapsed);
+        m_campaign.HideTitleEmblem = live && m_campaign.TitleActive;
+        if (m_campaign.HideTitleEmblem)
+            m_campaign.Redraw();
         m_campaign.CopyFrame(m_frame);
         var game = m_campaign.ActiveGame;
         var vfx = m_display.UseHd && m_effects.Enabled;
@@ -408,6 +414,16 @@ internal sealed class GameWindow : Window
             else
                 PresentLive(game);
         }
+        else if (live && m_campaign.TitleActive)
+        {
+            if (m_live3D.Hosted)
+            {
+                m_pendingFrame = true;
+                m_live3DView.RequestNextFrameRendering();
+            }
+            else
+                PresentTitle();
+        }
         else if (m_display.UseHd)
         {
             m_hd.Present(m_frame, ArcadeData.Width, ArcadeData.Height, m_hdLog, m_hdFrame);
@@ -420,6 +436,25 @@ internal sealed class GameWindow : Window
             m_frames++;
         }
         m_backdrop.Update(m_frame, ClientSize);
+    }
+
+    private readonly int[] m_titleBackground = new int[ArcadeData.Width * ArcadeData.Height];
+
+    private void PresentTitle(uint? target = null, int width = GlDevice.Width, int height = GlDevice.Height)
+    {
+        m_campaign.CopyTitleBackground(m_titleBackground);
+        if (!m_live3D.PresentTitle(m_frame, m_titleBackground, m_hdLog, m_hdFrame,
+                m_campaign.TitleElapsedTicks, m_campaign.TitleBrightness))
+        {
+            m_campaign.HideTitleEmblem = false;
+            m_campaign.Redraw();
+            m_campaign.CopyFrame(m_frame);
+            m_hd.Present(m_frame, ArcadeData.Width, ArcadeData.Height, m_hdLog, m_hdFrame);
+        }
+        ShowHd(null, false);
+        _ = target;
+        _ = width;
+        _ = height;
     }
 
     private void PresentLive(Game game, uint? target = null, int width = GlDevice.Width, int height = GlDevice.Height)
