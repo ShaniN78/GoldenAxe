@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -244,6 +245,117 @@ public class Live3DCampEnvironmentTests
         Assert.That(fire.X, Is.EqualTo(arcadeHeroX + 24).Within(0.01));
     }
 
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void Live3DCampLayoutStaysLockedWhenTheHeroWalksTheClearing(int area)
+    {
+        var game = Camp(area);
+        WakeHero(game);
+        var rest = SnapshotCampFrame(game);
+        Assert.That(rest.Layout, Is.Not.Empty);
+
+        foreach (var (x, z) in WalkableCampSamples(game))
+        {
+            PlaceHero(game, x, z);
+            game.Tick(default);
+            var frame = SnapshotCampFrame(game);
+            AssertLockedCampFrame(rest, frame, game,
+                $"hero at ({game.Hero.X:0.0},{game.Hero.Z:0.0}) must not drag the night-camp world");
+        }
+    }
+
+    [Test]
+    public void Live3DCampCameraAndPropsStayPutWhileHeroAndCoopPartnerChaseThieves()
+    {
+        var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
+        var game = new Game(data, startInCamp: true);
+        Assert.That(game.JoinPlayer2(2), Is.True);
+        game.PlaceCampHeroes();
+        WakeHero(game);
+        if (game.Hero2 != null)
+        {
+            game.Hero2.SetState(FighterState.Idle, game.Hero2.Moves.Idle);
+            game.Hero2.Y = game.Ground(game.Hero2.X, game.Hero2.Z);
+        }
+
+        var rest = SnapshotCampFrame(game);
+        var startHero = (game.Hero.X, game.Hero.Z);
+        var startHero2 = game.Hero2 == null ? startHero : (game.Hero2.X, game.Hero2.Z);
+
+        for (var i = 0; i < 90; i++)
+            game.TickCoop(new CoopInput(new GameInput(X: -1, Z: -1), new GameInput(X: 1, Z: 1)));
+        var left = SnapshotCampFrame(game);
+        Assert.That(Math.Abs(game.Hero.X - startHero.X) + Math.Abs(game.Hero.Z - startHero.Z), Is.GreaterThan(12),
+            "P1 must actually walk the camp clearing");
+        AssertLockedCampFrame(rest, left, game, "P1 walking up-left must leave the camp frame locked");
+
+        for (var i = 0; i < 140; i++)
+            game.TickCoop(new CoopInput(new GameInput(X: 1, Z: 1), new GameInput(X: -1, Z: -1)));
+        var right = SnapshotCampFrame(game);
+        Assert.That(Math.Abs(game.Hero.X - startHero.X) + Math.Abs(game.Hero.Z - startHero.Z), Is.GreaterThan(12),
+            "P1 must reach the lower-right of the clearing");
+        if (game.Hero2 != null)
+        {
+            Assert.That(Math.Abs(game.Hero2.X - startHero2.X) + Math.Abs(game.Hero2.Z - startHero2.Z), Is.GreaterThan(8),
+                "P2 must walk the camp clearing independently of the locked world");
+        }
+        AssertLockedCampFrame(rest, right, game, "co-op chase must leave campfire, bedroll and ground locked");
+
+        var awake = SceneExtractor.Extract(game, null);
+        foreach (var actor in awake.Actors.Where(a => a.Kind is ActorKind.Hero or ActorKind.Thief))
+        {
+            var (sx, sy) = ObliqueCamera.Project(actor.X, actor.Z, actor.Y, awake.CameraX, awake.CameraY);
+            var arcade = game.Project(actor.X, actor.Z, actor.Y);
+            Assert.That(sx, Is.EqualTo(arcade.X).Within(0.05),
+                $"{actor.Kind} 3D feet X must stay on the arcade hitbox");
+            Assert.That(sy, Is.EqualTo(arcade.Y).Within(0.05),
+                $"{actor.Kind} 3D feet Y must stay on the arcade hitbox");
+        }
+    }
+
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void CampGroundCoversTheViewportBottomWithNoNightSkyGap(int area)
+    {
+        var game = Camp(area);
+        WakeHero(game);
+        // Walking toward the back of the clearing is what currently drags the ground
+        // up the screen and opens a night-sky gap under the camp floor.
+        PlaceHero(game, game.Hero.X, MinWalkZ(game));
+        game.Tick(default);
+        var snapshot = SceneExtractor.Extract(game, null);
+        var layout = CampEnvironment3D.BuildLayout(game);
+        var grounds = layout.Where(i => i.Kind == CampPropKind.Ground).ToArray();
+        Assert.That(grounds, Is.Not.Empty);
+
+        var floor = CampEnvironment3D.FloorY(game);
+        var frontZ = grounds.Max(g => g.Z + CampEnvironment3D.GroundMeshFrontMeters * CampEnvironment3D.ArcadeUnitsPerMeter * g.Scale);
+        var backZ = grounds.Min(g => g.Z - CampEnvironment3D.GroundMeshBackMeters * CampEnvironment3D.ArcadeUnitsPerMeter * g.Scale);
+        var leftX = grounds.Min(g => g.X - CampEnvironment3D.GroundMeshHalfWidthMeters * CampEnvironment3D.ArcadeUnitsPerMeter * g.Scale);
+        var rightX = grounds.Max(g => g.X + CampEnvironment3D.GroundMeshHalfWidthMeters * CampEnvironment3D.ArcadeUnitsPerMeter * g.Scale);
+
+        foreach (var x in new[] { leftX + 8f, (leftX + rightX) * 0.5f, rightX - 8f })
+        {
+            var (_, frontY) = ObliqueCamera.Project(x, frontZ, floor, snapshot.CameraX, snapshot.CameraY);
+            Assert.That(frontY, Is.GreaterThanOrEqualTo(ArcadeData.Height - 0.5),
+                $"camp ground front must cover the viewport bottom, frontY={frontY:0.00} at x={x:0.0}");
+        }
+
+        var (_, backY) = ObliqueCamera.Project((leftX + rightX) * 0.5f, backZ, floor, snapshot.CameraX, snapshot.CameraY);
+        Assert.That(backY, Is.LessThan(ArcadeData.Height * 0.62),
+            "the far camp ground edge must sit behind the clearing so night sky can read above the trees");
+        var viewLeft = 4096 - snapshot.CameraX - 8;
+        var viewRight = viewLeft + ArcadeData.Width;
+        Assert.That(leftX, Is.LessThan(viewLeft),
+            "camp ground must extend past the left edge of the locked viewport");
+        Assert.That(rightX, Is.GreaterThan(viewRight),
+            "camp ground must extend past the right edge of the locked viewport");
+    }
+
     [Test]
     public void CampNightMoodIsCoolMoonlightAndCampfireLightFlickers()
     {
@@ -374,6 +486,93 @@ public class Live3DCampEnvironmentTests
 
     private static Game Camp(int area) =>
         new(new ArcadeData(ArcadeData.AssetDirectory, area), startInCamp: true);
+
+    private static void WakeHero(Game game)
+    {
+        for (var i = 0; i < 520 && game.Hero.State is FighterState.Sleeping or FighterState.GettingUp; i++)
+            game.Tick(default);
+        Assert.That(game.Hero.State, Is.Not.EqualTo(FighterState.Sleeping));
+        Assert.That(game.Hero.State, Is.Not.EqualTo(FighterState.GettingUp));
+    }
+
+    private static void PlaceHero(Game game, double x, double z)
+    {
+        game.Hero.X = x;
+        game.Hero.Z = z;
+        game.Hero.Y = game.Ground(x, z);
+    }
+
+    private static double MinWalkZ(Game game)
+    {
+        CampEnvironment3D.WalkBounds(game, out _, out _, out var minZ, out _);
+        return minZ + 4;
+    }
+
+    private static IEnumerable<(double X, double Z)> WalkableCampSamples(Game game)
+    {
+        CampEnvironment3D.WalkBounds(game, out var minX, out var maxX, out var minZ, out var maxZ);
+        var floor = game.Hero.Y;
+        double[] xs = [minX + 8, (minX + maxX) * 0.5, maxX - 8];
+        double[] zs = [minZ + 4, (minZ + maxZ) * 0.5, maxZ - 4];
+        foreach (var x in xs)
+        foreach (var z in zs)
+        {
+            if (Math.Abs(game.Ground(x, z) - floor) < 0.5)
+                yield return (x, z);
+        }
+    }
+
+    private readonly record struct CampFrame(
+        double CameraX, double CameraY,
+        float BedX, float BedZ, float FireX, float FireZ,
+        float Ground0X, float Ground0Z,
+        float TreeX, float TreeZ,
+        (float X, float Z, float Y, CampPropKind Kind, int Id)[] Layout);
+
+    private static CampFrame SnapshotCampFrame(Game game)
+    {
+        var snapshot = SceneExtractor.Extract(game, null);
+        var layout = CampEnvironment3D.BuildLayout(game);
+        var bed = layout.Single(i => i.Kind == CampPropKind.Bedroll);
+        var fire = game.Actors.Single(a => a.Kind == ActorKind.Campfire);
+        var ground = layout.First(i => i.Kind == CampPropKind.Ground);
+        var tree = layout.First(i => i.Kind == CampPropKind.Tree);
+        return new CampFrame(
+            snapshot.CameraX, snapshot.CameraY,
+            bed.X, bed.Z, (float)fire.X, (float)fire.Z,
+            ground.X, ground.Z, tree.X, tree.Z,
+            layout.Select(i => (i.X, i.Z, i.Y, i.Kind, i.Id)).ToArray());
+    }
+
+    private static void AssertLockedCampFrame(CampFrame rest, CampFrame now, Game game, string because)
+    {
+        Assert.That(now.CameraX, Is.EqualTo(rest.CameraX).Within(0.001), because + " (CameraX)");
+        Assert.That(now.CameraY, Is.EqualTo(rest.CameraY).Within(0.001), because + " (CameraY)");
+        Assert.That(now.Layout.Length, Is.EqualTo(rest.Layout.Length), because + " (instance count)");
+        for (var i = 0; i < rest.Layout.Length; i++)
+        {
+            Assert.That(now.Layout[i].Kind, Is.EqualTo(rest.Layout[i].Kind), because);
+            Assert.That(now.Layout[i].Id, Is.EqualTo(rest.Layout[i].Id), because);
+            Assert.That(now.Layout[i].X, Is.EqualTo(rest.Layout[i].X).Within(0.01f), because + $" ({rest.Layout[i].Kind} X)");
+            Assert.That(now.Layout[i].Z, Is.EqualTo(rest.Layout[i].Z).Within(0.01f), because + $" ({rest.Layout[i].Kind} Z)");
+            Assert.That(now.Layout[i].Y, Is.EqualTo(rest.Layout[i].Y).Within(0.01f), because + $" ({rest.Layout[i].Kind} Y)");
+        }
+
+        AssertProjectedLock(rest.BedX, rest.BedZ, now.BedX, now.BedZ, rest, now, game, "bedroll", because);
+        AssertProjectedLock(rest.FireX, rest.FireZ, now.FireX, now.FireZ, rest, now, game, "campfire", because);
+        AssertProjectedLock(rest.Ground0X, rest.Ground0Z, now.Ground0X, now.Ground0Z, rest, now, game, "ground", because);
+        AssertProjectedLock(rest.TreeX, rest.TreeZ, now.TreeX, now.TreeZ, rest, now, game, "tree", because);
+    }
+
+    private static void AssertProjectedLock(float restX, float restZ, float nowX, float nowZ,
+        CampFrame rest, CampFrame now, Game game, string name, string because)
+    {
+        var floor = game.Ground(restX, restZ);
+        var (rx, ry) = ObliqueCamera.Project(restX, restZ, floor, rest.CameraX, rest.CameraY);
+        var (nx, ny) = ObliqueCamera.Project(nowX, nowZ, game.Ground(nowX, nowZ), now.CameraX, now.CameraY);
+        Assert.That(nx, Is.EqualTo(rx).Within(0.05), because + $" ({name} screen X)");
+        Assert.That(ny, Is.EqualTo(ry).Within(0.05), because + $" ({name} screen Y)");
+    }
 
     private static GltfModel Decode(Assets3DCatalog catalog, string path)
     {

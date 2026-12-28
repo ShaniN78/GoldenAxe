@@ -11,8 +11,8 @@ internal static class Live3DWorld
 
     public static float FloorY(Game game, SceneSnapshot snapshot)
     {
-        if (CampEnvironment3D.IsActive(game) && game?.Hero != null)
-            return (float)game.Hero.Y;
+        if (CampEnvironment3D.IsActive(game))
+            return CampEnvironment3D.FloorY(game);
         if (CampEnvironment3D.IsActive(snapshot) && snapshot.Campfires.Count > 0)
             return (float)snapshot.Campfires[0].Ground;
         if (Stage2Environment3D.IsActive(game) || Stage2Environment3D.IsActive(snapshot))

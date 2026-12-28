@@ -32,6 +32,9 @@ internal sealed class CampRound
     public bool TimeExpired => Ticks >= TimeLimit;
     public int DepthOffset { get; }
     public bool Complete { get; private set; }
+    public double RestX { get; }
+    public double RestZ { get; }
+    public double RestY { get; }
 
     public CampRound(Game game, ArcadeData data, int bedsidePotions)
     {
@@ -50,6 +53,9 @@ internal sealed class CampRound
         hero.Z = game.FindFloor(hero.X, spot.Z - 24, keepVisible: true);
         DepthOffset = (int)hero.Z - spot.Z;
         hero.Y = game.Ground(hero.X, hero.Z);
+        RestX = hero.X;
+        RestZ = hero.Z;
+        RestY = hero.Y;
         // Each camp has a different back edge. Keep the frog on the same floor as the sleeper.
         var back = hero.Z;
         while (back >= 3976 && game.Ground(hero.X, back - 8) == hero.Y)
