@@ -71,7 +71,7 @@ internal sealed class CampEnvironmentRenderer : IDisposable
                 return false;
             m_loaded = true;
         }
-        m_floorY = game?.Hero != null ? (float)game.Hero.Y
+        m_floorY = game != null ? CampEnvironment3D.FloorY(game)
             : snapshot?.Campfires.Count > 0 ? (float)snapshot.Campfires[0].Ground
             : Stage1Environment3D.FloorY;
         m_visibleCount = game != null

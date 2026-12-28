@@ -62,6 +62,41 @@ public class CaptureCampEnvironmentProofTests
         Assert.That(best.Hero.State, Is.Not.EqualTo(FighterState.Sleeping));
     }
 
+    [Test]
+    public void CaptureLockedCampHeroLeftAndRightBottom()
+    {
+        Live3DCameraTuner.Reset();
+        CampEnvironment3D.Enabled = true;
+        Stage1Environment3D.Enabled = true;
+        Directory.CreateDirectory("/opt/cursor/artifacts");
+
+        var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
+        var left = new Game(data, startInCamp: true);
+        for (var i = 0; i < 520 && left.Hero.State is FighterState.Sleeping or FighterState.GettingUp; i++)
+            left.Tick(default);
+        for (var i = 0; i < 80; i++)
+            left.Tick(new GameInput(X: -1, Z: -1));
+        SavePresent(data, left, "/opt/cursor/artifacts/camp_locked_hero_left.png");
+
+        var right = new Game(data, startInCamp: true);
+        for (var i = 0; i < 520 && right.Hero.State is FighterState.Sleeping or FighterState.GettingUp; i++)
+            right.Tick(default);
+        var controller = new CodedController();
+        for (var i = 0; i < 90; i++)
+            right.Tick(new GameInput(X: 1, Z: 1));
+        for (var i = 0; i < 220; i++)
+            right.Tick(controller.Read(right));
+        SavePresent(data, right, "/opt/cursor/artifacts/camp_locked_hero_right_bottom.png");
+
+        Assert.That(File.Exists("/opt/cursor/artifacts/camp_locked_hero_left.png"), Is.True);
+        Assert.That(File.Exists("/opt/cursor/artifacts/camp_locked_hero_right_bottom.png"), Is.True);
+        Assert.That(left.Hero.State, Is.Not.EqualTo(FighterState.Sleeping));
+        Assert.That(right.Hero.X, Is.GreaterThan(left.Hero.X + 20),
+            "the second proof frame must show the hero farther right than the first");
+        Assert.That(right.Hero.Z, Is.GreaterThan(left.Hero.Z + 8),
+            "the second proof frame must show the hero farther down the clearing than the first");
+    }
+
     private static void SavePresent(ArcadeData data, Game game, string path)
     {
         var hd = HdPresenter.CreateDefault();

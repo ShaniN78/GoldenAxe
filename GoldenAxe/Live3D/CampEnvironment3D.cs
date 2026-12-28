@@ -34,6 +34,14 @@ internal static class CampEnvironment3D
     public const float GroundTileDepthArcade = GroundTileDepthMeters * ArcadeUnitsPerMeter;
     public const float WalkSurfaceMeters = Stage1Environment3D.WalkSurfaceMeters;
     public const float WildernessWalkMeshZ = Stage1Environment3D.WildernessWalkMeshZ;
+    /// <summary>
+    /// Extra arcade Z that pushes the wilderness tile toward the camera so the dirt
+    /// covers the locked 224-line camp viewport, including Area 0.
+    /// </summary>
+    public const float GroundFrontPadArcade = 32f;
+    public const float GroundMeshFrontMeters = 3.0f;
+    public const float GroundMeshBackMeters = 3.4f;
+    public const float GroundMeshHalfWidthMeters = 4.0f;
     public const float TreeScale = 0.20f;
     public const float BoulderScale = 0.24f;
     public const float CliffScale = 0.62f;
@@ -172,32 +180,57 @@ internal static class CampEnvironment3D
         return bed.X + x * MathF.Cos(bed.Yaw);
     }
 
+    public static void RestPose(Game game, out float restX, out float restZ, out float floor)
+    {
+        if (game?.Camp != null)
+        {
+            restX = (float)game.Camp.RestX;
+            restZ = (float)game.Camp.RestZ;
+            floor = (float)game.Camp.RestY;
+            return;
+        }
+        if (game?.Hero != null)
+        {
+            restX = (float)game.Hero.X;
+            restZ = (float)game.Hero.Z;
+            floor = (float)game.Hero.Y;
+            return;
+        }
+        restX = 5460;
+        restZ = 4200;
+        floor = Stage1Environment3D.FloorY;
+    }
+
+    public static float FloorY(Game game)
+    {
+        RestPose(game, out _, out _, out var floor);
+        return floor;
+    }
+
     public static void WalkBounds(Game game, out float minX, out float maxX, out float minZ, out float maxZ)
     {
         minX = float.PositiveInfinity;
         maxX = float.NegativeInfinity;
         minZ = float.PositiveInfinity;
         maxZ = float.NegativeInfinity;
-        if (game?.Hero == null)
+        if (game?.Hero == null && game?.Camp == null)
         {
             minX = 5200; maxX = 5640; minZ = 4100; maxZ = 4300;
             return;
         }
 
-        var floor = game.Hero.Y;
-        var hx = game.Hero.X;
-        var hz = game.Hero.Z;
+        RestPose(game, out var restX, out var restZ, out var floor);
         for (var z = 3976.0; z <= 4400; z += 2)
         {
-            if (Math.Abs(game.Ground(hx, z) - floor) < 0.5)
+            if (Math.Abs(game.Ground(restX, z) - floor) < 0.5)
             {
                 minZ = Math.Min(minZ, (float)z);
                 maxZ = Math.Max(maxZ, (float)z);
             }
         }
-        for (var x = hx - 280; x <= hx + 280; x += 4)
+        for (var x = restX - 280; x <= restX + 280; x += 4)
         {
-            if (Math.Abs(game.Ground(x, hz) - floor) < 0.5)
+            if (Math.Abs(game.Ground(x, restZ) - floor) < 0.5)
             {
                 minX = Math.Min(minX, (float)x);
                 maxX = Math.Max(maxX, (float)x);
@@ -205,10 +238,10 @@ internal static class CampEnvironment3D
         }
         if (float.IsInfinity(minX) || float.IsInfinity(minZ))
         {
-            minX = (float)hx - 180;
-            maxX = (float)hx + 180;
-            minZ = (float)hz - 60;
-            maxZ = (float)hz + 80;
+            minX = restX - 180;
+            maxX = restX + 180;
+            minZ = restZ - 60;
+            maxZ = restZ + 80;
         }
     }
 
@@ -222,37 +255,36 @@ internal static class CampEnvironment3D
 
     public static CampInstance[] BuildLayout(Game game)
     {
-        if (game?.Hero == null)
+        if (game?.Hero == null && game?.Camp == null)
             return [];
         WalkBounds(game, out var minX, out var maxX, out var minZ, out var maxZ);
-        var floor = (float)game.Hero.Y;
+        RestPose(game, out var restX, out var restZ, out var floor);
         var originY = InstanceOriginY(floor);
-        var heroX = (float)game.Hero.X;
-        var heroZ = (float)game.Hero.Z;
         var list = new List<CampInstance>(MaxInstances);
 
         var tile = GroundTileArcade;
         // One wilderness row, matching Stage 1. Extra Z rows would plant each tile's back
-        // rock wall across the playable clearing.
-        var groundZ = heroZ - WildernessWalkMeshZ * ArcadeUnitsPerMeter;
+        // rock wall across the playable clearing. GroundFrontPadArcade keeps the dirt
+        // under the locked camp camera covering the bottom of the 224-line viewport.
+        var groundZ = restZ - WildernessWalkMeshZ * ArcadeUnitsPerMeter + GroundFrontPadArcade;
         var firstX = Math.Min(minX, 5280f) - tile;
         var lastX = Math.Max(maxX, 5660f) + tile;
         var id = 0;
         for (var x = firstX; x <= lastX + 1f; x += tile)
             list.Add(new CampInstance(CampPropKind.Ground, x, groundZ, originY, 1f, 0f, id++));
 
-        var sleepX = heroX + CampScene3D.SleepOffsetX;
-        var sleepZ = heroZ + CampScene3D.SleepOffsetZ;
+        var sleepX = restX + CampScene3D.SleepOffsetX;
+        var sleepZ = restZ + CampScene3D.SleepOffsetZ;
         list.Add(new CampInstance(CampPropKind.Bedroll, sleepX + BedrollOffsetX, sleepZ + BedrollOffsetZ,
             floor, BedrollScale, BedrollYaw, id++));
 
-        float[] treeX = [minX - 36, minX + 48, heroX - 70, heroX + 86, maxX - 40, maxX + 28, heroX - 150, heroX + 160];
+        float[] treeX = [minX - 36, minX + 48, restX - 70, restX + 86, maxX - 40, maxX + 28, restX - 150, restX + 160];
         float[] treeZ = [minZ - 28, minZ - 32, minZ - 26, minZ - 30, minZ - 27, minZ - 34, maxZ + 42, maxZ + 46];
         for (var i = 0; i < treeX.Length; i++)
             TryAddFraming(list, CampPropKind.Tree, treeX[i], treeZ[i], floor, TreeScale + (i % 3) * 0.008f,
                 (i * 2.4f) % MathF.Tau, id++, minX, maxX, minZ, maxZ);
 
-        float[] boulderX = [minX - 18, heroX - 118, heroX + 132, maxX + 8, minX + 20, maxX - 24];
+        float[] boulderX = [minX - 18, restX - 118, restX + 132, maxX + 8, minX + 20, maxX - 24];
         float[] boulderZ = [minZ - 22, minZ - 20, minZ - 21, minZ - 24, maxZ + 28, maxZ + 30];
         for (var i = 0; i < boulderX.Length; i++)
             TryAddFraming(list, CampPropKind.Boulder, boulderX[i], boulderZ[i], floor, BoulderScale + (i % 2) * 0.015f,
@@ -262,9 +294,9 @@ internal static class CampEnvironment3D
         for (var x = minX - 40; x <= maxX + 40; x += 52f)
             TryAddFraming(list, CampPropKind.Cliff, x, cliffZ, floor, CliffScale, 0f, id++, minX, maxX, minZ, maxZ);
 
-        TryAddFraming(list, CampPropKind.FallenLog, heroX - 168f, minZ - 26f, floor, FallenLogScale, 0.22f, id++,
+        TryAddFraming(list, CampPropKind.FallenLog, restX - 168f, minZ - 26f, floor, FallenLogScale, 0.22f, id++,
             minX, maxX, minZ, maxZ);
-        TryAddFraming(list, CampPropKind.FallenLog, heroX + 150f, maxZ + 34f, floor, FallenLogScale * 0.92f, -0.35f, id,
+        TryAddFraming(list, CampPropKind.FallenLog, restX + 150f, maxZ + 34f, floor, FallenLogScale * 0.92f, -0.35f, id,
             minX, maxX, minZ, maxZ);
 
         return list.ToArray();
