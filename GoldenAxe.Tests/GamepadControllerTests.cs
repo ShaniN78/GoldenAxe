@@ -36,6 +36,9 @@ public class GamepadControllerTests
 
         // Reopen and confirm the saved hero, leaving the user's preference intact.
         Tap(Key.LeftCtrl);
+        campaign.Update(1.0 / 60);
+        Tap(Key.LeftCtrl);
+        campaign.Update(1.0 / 60);
         campaign.SetGamepadKey(Key.Up, true);
         campaign.Update(1.0 / 60);
         campaign.SetGamepadKey(Key.Up, false);

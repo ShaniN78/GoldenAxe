@@ -308,6 +308,9 @@ public class HdPipelineTests
     {
         var root = Path.Combine(AppContext.BaseDirectory, "Assets", "HD");
         Assert.That(File.Exists(Path.Combine(root, "select", "ax.png")), Is.True, root);
+        Assert.That(File.Exists(Path.Combine(root, "select", "gilius.png")), Is.True, root);
+        Assert.That(File.Exists(Path.Combine(root, "select", "tyris.png")), Is.True, root);
+        Assert.That(File.Exists(Path.Combine(root, "screens", "select.png")), Is.True, root);
         Assert.That(File.Exists(Path.Combine(root, "hud", "portrait-ax.png")), Is.True, root);
         Assert.That(File.Exists(Path.Combine(root, "heroes", "ido", "sheet.json")), Is.True, root);
         Assert.That(File.Exists(Path.Combine(root, "heroes", "ido", "ido.png")), Is.True, root);
@@ -316,6 +319,9 @@ public class HdPipelineTests
         var select = catalog.TryLoad("select/ax");
         var portrait = catalog.TryLoad("hud/portrait-ax");
         AssertVisible(select, 512, 512);
+        AssertVisible(catalog.TryLoad("select/gilius"), 512, 512);
+        AssertVisible(catalog.TryLoad("select/tyris"), 512, 512);
+        AssertVisible(catalog.TryLoad("screens/select"), 1280, 896);
         AssertVisible(portrait, 128, 128);
 
         foreach (var frame in new[] { 14, 2, 45, 283, 1083, 450 })

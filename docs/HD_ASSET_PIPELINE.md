@@ -81,7 +81,7 @@ Draw order matches the arcade:
 3. `foreground-priority`, above the fighters.
 4. HUD portraits.
 
-A full-screen `intro.png` or `title.png` covers that screen. Alpha blends over the upscaled card, so a translucent PNG is legal. `screens/select.png` is a backdrop under the three heroes: figures without their own PNG are painted back from the upscaled frame.
+A full-screen `intro.png` or `title.png` covers that screen. Alpha blends over the upscaled card, so a translucent PNG is legal. `screens/select.png` is the 1280×896 hero-select backdrop under the three HD carousel portraits (`select/ax.png`, `select/tyris.png`, `select/gilius.png`). Portraits are stamped back-to-front by orbital depth, then select UI text is restored on top.
 
 ## Sprite sheets
 

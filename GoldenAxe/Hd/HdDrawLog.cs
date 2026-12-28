@@ -38,7 +38,7 @@ internal static class HdAssetKeys
 /// <summary>One arcade sprite submission, in 320×224 screen space. Hitboxes are not involved.</summary>
 internal readonly record struct HdSpriteStamp(
     int FrameIndex, int Left, int Top, int Width, int Height,
-    int AnchorX, int AnchorY, bool FlipX, bool FlipY, string KeyOverride);
+    int AnchorX, int AnchorY, bool FlipX, bool FlipY, string KeyOverride, byte Opacity = 255);
 
 /// <summary>A tile layer's screen placement. Pixel size is the layer in arcade pixels.</summary>
 internal readonly record struct HdLayerStamp(

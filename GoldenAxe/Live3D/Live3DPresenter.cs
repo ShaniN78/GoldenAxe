@@ -21,6 +21,7 @@ internal sealed class Live3DPresenter : IDisposable
     private Queue<GltfModel> m_pending;
     private GlDevice m_device;
     private Live3DRenderer m_renderer;
+    private Menu3DRenderer m_menu;
     private WorldCompositor m_world;
     private Software3DRasterizer m_software;
     private SceneSnapshot m_snapshot;
@@ -83,7 +84,8 @@ internal sealed class Live3DPresenter : IDisposable
             paths.AddRange(CampEnvironment3D.ModelPaths());
             paths.AddRange(Stage2Environment3D.ModelPaths());
             paths.AddRange([Stage1CliffRocks.WallModel, Stage1CliffRocks.EndModel,
-                Stage1Environment3D.PotionModel, Stage1Environment3D.FoodModel, CampScene3D.CampfireModel]);
+                Stage1Environment3D.PotionModel, Stage1Environment3D.FoodModel, CampScene3D.CampfireModel,
+                Menu3DRenderer.EmblemPath]);
             foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 if (token.IsCancellationRequested) return;
@@ -151,6 +153,7 @@ internal sealed class Live3DPresenter : IDisposable
                 throw new InvalidOperationException("OpenGL context unavailable");
             m_device.SetQuality(Quality);
             m_renderer = new Live3DRenderer(m_device, m_catalog, m_models);
+            m_menu = new Menu3DRenderer(m_device, m_models);
             m_world = new WorldCompositor(m_device);
             m_renderer.BeforeReadback = FinishWorld;
             BackendName = m_device.ApiName;
@@ -197,6 +200,72 @@ internal sealed class Live3DPresenter : IDisposable
         if (DirectFrame) return true;
         Compose(classic, log, game, destination);
         return true;
+    }
+
+    /// <summary>Composites the live 3D gold emblem under the 2D title overlay. Returns false to keep the 2D emblem.</summary>
+    internal bool PresentTitle(ReadOnlySpan<int> classic, ReadOnlySpan<int> background, HdDrawLog log, Span<int> destination,
+        int titleTick, double brightness)
+    {
+        if (!Available && !TryInitialize()) return false;
+        if (m_menu == null || !m_menu.Available || m_device == null)
+            return false;
+        DirectFrame = DrewWorld = false;
+        m_hd.Present(background, ArcadeData.Width, ArcadeData.Height, log, destination, applyPostProcess: false);
+        if (!m_menu.TryRender(titleTick, brightness))
+            return false;
+        CompositeEmblem(destination, m_menu.Readback);
+        RestoreTitleOverlay(classic, background, destination);
+        m_scratch ??= new int[GlDevice.Width * GlDevice.Height];
+        m_blur ??= new int[m_scratch.Length];
+        HdPostProcess.Apply(destination, GlDevice.Width, GlDevice.Height, m_scratch, m_blur);
+        return true;
+    }
+
+    private void RestoreTitleOverlay(ReadOnlySpan<int> classic, ReadOnlySpan<int> background, Span<int> destination)
+    {
+        if (classic.Length < ArcadeData.Width * ArcadeData.Height || background.Length < classic.Length)
+            return;
+        m_overlay ??= new int[GlDevice.Width * GlDevice.Height];
+        m_hd.Present(classic, ArcadeData.Width, ArcadeData.Height, null, m_overlay, applyPostProcess: false);
+        var overlay = m_overlay;
+        var scale = HdAssetKeys.Scale;
+        for (var y = 0; y < ArcadeData.Height; y++)
+        for (var x = 0; x < ArcadeData.Width; x++)
+        {
+            var i = y * ArcadeData.Width + x;
+            if (((classic[i] ^ background[i]) & 0xffffff) == 0)
+                continue;
+            var left = x * scale;
+            var top = y * scale;
+            for (var row = 0; row < scale; row++)
+                overlay.AsSpan((top + row) * GlDevice.Width + left, scale)
+                    .CopyTo(destination.Slice((top + row) * GlDevice.Width + left, scale));
+        }
+    }
+
+    private int[] m_overlay;
+
+    private static void CompositeEmblem(Span<int> destination, ReadOnlySpan<int> emblem)
+    {
+        var count = Math.Min(destination.Length, emblem.Length);
+        for (var i = 0; i < count; i++)
+        {
+            var source = emblem[i];
+            var alpha = (source >> 24) & 255;
+            if (alpha <= 8)
+                continue;
+            if (alpha >= 250)
+            {
+                destination[i] = source | unchecked((int)0xff000000);
+                continue;
+            }
+            var dest = destination[i];
+            var inverse = 255 - alpha;
+            var b = ((source & 255) * alpha + (dest & 255) * inverse) / 255;
+            var g = (((source >> 8) & 255) * alpha + ((dest >> 8) & 255) * inverse) / 255;
+            var r = (((source >> 16) & 255) * alpha + ((dest >> 16) & 255) * inverse) / 255;
+            destination[i] = b | (g << 8) | (r << 16) | unchecked((int)0xff000000);
+        }
     }
 
     private bool VerifiedCast()
@@ -356,6 +425,7 @@ internal sealed class Live3DPresenter : IDisposable
         if (!lost) ReleaseGpu();
         m_device = null;
         m_renderer = null;
+        m_menu = null;
         m_world = null;
         Hosted = false;
         m_attempted = Available = false;
@@ -366,9 +436,11 @@ internal sealed class Live3DPresenter : IDisposable
     {
         m_device?.MakeCurrent();
         m_world?.Dispose();
+        m_menu?.Dispose();
         m_renderer?.Dispose();
         if (!Hosted) m_device?.Dispose();
         m_world = null;
+        m_menu = null;
         m_renderer = null;
         m_device = null;
         m_pending = null;

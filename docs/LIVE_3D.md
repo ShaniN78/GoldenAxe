@@ -1,6 +1,6 @@
 # Live 3D
 
-The desktop game starts in Live 3D with Balanced quality. Asset decoding runs in the background while the HD title and menus remain interactive. The graphics thread uploads models in batches of one during menus. Entering gameplay before loading finishes uses the HD picture temporarily.
+The desktop game starts in Live 3D with Balanced quality. Asset decoding runs in the background while the HD title and menus remain interactive. When OpenGL is available, the attract title draws `Assets/3D/ui/golden_axe_emblem_3d.glb` live behind the orbiting letters and GOLDEN AXE wordmark; headless, CI, and WASM builds keep the original 2D emblem. The graphics thread uploads models in batches of one during menus. Entering gameplay before loading finishes uses the HD picture temporarily.
 
 On supported systems the Stage 1 world draws directly into Avalonia's GL surface. Scene alpha holds actor coverage. A single GPU compositor applies lighting grade, glow and arcade overlays, with the HUD last. New visible cast members trigger a check of the rendered pixels before the renderer skips readback on subsequent frames. The debug overlay, victory photos and 2D backdrops use bitmap presentation. If Avalonia cannot host the renderer, the game tries a separate offscreen GL context. Software 3D keeps classic pickup sprites. HD Modern is the last fallback.
 

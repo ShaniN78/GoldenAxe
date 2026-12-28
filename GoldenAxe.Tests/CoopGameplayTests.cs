@@ -20,6 +20,9 @@ public class CoopGameplayTests
             campaign.Update(0.1);
         campaign.SetKey(Key.LeftCtrl, true);
         campaign.SetKey(Key.LeftCtrl, false);
+        campaign.Update(1.0 / 60);
+        campaign.SetKey(Key.LeftCtrl, true);
+        campaign.SetKey(Key.LeftCtrl, false);
         for (var i = 0; i < 12; i++)
             campaign.Update(0.1);
 
