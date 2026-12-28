@@ -206,5 +206,18 @@
       "height": 44,
       "tint": [1.0, 1.0, 1.0]
     }
+  ],
+  "environment": [
+    "environment/stage2/stage2_hut_small.glb",
+    "environment/stage2/stage2_hut_porch.glb",
+    "environment/stage2/stage2_village_hall.glb",
+    "environment/stage2/stage2_turtle_roots_tree.glb",
+    "environment/stage2/stage2_hanging_roots_cliff.glb",
+    "environment/stage2/stage2_bushy_tree.glb",
+    "environment/stage1/turtle_village_sign.glb",
+    "environment/stage1/cliff_wall_rock.glb",
+    "environment/stage1/cliff_end_rock.glb",
+    "environment/stage1/stage1_boulder_cluster.glb",
+    "environment/stage1/stage1_tree_gnarled.glb"
   ]
 }

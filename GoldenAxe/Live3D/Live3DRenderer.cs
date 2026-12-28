@@ -16,6 +16,7 @@ internal sealed class Live3DRenderer : IDisposable
     private readonly Live3DActorDraw m_draw;
     private readonly Stage1EnvironmentRenderer m_environment;
     private readonly CampEnvironmentRenderer m_camp;
+    private readonly Stage2EnvironmentRenderer m_stage2;
     private readonly Live3DTextures m_textures;
     private readonly Dictionary<GltfPrimitive, GpuMesh> m_meshes = new();
     private readonly List<DrawItem> m_draws = [];
@@ -51,6 +52,7 @@ internal sealed class Live3DRenderer : IDisposable
         m_textures = new Live3DTextures(device);
         m_environment = new Stage1EnvironmentRenderer(device, models, m_textures);
         m_camp = new CampEnvironmentRenderer(device, models, m_textures);
+        m_stage2 = new Stage2EnvironmentRenderer(device, models, m_textures);
         m_readback = new int[GlDevice.Width * GlDevice.Height];
         var gl = device.Gl;
         m_program = device.Compile(device.Header() + SkinPrelude + VertexSource, device.Header() + FragmentSource);
@@ -114,6 +116,11 @@ internal sealed class Live3DRenderer : IDisposable
             m_environment.WarmModel(model);
             return;
         }
+        if (model.Path.StartsWith("environment/stage2/", StringComparison.OrdinalIgnoreCase))
+        {
+            m_stage2.WarmModel(model);
+            return;
+        }
         if (model.Path.StartsWith("environment/", StringComparison.OrdinalIgnoreCase) ||
             model.Path.StartsWith("props/", StringComparison.OrdinalIgnoreCase))
         {
@@ -123,6 +130,12 @@ internal sealed class Live3DRenderer : IDisposable
                 model.Path.Contains("stage1_boulder_cluster", StringComparison.OrdinalIgnoreCase) ||
                 model.Path.Contains("cliff_wall_rock", StringComparison.OrdinalIgnoreCase))
                 m_camp.WarmModel(model);
+            if (model.Path.Contains("turtle_village_sign", StringComparison.OrdinalIgnoreCase) ||
+                model.Path.Contains("stage1_tree_gnarled", StringComparison.OrdinalIgnoreCase) ||
+                model.Path.Contains("stage1_boulder_cluster", StringComparison.OrdinalIgnoreCase) ||
+                model.Path.Contains("cliff_wall_rock", StringComparison.OrdinalIgnoreCase) ||
+                model.Path.Contains("cliff_end_rock", StringComparison.OrdinalIgnoreCase))
+                m_stage2.WarmModel(model);
             return;
         }
         foreach (var primitive in model.Primitives)
@@ -237,7 +250,8 @@ internal sealed class Live3DRenderer : IDisposable
 
         var camp = CampEnvironment3D.IsActive(game) && m_camp.BeginWorld(snapshot, game);
         var stage1 = !camp && Stage1Environment3D.IsActive(snapshot) && m_environment.BeginWorld(snapshot);
-        var world = camp || stage1;
+        var stage2 = !camp && !stage1 && Stage2Environment3D.IsActive(snapshot) && m_stage2.BeginWorld(snapshot, game);
+        var world = camp || stage1 || stage2;
         m_environment.WorldFloorY = Live3DWorld.FloorY(game, snapshot);
         DrewEnvironment = false;
         UnbindShadowSampler(gl);
@@ -272,6 +286,12 @@ internal sealed class Live3DRenderer : IDisposable
             m_environment.Draw(snapshot, m_lighting, blendPass: false, foreground: false);
             DrewEnvironment = m_environment.Loaded;
         }
+        else if (stage2)
+        {
+            m_stage2.DrawSky(snapshot, game);
+            m_stage2.Draw(snapshot, m_lighting, foreground: false);
+            DrewEnvironment = m_stage2.Loaded;
+        }
 
         gl.UseProgram(m_program);
         SetCommonUniforms(gl, snapshot, world, Live3DWorld.FloorY(game, snapshot));
@@ -292,6 +312,12 @@ internal sealed class Live3DRenderer : IDisposable
             m_environment.DrawPickups(snapshot, m_lighting, stage1);
             m_environment.Draw(snapshot, m_lighting, blendPass: true, foreground: false);
             m_environment.Draw(snapshot, m_lighting, blendPass: true, foreground: true);
+        }
+        else if (stage2)
+        {
+            m_stage2.Draw(snapshot, m_lighting, foreground: true);
+            m_environment.BindWorldUniforms(snapshot, m_lighting, true);
+            m_environment.DrawPickups(snapshot, m_lighting, true);
         }
         else
             m_environment.DrawPickups(snapshot, m_lighting, stage1);
@@ -786,6 +812,7 @@ internal sealed class Live3DRenderer : IDisposable
             }
             m_environment.Dispose();
             m_camp.Dispose();
+            m_stage2.Dispose();
             m_device.Gl.DeleteBuffer(m_vbo);
             m_device.Gl.DeleteBuffer(m_ebo);
             m_device.Gl.DeleteBuffer(m_boneUbo);

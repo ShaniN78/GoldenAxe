@@ -1,0 +1,421 @@
+{
+  "generated": "2026-12-27 Asia/Jerusalem",
+  "generator": "Meshy Text-to-3D v2, preview + refine (same workflow as camp_props)",
+  "ai_model_preview": "latest",
+  "preview": {
+    "should_remesh": true,
+    "topology": "triangle",
+    "target_polycount": 16000
+  },
+  "refine": {
+    "enable_pbr": true,
+    "texture_resolution": "4k"
+  },
+  "postprocess": "Uniform scale so height matches the requested meters, translated so bottom is glTF Y=0 and footprint is centered on X/Z. Models were already upright (+Y up) with fronts facing +Z. 4K base-color and normal maps downscaled to 2K; metallic-roughness was already 2K. One zero-length normal on the cliff and one on the turtle-roots tree (present in the Meshy output) were replaced with the incident face normal so gltf-validator reports 0 errors.",
+  "credits": {
+    "balance_before": 823,
+    "preview_each": 20,
+    "refine_each": 10,
+    "preview_jobs": 8,
+    "refine_jobs": 6,
+    "total_spent": 220,
+    "balance_after": 603,
+    "notes": "Six initial previews (120) + village hall regeneration (20, first preview was a gabled cabin) + six refines (60) + bushy tree regeneration preview (20, rejected because it was flatter than the first; not refined)."
+  },
+  "rejected_previews": {
+    "stage2_village_hall_v1": {
+      "preview": "01a2b8ee-f08e-70e5-8a69-2126fc6a46e4",
+      "reason": "Gabled pitched roof instead of the rounded conical thatch of Turtle Village. Not refined."
+    },
+    "stage2_bushy_tree_v2": {
+      "preview": "01a2b8f7-c569-77f7-871b-349e2a6f7e12",
+      "reason": "Preview canopy was flatter in depth (0.88 vs 1.76 width) than the first bushy tree (1.07 vs 1.78). Not refined."
+    }
+  },
+  "props": {
+    "stage2_hut_small.glb": {
+      "triangles": 15594,
+      "vertices": 20623,
+      "rigged": false,
+      "animations": 0,
+      "up_axis": "Y (glTF)",
+      "front": "+Z",
+      "bounding_box_gltf": {
+        "min": [
+          -1.7475,
+          0.0,
+          -1.7164
+        ],
+        "max": [
+          1.7475,
+          3.2,
+          1.7164
+        ]
+      },
+      "dimensions_m": {
+        "width_x": 3.4949,
+        "height_y": 3.2,
+        "depth_z": 3.4327
+      },
+      "textures": {
+        "base_color": {
+          "mime": "image/jpeg",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        "metallic_roughness": {
+          "mime": "image/png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        "normal": {
+          "mime": "image/png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      },
+      "pbr": true,
+      "file_bytes": 10227176,
+      "validator": {
+        "errors": 0,
+        "warnings": 1,
+        "infos": 1,
+        "messages": [
+          "NODE_MATRIX_DEFAULT",
+          "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+        ]
+      },
+      "notes": "Small conical thatched hut with plank door and stone foundation. Front faces +Z.",
+      "meshy_tasks": {
+        "preview": "01a2b8ee-f07b-75fa-9adf-ef512c436df5",
+        "refine": "01a2b8f3-2756-77fe-9f76-f260a4b22337"
+      }
+    },
+    "stage2_hut_porch.glb": {
+      "triangles": 15626,
+      "vertices": 16322,
+      "rigged": false,
+      "animations": 0,
+      "up_axis": "Y (glTF)",
+      "front": "+Z",
+      "bounding_box_gltf": {
+        "min": [
+          -2.3343,
+          0.0,
+          -2.134
+        ],
+        "max": [
+          2.3343,
+          3.6,
+          2.134
+        ]
+      },
+      "dimensions_m": {
+        "width_x": 4.6687,
+        "height_y": 3.6,
+        "depth_z": 4.2679
+      },
+      "textures": {
+        "base_color": {
+          "mime": "image/jpeg",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        "metallic_roughness": {
+          "mime": "image/png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        "normal": {
+          "mime": "image/png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      },
+      "pbr": true,
+      "file_bytes": 9205272,
+      "validator": {
+        "errors": 0,
+        "warnings": 1,
+        "infos": 1,
+        "messages": [
+          "NODE_MATRIX_DEFAULT",
+          "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+        ]
+      },
+      "notes": "Open porch hut with log pillars, lintel, braced side walls and domed thatch. Front faces +Z.",
+      "meshy_tasks": {
+        "preview": "01a2b8ee-f07c-711d-89fc-6b19996aa989",
+        "refine": "01a2b8f3-2763-7520-a039-f89657dbe91b"
+      }
+    },
+    "stage2_village_hall.glb": {
+      "triangles": 16000,
+      "vertices": 13300,
+      "rigged": false,
+      "animations": 0,
+      "up_axis": "Y (glTF)",
+      "front": "+Z",
+      "bounding_box_gltf": {
+        "min": [
+          -2.7982,
+          0.0,
+          -2.795
+        ],
+        "max": [
+          2.7982,
+          4.8,
+          2.795
+        ]
+      },
+      "dimensions_m": {
+        "width_x": 5.5964,
+        "height_y": 4.8,
+        "depth_z": 5.5899
+      },
+      "textures": {
+        "base_color": {
+          "mime": "image/jpeg",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        "metallic_roughness": {
+          "mime": "image/png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        "normal": {
+          "mime": "image/png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      },
+      "pbr": true,
+      "file_bytes": 9596404,
+      "validator": {
+        "errors": 0,
+        "warnings": 1,
+        "infos": 1,
+        "messages": [
+          "NODE_MATRIX_DEFAULT",
+          "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+        ]
+      },
+      "notes": "Regenerated preview used. Conical thatched roof, double plank doors, log posts, foundation stones. Width 5.60 m is close to the ~5.5 m target. Doors sit slightly left of center. Front faces +Z.",
+      "meshy_tasks": {
+        "preview": "01a2b8f1-ca94-757c-976d-c78730e5edb6",
+        "refine": "01a2b8f3-2757-7134-a533-3eb3998b7157"
+      }
+    },
+    "stage2_turtle_roots_tree.glb": {
+      "triangles": 15830,
+      "vertices": 28816,
+      "rigged": false,
+      "animations": 0,
+      "up_axis": "Y (glTF)",
+      "front": "+Z",
+      "bounding_box_gltf": {
+        "min": [
+          -2.8734,
+          0.0,
+          -2.4012
+        ],
+        "max": [
+          2.8734,
+          5.5,
+          2.4012
+        ]
+      },
+      "dimensions_m": {
+        "width_x": 5.7468,
+        "height_y": 5.5,
+        "depth_z": 4.8025
+      },
+      "textures": {
+        "base_color": {
+          "mime": "image/jpeg",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        "metallic_roughness": {
+          "mime": "image/png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        "normal": {
+          "mime": "image/png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      },
+      "pbr": true,
+      "file_bytes": 10247944,
+      "validator": {
+        "errors": 0,
+        "warnings": 1,
+        "infos": 1,
+        "messages": [
+          "NODE_MATRIX_DEFAULT",
+          "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+        ]
+      },
+      "notes": "Gnarled trunk with sprawling buttress roots over rocky earth and green canopy. One zero normal repaired.",
+      "meshy_tasks": {
+        "preview": "01a2b8ee-f07d-7465-b3c3-c54b9b9bb87c",
+        "refine": "01a2b8f3-274b-712e-a85c-f2b6edbeb7f8"
+      }
+    },
+    "stage2_hanging_roots_cliff.glb": {
+      "triangles": 16000,
+      "vertices": 25737,
+      "rigged": false,
+      "animations": 0,
+      "up_axis": "Y (glTF)",
+      "front": "+Z",
+      "bounding_box_gltf": {
+        "min": [
+          -2.1488,
+          0.0,
+          -0.8012
+        ],
+        "max": [
+          2.1488,
+          3.8,
+          0.8012
+        ]
+      },
+      "dimensions_m": {
+        "width_x": 4.2976,
+        "height_y": 3.8,
+        "depth_z": 1.6024
+      },
+      "textures": {
+        "base_color": {
+          "mime": "image/jpeg",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        "metallic_roughness": {
+          "mime": "image/png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        "normal": {
+          "mime": "image/png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      },
+      "pbr": true,
+      "file_bytes": 10538228,
+      "validator": {
+        "errors": 0,
+        "warnings": 1,
+        "infos": 1,
+        "messages": [
+          "NODE_MATRIX_DEFAULT",
+          "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+        ]
+      },
+      "notes": "Earthen cliff slab with hanging roots on the front (+Z). Back is a plain earth face. One zero normal repaired.",
+      "meshy_tasks": {
+        "preview": "01a2b8ee-f07e-7698-a9db-cf939f3f9262",
+        "refine": "01a2b8f3-275a-7583-86bd-569bb12baef7"
+      }
+    },
+    "stage2_bushy_tree.glb": {
+      "triangles": 15646,
+      "vertices": 42336,
+      "rigged": false,
+      "animations": 0,
+      "up_axis": "Y (glTF)",
+      "front": "+Z",
+      "bounding_box_gltf": {
+        "min": [
+          -2.2889,
+          0.0,
+          -1.3682
+        ],
+        "max": [
+          2.2889,
+          4.8,
+          1.3682
+        ]
+      },
+      "dimensions_m": {
+        "width_x": 4.5779,
+        "height_y": 4.8,
+        "depth_z": 2.7365
+      },
+      "textures": {
+        "base_color": {
+          "mime": "image/jpeg",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        "metallic_roughness": {
+          "mime": "image/png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        "normal": {
+          "mime": "image/png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      },
+      "pbr": true,
+      "file_bytes": 9797676,
+      "validator": {
+        "errors": 0,
+        "warnings": 1,
+        "infos": 1,
+        "messages": [
+          "NODE_MATRIX_DEFAULT",
+          "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"
+        ]
+      },
+      "notes": "Broadleaf tree with gnarled trunk. Canopy is leafy cards and is shallower in depth (2.74 m) than width (4.58 m). Base is a thin root disc rather than bare roots.",
+      "meshy_tasks": {
+        "preview": "01a2b8ee-f07d-7279-a788-87beee2de87e",
+        "refine": "01a2b8f3-274b-769f-ac83-aad0d9951a32"
+      }
+    }
+  }
+}
