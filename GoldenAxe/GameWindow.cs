@@ -215,13 +215,14 @@ internal sealed class GameWindow : Window
         {
             if (!m_stage1KeyHeld)
             {
-                var enabled = !(Stage1Environment3D.Enabled && CampEnvironment3D.Enabled && Stage2Environment3D.Enabled);
+                var enabled = !(Stage1Environment3D.Enabled && CampEnvironment3D.Enabled && Stage2Environment3D.Enabled && Stage3Environment3D.Enabled);
                 Stage1Environment3D.Enabled = enabled;
                 CampEnvironment3D.Enabled = enabled;
                 Stage2Environment3D.Enabled = enabled;
+                Stage3Environment3D.Enabled = enabled;
                 m_help.ShowToast(enabled
-                    ? "Full 3D Stage 1 / Stage 2 / Camp environment on"
-                    : "Full 3D Stage 1 / Stage 2 / Camp environment off");
+                    ? "Full 3D Stage 1 / Stage 2 / Stage 3 / Camp environment on"
+                    : "Full 3D Stage 1 / Stage 2 / Stage 3 / Camp environment off");
             }
             m_stage1KeyHeld = true;
         }

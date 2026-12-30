@@ -15,5 +15,6 @@ public sealed class Live3DLegacyActorDefaults
         Stage1Environment3D.Enabled = false;
         CampEnvironment3D.Enabled = false;
         Stage2Environment3D.Enabled = false;
+        Stage3Environment3D.Enabled = false;
     }
 }
