@@ -96,7 +96,9 @@ public class Live3DStage3EnvironmentTests
         Assert.That(Stage3TerrainMesh.BlockedLedgeIsCoveredAndDistinctFromPits(), Is.True,
             "blocked 3840 ledge must stay solid, not open pit");
         Assert.That(Stage3TerrainMesh.DirtTop.Indices.Length, Is.GreaterThan(0));
-        Assert.That(Stage3TerrainMesh.NeckTop.Indices.Length, Is.GreaterThan(0));
+        Assert.That(Stage3TerrainMesh.OpeningDirt.Indices.Length, Is.GreaterThan(0));
+        Assert.That(Stage3TerrainMesh.ShellRamp.Indices.Length, Is.GreaterThan(0));
+        Assert.That(Stage3TerrainMesh.WoodenSteps.Indices.Length, Is.GreaterThan(0));
         Assert.That(Stage3TerrainMesh.BridgeTop.Indices.Length, Is.GreaterThan(0));
         Assert.That(Stage3TerrainMesh.TownTop.Indices.Length, Is.GreaterThan(0));
         Assert.That(Stage3TerrainMesh.ShellRim.Indices.Length, Is.GreaterThan(0));
@@ -155,6 +157,11 @@ public class Live3DStage3EnvironmentTests
         var bridges = Stage3Environment3D.Instances.Where(i => i.Kind == Stage3PropKind.BrokenBridge).OrderBy(i => i.X).ToArray();
         Assert.That(bridges[0].X, Is.LessThan(Stage3HeightField.JumpGapMinX));
         Assert.That(bridges[1].X, Is.GreaterThan(Stage3HeightField.JumpGapMaxX));
+        Assert.That(bridges[0].Y, Is.EqualTo(Stage3Environment3D.BridgeOriginY(bridges[0].Scale)).Within(0.05f));
+        Assert.That(bridges[1].Y, Is.EqualTo(Stage3Environment3D.BridgeOriginY(bridges[1].Scale)).Within(0.05f));
+        var creatureHead = Stage3Environment3D.Instances.Single(i => i.Kind == Stage3PropKind.CreatureHead);
+        Assert.That(creatureHead.Y, Is.EqualTo(Stage3Environment3D.HeadOriginY).Within(0.05f));
+        Assert.That(creatureHead.Z, Is.GreaterThan(4280f));
         Assert.That(Stage3Environment3D.Instances.Single(i => i.Kind == Stage3PropKind.StoneGatehouse && Math.Abs(i.X - 5136) < 1).Z,
             Is.EqualTo(4168f).Within(0.1f));
         Assert.That(Stage3Environment3D.Instances.Single(i => i.Kind == Stage3PropKind.StoneGatehouse && Math.Abs(i.X - 5472) < 1).Z,

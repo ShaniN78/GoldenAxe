@@ -52,12 +52,16 @@ internal static class Stage3Environment3D
     public const string BushyTreeModel = "environment/stage2/stage2_bushy_tree.glb";
     public const string FenceModel = "environment/stage1/stage1_fence_post.glb";
     public const string CliffRockModel = "environment/stage1/cliff_wall_rock.glb";
-    public const float HeadScale = 0.50f;
-    public const float HeadX = 4672f;
-    public const float HeadZ = 4272f;
-    public const float EyeLocalX = 1.78f;
-    public const float EyeLocalY = 3.72f;
-    public const float EyeLocalZ = 1.42f;
+    public const float HeadScale = 0.44f;
+    public const float HeadX = 4752f;
+    public const float HeadZ = 4310f;
+    public const float HeadOriginY = 4990f;
+    public const float EyeLocalX = 1.66f;
+    public const float EyeLocalY = 3.67f;
+    public const float EyeLocalZ = 0.84f;
+    public const float BridgeDeckLocalY = 3.40f;
+    public const float LeftBridgeScale = 0.38f;
+    public const float RightBridgeScale = 0.42f;
     public const float TownDoorX = 5136f;
     public const float TownDoorZ = 4168f;
     public const float BossDoorX = 5472f;
@@ -229,6 +233,9 @@ internal static class Stage3Environment3D
     public static float PalisadeSpacing(float scale) =>
         PalisadeWidthMeters * ArcadeUnitsPerMeter * scale;
 
+    public static float BridgeOriginY(float scale) =>
+        Stage3HeightField.BridgeY + BridgeDeckLocalY * ArcadeUnitsPerMeter * scale;
+
     private static Stage3Instance[] BuildLayout()
     {
         var list = new List<Stage3Instance>(MaxInstances);
@@ -271,9 +278,9 @@ internal static class Stage3Environment3D
         for (var x = 4588f; x <= 4688f; x += towerStep)
             list.Add(Prop(Stage3PropKind.Palisade, x, ScenicZ(x, 4148), GroundY(x, 4168), towerScale, 0f, id++));
 
-        list.Add(Prop(Stage3PropKind.CreatureHead, HeadX, HeadZ, GroundY(HeadX, 4220), HeadScale, 0f, id++));
-        list.Add(Prop(Stage3PropKind.BrokenBridge, 4764, 4196, Stage3HeightField.BridgeY, 0.38f, 0f, id++));
-        list.Add(Prop(Stage3PropKind.BrokenBridge, 4888, 4196, Stage3HeightField.BridgeY, 0.42f, MathF.PI, id++));
+        list.Add(Prop(Stage3PropKind.CreatureHead, HeadX, HeadZ, HeadOriginY, HeadScale, 0f, id++));
+        list.Add(Prop(Stage3PropKind.BrokenBridge, 4756, 4196, BridgeOriginY(LeftBridgeScale), LeftBridgeScale, 0f, id++));
+        list.Add(Prop(Stage3PropKind.BrokenBridge, 4888, 4196, BridgeOriginY(RightBridgeScale), RightBridgeScale, MathF.PI, id++));
 
         list.Add(Prop(Stage3PropKind.TimberHouse, 5016, ScenicZ(5016, 4144), GroundY(5016, 4168), 0.50f, 0.02f, id++));
         list.Add(Prop(Stage3PropKind.StoneGatehouse, TownDoorX, TownDoorZ, GroundY(TownDoorX, TownDoorZ), 0.52f, 0f, id++));
