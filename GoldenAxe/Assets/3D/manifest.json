@@ -208,6 +208,13 @@
     }
   ],
   "environment": [
+    "environment/stage3/stage3_opening_shelter.glb",
+    "environment/stage3/stage3_log_palisade.glb",
+    "environment/stage3/stage3_giant_creature_head.glb",
+    "environment/stage3/stage3_broken_bridge.glb",
+    "environment/stage3/stage3_timber_house.glb",
+    "environment/stage3/stage3_stone_gatehouse.glb",
+    "environment/stage3/stage3_plaster_facade.glb",
     "environment/stage2/stage2_hut_small.glb",
     "environment/stage2/stage2_hut_porch.glb",
     "environment/stage2/stage2_village_hall.glb",

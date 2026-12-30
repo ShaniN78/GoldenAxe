@@ -54,7 +54,7 @@ internal sealed class LightingRig
             return;
         }
 
-        Begin(CampEnvironment3D.MoodFor(game) ?? Stage1Environment3D.MoodFor(game) ?? Stage2Environment3D.MoodFor(game) ?? StageLighting.For(game.AreaIndex, game.IsCamp));
+        Begin(CampEnvironment3D.MoodFor(game) ?? Stage1Environment3D.MoodFor(game) ?? Stage2Environment3D.MoodFor(game) ?? Stage3Environment3D.MoodFor(game) ?? StageLighting.For(game.AreaIndex, game.IsCamp));
         var tick = game.TickCount;
         Stage1Environment3D.CollectLights(this, game);
 

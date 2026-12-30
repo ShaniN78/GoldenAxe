@@ -83,6 +83,7 @@ internal sealed class Live3DPresenter : IDisposable
             paths.AddRange(Enum.GetValues<Stage1PropKind>().Select(Stage1Environment3D.ModelPath));
             paths.AddRange(CampEnvironment3D.ModelPaths());
             paths.AddRange(Stage2Environment3D.ModelPaths());
+            paths.AddRange(Stage3Environment3D.ModelPaths());
             paths.AddRange([Stage1CliffRocks.WallModel, Stage1CliffRocks.EndModel,
                 Stage1Environment3D.PotionModel, Stage1Environment3D.FoodModel, CampScene3D.CampfireModel,
                 Menu3DRenderer.EmblemPath]);
