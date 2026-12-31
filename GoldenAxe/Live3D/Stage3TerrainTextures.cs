@@ -1,20 +1,28 @@
 using System;
+using System.IO;
 
 namespace GoldenAxe;
 
-/// <summary>Tileable 512px Stage 3 albedo and normal maps synthesized in C#.</summary>
+/// <summary>
+/// Stage 3 floor maps baked from the original arcade panels, with procedural
+/// fallbacks for wood, brick, water, and any missing PNG.
+/// </summary>
 internal static class Stage3TerrainTextures
 {
     public const int Size = 512;
 
-    public static GltfTexture DirtAlbedo { get; } = BuildDirt(false);
-    public static GltfTexture DirtNormal { get; } = BuildDirt(true);
-    public static GltfTexture NeckAlbedo { get; } = BuildNeck(false);
-    public static GltfTexture NeckNormal { get; } = BuildNeck(true);
-    public static GltfTexture CobbleAlbedo { get; } = BuildCobble(false);
-    public static GltfTexture CobbleNormal { get; } = BuildCobble(true);
-    public static GltfTexture ShellAlbedo { get; } = BuildShell(false);
-    public static GltfTexture ShellNormal { get; } = BuildShell(true);
+    public static GltfTexture DirtAlbedo { get; } = LoadFloor("dirt_albedo.png", () => BuildDirt(false));
+    public static GltfTexture DirtNormal { get; } = LoadFloor("dirt_normal.png", () => BuildDirt(true));
+    public static GltfTexture DirtRough { get; } = LoadFloor("dirt_rough.png", () => GltfTexture.DefaultMetalRough);
+    public static GltfTexture NeckAlbedo { get; } = LoadFloor("neck_albedo.png", () => BuildNeck(false));
+    public static GltfTexture NeckNormal { get; } = LoadFloor("neck_normal.png", () => BuildNeck(true));
+    public static GltfTexture NeckRough { get; } = LoadFloor("neck_rough.png", () => GltfTexture.DefaultMetalRough);
+    public static GltfTexture CobbleAlbedo { get; } = LoadFloor("cobble_albedo.png", () => BuildCobble(false));
+    public static GltfTexture CobbleNormal { get; } = LoadFloor("cobble_normal.png", () => BuildCobble(true));
+    public static GltfTexture CobbleRough { get; } = LoadFloor("cobble_rough.png", () => GltfTexture.DefaultMetalRough);
+    public static GltfTexture ShellAlbedo { get; } = LoadFloor("shell_albedo.png", () => BuildShell(false));
+    public static GltfTexture ShellNormal { get; } = LoadFloor("shell_normal.png", () => BuildShell(true));
+    public static GltfTexture ShellRough { get; } = LoadFloor("shell_rough.png", () => GltfTexture.DefaultMetalRough);
     public static GltfTexture CliffAlbedo { get; } = BuildCliff(false);
     public static GltfTexture CliffNormal { get; } = BuildCliff(true);
     public static GltfTexture WoodAlbedo { get; } = BuildWood(false);
@@ -25,11 +33,59 @@ internal static class Stage3TerrainTextures
     public static GltfTexture WaterNormal { get; } = BuildWater(true);
     public static GltfTexture EyeAlbedo { get; } = BuildEye();
     public static GltfTexture DoorAlbedo { get; } = BuildDoor();
+    public static GltfTexture ShingleAlbedo { get; } = BuildShingle(false);
+    public static GltfTexture ShingleNormal { get; } = BuildShingle(true);
+    public static GltfTexture BarrelAlbedo { get; } = BuildBarrel(false);
+    public static GltfTexture BarrelNormal { get; } = BuildBarrel(true);
+    public static GltfTexture TavernAlbedo { get; } = BuildTavern(false);
+    public static GltfTexture TavernNormal { get; } = BuildTavern(true);
+    public static GltfTexture RedDoorAlbedo { get; } = BuildRedDoor();
+    public static GltfTexture CloudAlbedo { get; } = BuildClouds();
+    public static GltfTexture HideAlbedo { get; } = LoadFloor("hide_albedo.png", () => BuildHide(false));
+    public static GltfTexture HideNormal { get; } = LoadFloor("hide_normal.png", () => BuildHide(true));
+    public static GltfTexture HideRough { get; } = LoadFloor("hide_rough.png", () => GltfTexture.DefaultMetalRough);
 
     public static bool AllReady =>
         DirtAlbedo.Width == Size && NeckAlbedo.Width == Size && CobbleAlbedo.Width == Size &&
-        ShellAlbedo.Width == Size && CliffAlbedo.Width == Size && WaterAlbedo.Width == Size &&
-        DirtAlbedo.Rgba.Length == Size * Size * 4;
+        ShellAlbedo.Width == Size && HideAlbedo.Width == Size && CliffAlbedo.Width == Size &&
+        WaterAlbedo.Width == Size && DirtAlbedo.Rgba.Length == Size * Size * 4 &&
+        DirtRough.Width == Size && NeckRough.Width == Size && CobbleRough.Width == Size &&
+        ShellRough.Width == Size && HideRough.Width == Size;
+
+    private static GltfTexture LoadFloor(string fileName, Func<GltfTexture> fallback)
+    {
+        foreach (var root in TextureRoots())
+        {
+            var path = Path.Combine(root, fileName);
+            if (!File.Exists(path))
+                continue;
+            try
+            {
+                var decoded = GltfTexture.TryDecode(File.ReadAllBytes(path));
+                if (decoded != null && decoded.Width == Size && decoded.Height == Size)
+                    return decoded;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+        return fallback();
+    }
+
+    private static string[] TextureRoots()
+    {
+        var roots = new System.Collections.Generic.List<string>
+        {
+            Path.Combine(AppContext.BaseDirectory, "Assets", "3D", "environment", "stage3", "textures")
+        };
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        for (var i = 0; i < 6 && dir != null; i++, dir = dir.Parent)
+        {
+            roots.Add(Path.Combine(dir.FullName, "GoldenAxe", "Assets", "3D", "environment", "stage3", "textures"));
+            roots.Add(Path.Combine(dir.FullName, "Assets", "3D", "environment", "stage3", "textures"));
+        }
+        return roots.ToArray();
+    }
 
     private static GltfTexture BuildDirt(bool normal) =>
         Build(normal, (x, y, _) =>
@@ -188,27 +244,78 @@ internal static class Stage3TerrainTextures
             var v = (y + 0.5f) / n * 2f - 1f;
             var d = MathF.Sqrt(u * u + v * v);
             float r, g, b;
-            if (d > 0.96f)
+            var limb = Math.Clamp((d - 0.35f) / 0.65f, 0f, 1f);
+            var shade = 0.58f + 0.42f * (1f - limb) * (0.55f + 0.45f * MathF.Max(0f, -v));
+            if (d > 0.94f)
             {
-                r = 0.18f; g = 0.14f; b = 0.10f;
+                r = 0.16f; g = 0.10f; b = 0.06f;
             }
             else if (d > 0.62f)
             {
-                r = 0.86f; g = 0.68f; b = 0.22f;
+                r = 0.78f * shade; g = 0.50f * shade; b = 0.12f * shade;
             }
             else if (d > 0.28f)
             {
-                r = 0.62f; g = 0.42f; b = 0.10f;
+                r = 0.62f * shade; g = 0.36f * shade; b = 0.08f * shade;
             }
             else
             {
-                r = 0.06f; g = 0.05f; b = 0.04f;
+                r = 0.05f; g = 0.04f; b = 0.03f;
+            }
+            var hx = u + 0.28f;
+            var hy = v - 0.22f;
+            if (hx * hx + hy * hy < 0.035f)
+            {
+                r = 0.96f; g = 0.90f; b = 0.72f;
             }
             var i = (y * n + x) * 4;
             rgba[i] = ToByte(r);
             rgba[i + 1] = ToByte(g);
             rgba[i + 2] = ToByte(b);
             rgba[i + 3] = 255;
+        }
+        return new GltfTexture { Width = n, Height = n, Rgba = rgba };
+    }
+
+    private static GltfTexture BuildHide(bool normal) =>
+        Build(normal, (x, y, _) =>
+        {
+            Scute(x, y, 28f, out var seam, out var plate, out var ridge);
+            var pebble = Hash(MathF.Floor(x / 7f), MathF.Floor(y / 7f));
+            var grit = Fbm(x * 0.11f, y * 0.11f, 4);
+            var r = 0.28f + plate * 0.08f + grit * 0.05f;
+            var g = 0.18f + plate * 0.05f + grit * 0.03f;
+            var b = 0.10f + plate * 0.03f;
+            r = Mix(r, 0.16f, seam);
+            g = Mix(g, 0.10f, seam);
+            b = Mix(b, 0.06f, seam);
+            r = Mix(r, 0.38f + pebble * 0.08f, ridge * 0.55f);
+            g = Mix(g, 0.24f + pebble * 0.05f, ridge * 0.55f);
+            b = Mix(b, 0.12f, ridge * 0.55f);
+            var height = (1f - seam) * 0.35f + ridge * 0.55f + grit * 0.18f;
+            return (r, g, b, height);
+        });
+
+    private static GltfTexture BuildClouds()
+    {
+        const int n = 512;
+        var rgba = new byte[n * n * 4];
+        for (var y = 0; y < n; y++)
+        for (var x = 0; x < n; x++)
+        {
+            var warpX = Fbm(x * 0.012f, y * 0.012f, 4) * 28f;
+            var warpY = Fbm(x * 0.012f + 8f, y * 0.012f + 3f, 4) * 28f;
+            var body = Fbm((x + warpX) * 0.018f, (y + warpY) * 0.022f, 6);
+            var detail = Fbm(x * 0.045f + 2f, y * 0.05f, 4);
+            var density = body * 0.72f + detail * 0.28f;
+            var puff = Math.Clamp((density - 0.42f) / 0.30f, 0f, 1f);
+            puff = puff * puff * (3f - 2f * puff);
+            puff *= puff;
+            var i = (y * n + x) * 4;
+            rgba[i] = ToByte(0.90f + 0.10f * puff);
+            rgba[i + 1] = ToByte(0.93f + 0.07f * puff);
+            rgba[i + 2] = ToByte(0.98f + 0.02f * puff);
+            rgba[i + 3] = ToByte(puff);
         }
         return new GltfTexture { Width = n, Height = n, Rgba = rgba };
     }
@@ -227,6 +334,80 @@ internal static class Stage3TerrainTextures
             r = Mix(r, 0.18f, band);
             g = Mix(g, 0.18f, band);
             b = Mix(b, 0.20f, band);
+            var i = (y * Size + x) * 4;
+            rgba[i] = ToByte(r);
+            rgba[i + 1] = ToByte(g);
+            rgba[i + 2] = ToByte(b);
+            rgba[i + 3] = 255;
+        }
+        return new GltfTexture { Width = Size, Height = Size, Rgba = rgba };
+    }
+
+    private static GltfTexture BuildShingle(bool normal) =>
+        Build(normal, (x, y, _) =>
+        {
+            var row = MathF.Floor(y / 22f);
+            var col = MathF.Floor(x / 34f + (row % 2) * 0.5f);
+            var lx = x / 34f + (row % 2) * 0.5f - col;
+            var ly = y / 22f - row;
+            var seam = lx < 0.08f || ly < 0.12f || ly > 0.90f ? 1f : 0f;
+            var tone = Hash(col, row);
+            var r = 0.46f + tone * 0.12f;
+            var g = 0.26f + tone * 0.07f;
+            var b = 0.16f + tone * 0.04f;
+            r = Mix(r, 0.16f, seam);
+            g = Mix(g, 0.10f, seam);
+            b = Mix(b, 0.06f, seam);
+            return (r, g, b, (1f - seam) * 0.45f + tone * 0.1f);
+        });
+
+    private static GltfTexture BuildBarrel(bool normal) =>
+        Build(normal, (x, y, _) =>
+        {
+            var stave = 0.5f + 0.5f * MathF.Sin(x * 0.28f);
+            var hoop = y is > 70 and < 100 or > 400 and < 430 ? 1f : 0f;
+            var r = 0.46f + stave * 0.10f;
+            var g = 0.30f + stave * 0.06f;
+            var b = 0.16f + stave * 0.03f;
+            r = Mix(r, 0.16f, hoop);
+            g = Mix(g, 0.16f, hoop);
+            b = Mix(b, 0.18f, hoop);
+            return (r, g, b, stave * 0.25f + hoop * 0.4f);
+        });
+
+    private static GltfTexture BuildTavern(bool normal) =>
+        Build(normal, (x, y, _) =>
+        {
+            var plank = MathF.Abs((x % 28f) - 14f) / 14f;
+            var grain = Fbm(x * 0.10f, y * 0.035f, 5);
+            var knot = Hash(MathF.Floor(x / 28f), MathF.Floor(y / 46f)) > 0.82f ? 1f : 0f;
+            var stone = y < 110 ? 1f : 0f;
+            var r = 0.62f + grain * 0.12f - plank * 0.22f;
+            var g = 0.40f + grain * 0.07f - plank * 0.14f;
+            var b = 0.20f + grain * 0.03f - plank * 0.06f;
+            r = Mix(r, 0.28f, knot * 0.7f);
+            g = Mix(g, 0.18f, knot * 0.7f);
+            b = Mix(b, 0.10f, knot * 0.7f);
+            r = Mix(r, 0.54f, stone);
+            g = Mix(g, 0.50f, stone);
+            b = Mix(b, 0.44f, stone);
+            return (r, g, b, grain * 0.22f - plank * 0.55f + stone * 0.35f + knot * 0.2f);
+        });
+
+    private static GltfTexture BuildRedDoor()
+    {
+        var rgba = new byte[Size * Size * 4];
+        for (var y = 0; y < Size; y++)
+        for (var x = 0; x < Size; x++)
+        {
+            var plank = MathF.Abs((x % 56f) - 28f) / 28f;
+            var band = y is > 90 and < 118 or > 250 and < 278 or > 400 and < 428 ? 1f : 0f;
+            var r = 0.62f - plank * 0.10f;
+            var g = 0.16f - plank * 0.04f;
+            var b = 0.12f - plank * 0.03f;
+            r = Mix(r, 0.22f, band);
+            g = Mix(g, 0.18f, band);
+            b = Mix(b, 0.16f, band);
             var i = (y * Size + x) * 4;
             rgba[i] = ToByte(r);
             rgba[i + 1] = ToByte(g);

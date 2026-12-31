@@ -32,9 +32,13 @@ public class CaptureStage3EnvironmentProofTests
         TestContext.WriteLine($"opening progress={opening.Progress:0} x={opening.Hero.X:0} z={opening.Hero.Z:0}");
         SavePresent(data, opening, "/opt/cursor/artifacts/stage3_opening_turtle_shell.png");
 
-        var turtle = WalkTo(data, 4616);
+        var turtle = WalkTo(data, 4496);
         TestContext.WriteLine($"turtle progress={turtle.Progress:0} x={turtle.Hero.X:0} z={turtle.Hero.Z:0} y={turtle.Hero.Y:0}");
-        SavePresent(data, turtle, "/opt/cursor/artifacts/stage3_turtle_head_bridge_gap.png");
+        SavePresent(data, turtle, "/opt/cursor/artifacts/stage3_turtle_steps_match_2d.png");
+
+        var gap = WalkTo(data, 4536);
+        TestContext.WriteLine($"gap progress={gap.Progress:0} x={gap.Hero.X:0} z={gap.Hero.Z:0} y={gap.Hero.Y:0}");
+        SavePresent(data, gap, "/opt/cursor/artifacts/stage3_turtle_head_bridge_gap.png");
 
         var town = WalkTo(data, 5024);
         TestContext.WriteLine($"town progress={town.Progress:0} x={town.Hero.X:0} z={town.Hero.Z:0}");
@@ -48,6 +52,7 @@ public class CaptureStage3EnvironmentProofTests
 
         Assert.That(File.Exists("/opt/cursor/artifacts/stage3_opening_turtle_shell.png"), Is.True);
         Assert.That(File.Exists("/opt/cursor/artifacts/stage3_turtle_head_bridge_gap.png"), Is.True);
+        Assert.That(File.Exists("/opt/cursor/artifacts/stage3_turtle_steps_match_2d.png"), Is.True);
         Assert.That(File.Exists("/opt/cursor/artifacts/stage3_town_street_gatehouse.png"), Is.True);
         Assert.That(File.Exists("/opt/cursor/artifacts/stage3_boss_square_sunset.png"), Is.True);
         Assert.That(boss.Progress, Is.GreaterThanOrEqualTo(5200));

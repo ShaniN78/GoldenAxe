@@ -96,12 +96,31 @@ public class Live3DStage3EnvironmentTests
         Assert.That(Stage3TerrainMesh.BlockedLedgeIsCoveredAndDistinctFromPits(), Is.True,
             "blocked 3840 ledge must stay solid, not open pit");
         Assert.That(Stage3TerrainMesh.DirtTop.Indices.Length, Is.GreaterThan(0));
-        Assert.That(Stage3TerrainMesh.NeckTop.Indices.Length, Is.GreaterThan(0));
+        Assert.That(Stage3TerrainMesh.OpeningDirt.Indices.Length, Is.GreaterThan(0));
+        Assert.That(Stage3TerrainMesh.ShellRamp.Indices.Length, Is.GreaterThan(0));
+        Assert.That(Stage3TerrainMesh.WoodenSteps.Indices.Length, Is.GreaterThan(0));
         Assert.That(Stage3TerrainMesh.BridgeTop.Indices.Length, Is.GreaterThan(0));
         Assert.That(Stage3TerrainMesh.TownTop.Indices.Length, Is.GreaterThan(0));
         Assert.That(Stage3TerrainMesh.ShellRim.Indices.Length, Is.GreaterThan(0));
         Assert.That(Stage3TerrainMesh.Water.Indices.Length, Is.GreaterThan(0));
         Assert.That(Stage3TerrainTextures.AllReady, Is.True);
+        var textureRoot = Path.Combine(AppContext.BaseDirectory, "Assets", "3D", "environment", "stage3", "textures");
+        foreach (var name in new[]
+                 {
+                     "dirt_albedo.png", "neck_albedo.png", "cobble_albedo.png", "shell_albedo.png", "hide_albedo.png",
+                     "dirt_normal.png", "cobble_rough.png", "hide_rough.png"
+                 })
+            Assert.That(File.Exists(Path.Combine(textureRoot, name)), Is.True, name);
+        var dirtMean = MeanRgb(Stage3TerrainTextures.DirtAlbedo);
+        Assert.That(dirtMean.R, Is.GreaterThan(dirtMean.B + 20f), "opening dirt must stay the original warm ochre");
+        var cobbleMean = MeanRgb(Stage3TerrainTextures.CobbleAlbedo);
+        Assert.That(cobbleMean.R, Is.GreaterThan(80f), "town cobbles must keep the original hand-painted arcade stones");
+        Assert.That(Math.Abs(cobbleMean.R - cobbleMean.G), Is.LessThan(16f),
+            "town cobbles must stay the original warm grey-brown flagstones");
+        var hideMean = MeanRgb(Stage3TerrainTextures.HideAlbedo);
+        Assert.That(hideMean.R, Is.GreaterThan(hideMean.B), "turtle hide must stay the original dark brown pebbles");
+        Assert.That(Stage3TerrainMesh.WaterLeavesSkyBehindBridges(), Is.True,
+            "sea must stay in the pits and foreground so the broken bridges silhouette against open sky");
     }
 
     [Test]
@@ -155,6 +174,11 @@ public class Live3DStage3EnvironmentTests
         var bridges = Stage3Environment3D.Instances.Where(i => i.Kind == Stage3PropKind.BrokenBridge).OrderBy(i => i.X).ToArray();
         Assert.That(bridges[0].X, Is.LessThan(Stage3HeightField.JumpGapMinX));
         Assert.That(bridges[1].X, Is.GreaterThan(Stage3HeightField.JumpGapMaxX));
+        Assert.That(bridges[0].Y, Is.EqualTo(Stage3Environment3D.BridgeOriginY(bridges[0].Scale)).Within(0.05f));
+        Assert.That(bridges[1].Y, Is.EqualTo(Stage3Environment3D.BridgeOriginY(bridges[1].Scale)).Within(0.05f));
+        var creatureHead = Stage3Environment3D.Instances.Single(i => i.Kind == Stage3PropKind.CreatureHead);
+        Assert.That(creatureHead.Y, Is.EqualTo(Stage3Environment3D.HeadOriginY).Within(0.05f));
+        Assert.That(creatureHead.Z, Is.GreaterThan(4280f));
         Assert.That(Stage3Environment3D.Instances.Single(i => i.Kind == Stage3PropKind.StoneGatehouse && Math.Abs(i.X - 5136) < 1).Z,
             Is.EqualTo(4168f).Within(0.1f));
         Assert.That(Stage3Environment3D.Instances.Single(i => i.Kind == Stage3PropKind.StoneGatehouse && Math.Abs(i.X - 5472) < 1).Z,
@@ -218,6 +242,19 @@ public class Live3DStage3EnvironmentTests
         {
             device.Dispose();
         }
+    }
+
+    private static (float R, float G, float B) MeanRgb(GltfTexture texture)
+    {
+        double r = 0, g = 0, b = 0;
+        var pixels = texture.Width * texture.Height;
+        for (var i = 0; i < pixels; i++)
+        {
+            r += texture.Rgba[i * 4];
+            g += texture.Rgba[i * 4 + 1];
+            b += texture.Rgba[i * 4 + 2];
+        }
+        return ((float)(r / pixels), (float)(g / pixels), (float)(b / pixels));
     }
 
     private static GltfModel Decode(Assets3DCatalog catalog, string path)
