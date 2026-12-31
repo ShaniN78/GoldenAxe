@@ -18,6 +18,13 @@ internal static class Stage3TerrainMesh
     public const float CliffLip = 34f;
     public const int ScenicBackRows = 10;
 
+    // One texture repeat covers the arcade-panel crop those maps were baked from.
+    public const float DirtUv = 40f;
+    public const float NeckUv = 48f;
+    public const float CobbleUv = 100f;
+    public const float ShellUv = 52f;
+    public const float HideUv = 60f;
+
     public static Mesh OpeningDirt { get; } = BuildOpeningDirt();
     public static Mesh DirtTop { get; } = BuildTops(TopKind.Dirt);
     public static Mesh NeckTop { get; } = BuildTops(TopKind.Neck);
@@ -54,6 +61,24 @@ internal static class Stage3TerrainMesh
         DirtTop.Indices.Length > 0 && OpeningDirt.Indices.Length > 0 &&
         BridgeTop.Indices.Length > 0 && TownTop.Indices.Length > 0 &&
         ShellRim.Indices.Length > 0 && ShellRamp.Indices.Length > 0 && Water.Indices.Length > 0;
+
+    public static bool WaterLeavesSkyBehindBridges()
+    {
+        var positions = Water.Positions;
+        var sawForegroundSea = false;
+        for (var i = 0; i < positions.Length; i += 3)
+        {
+            var x = positions[i];
+            var z = positions[i + 2];
+            if (z >= 4340f)
+                sawForegroundSea = true;
+            if (x < 4672f || x > 4943f)
+                continue;
+            if (z < BackRidgeZ(x) - 2f)
+                return false;
+        }
+        return sawForegroundSea;
+    }
 
     public static bool WalkableTopCovers(double x, double z) =>
         WalkableFloorCovers(x, z) || Covers(ShellRamp, x, z);
@@ -211,7 +236,7 @@ internal static class Stage3TerrainMesh
                     AddPlankDeck(positions, normals, uvs, indices, x0, x1, y, z0, z1);
                     continue;
                 }
-                var uv = kind == TopKind.Town ? 28f : kind == TopKind.Neck ? 36f : 48f;
+                var uv = kind == TopKind.Town ? CobbleUv : kind == TopKind.Neck ? NeckUv : DirtUv;
                 AddQuad(positions, normals, uvs, indices,
                     x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1,
                     0, 1, 0, uv);
@@ -247,6 +272,9 @@ internal static class Stage3TerrainMesh
             // Alley scenic dirt would recreate the voxel staircase behind the town.
             if (x0 >= 5224 && x0 <= 5368)
                 continue;
+            // Broken bridges silhouette against open sky; scenic dirt reads as beige walls.
+            if (x0 >= 4672 && x0 <= 4943)
+                continue;
             var x1 = x0 + Stage3HeightField.Cell;
             var y = Stage3HeightField.HeightAboveFloor(ground);
             var firstRow = Math.Max(0, backRow - ScenicBackRows);
@@ -260,7 +288,7 @@ internal static class Stage3TerrainMesh
                 var z1 = z0 + Stage3HeightField.Cell;
                 AddQuad(positions, normals, uvs, indices,
                     x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1,
-                    0, 1, 0, 48f);
+                    0, 1, 0, DirtUv);
             }
         }
         return Finish(positions, normals, uvs, indices);
@@ -292,7 +320,7 @@ internal static class Stage3TerrainMesh
                 var y = Stage3HeightField.HeightAboveFloor(walk) - 4f;
                 AddQuad(positions, normals, uvs, indices,
                     x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1,
-                    0, 1, 0, 36f);
+                    0, 1, 0, ShellUv);
 
                 if (row == 63 || !Stage3HeightField.IsBlockedLedge(Stage3HeightField.GroundAt(column, row + 1)))
                 {
@@ -302,7 +330,7 @@ internal static class Stage3TerrainMesh
                     var drop = y - BlockedDrop;
                     AddQuad(positions, normals, uvs, indices,
                         x0, drop, z1, x1, drop, z1, x1, y, z1, x0, y, z1,
-                        0, 0, 1, 36f);
+                        0, 0, 1, ShellUv);
                 }
             }
         }
@@ -497,7 +525,7 @@ internal static class Stage3TerrainMesh
                         right += 2.2f;
                     AddQuad(positions, normals, uvs, indices,
                         left, y, back, right, y, back, right, y, lead1, left, y, lead0,
-                        0, 1, 0, 48f);
+                        0, 1, 0, DirtUv);
                     AddDirtDropSlope(positions, normals, uvs, indices, column, row, sx0, sx1, z0, front0, front1, y);
                     // Curved dirt lip so the shell meets a solid organic edge instead of a paper cut.
                     if (front0 >= clip0 - 0.2f || front1 >= clip1 - 0.2f)
@@ -513,7 +541,7 @@ internal static class Stage3TerrainMesh
                             var apron1 = Math.Max(z0, clip1 - 9f);
                             AddQuad(positions, normals, uvs, indices,
                                 sx0, y, apron0, sx1, y, apron1, sx1, fy1, clip1, sx0, fy0, clip0,
-                                0, 1, 0, 48f);
+                                0, 1, 0, DirtUv);
                             var centerX = Stage3HeightField.CellX0(column) + Stage3HeightField.Cell * 0.5f;
                             var centerZ = Stage3HeightField.CellZ0(row) + Stage3HeightField.Cell * 0.5f;
                             if (centerX >= sx0 - 0.01f && centerX <= sx1 + 0.01f &&
@@ -522,13 +550,13 @@ internal static class Stage3TerrainMesh
                                 AddQuad(positions, normals, uvs, indices,
                                     centerX - 1.1f, y, centerZ - 1.1f, centerX + 1.1f, y, centerZ - 1.1f,
                                     centerX + 1.1f, y, centerZ + 1.1f, centerX - 1.1f, y, centerZ + 1.1f,
-                                    0, 1, 0, 48f);
+                                    0, 1, 0, DirtUv);
                             }
                         }
                         AddQuad(positions, normals, uvs, indices,
                             sx0, fy0 - 4.4f, clip0, sx1, fy1 - 4.4f, clip1,
                             sx1, fy1, clip1, sx0, fy0, clip0,
-                            0, 0.15f, 1, 36f);
+                            0, 0.15f, 1, DirtUv);
                     }
                 }
             }
@@ -550,7 +578,7 @@ internal static class Stage3TerrainMesh
                 {
                     AddQuad(positions, normals, uvs, indices,
                         sx0, y, z - 0.6f, sx1, y, z - 0.6f, sx1, ny, z + 0.6f, sx0, ny, z + 0.6f,
-                        0, 1, 0, 48f);
+                        0, 1, 0, DirtUv);
                 }
             }
         }
@@ -569,7 +597,7 @@ internal static class Stage3TerrainMesh
         var x = sx1;
         AddQuad(positions, normals, uvs, indices,
             x - 0.6f, y, z0, x - 0.6f, y, zFront, x + 0.6f, by, zFront, x + 0.6f, by, z0,
-            0, 1, 0, 48f);
+            0, 1, 0, DirtUv);
     }
 
     private static Mesh BuildShellRim()
@@ -593,15 +621,15 @@ internal static class Stage3TerrainMesh
             // Smooth stone shelf covering the stepped blocked ledge and dirt drop-off.
             AddQuad(positions, normals, uvs, indices,
                 x0, y, inner0, x1, y, inner1, x1, y + 1.4f, front1, x0, y + 1.4f, front0,
-                0, 1, 0, 28f);
+                0, 1, 0, ShellUv);
             AddQuad(positions, normals, uvs, indices,
                 x0, y + 1.4f, front0, x1, y + 1.4f, front1,
                 x1, -34f, front1 + 6f, x0, -34f, front0 + 6f,
-                0, 0.15f, 1, 24f);
+                0, 0.15f, 1, ShellUv);
             AddQuad(positions, normals, uvs, indices,
                 x0, -34f, front0 + 6f, x1, -34f, front1 + 6f,
                 x1, -34f, front1 + 18f, x0, -34f, front0 + 18f,
-                0, 1, 0, 24f);
+                0, 1, 0, ShellUv);
         }
         return Finish(positions, normals, uvs, indices);
     }
@@ -636,7 +664,7 @@ internal static class Stage3TerrainMesh
                     bx, by, bz, bnx, bny, bnz,
                     cx, cy, cz, cnx, cny, cnz,
                     dx, dy, dz, dnx, dny, dnz,
-                    22f);
+                    ShellUv);
             }
             // Rounded lip bead so the shell edge reads as a curve instead of a cobble cut.
             LipPoint(x0, 0f, clearing, neck, out var l0x, out var l0y, out var l0z, out var l0nx, out var l0ny, out var l0nz);
@@ -648,7 +676,7 @@ internal static class Stage3TerrainMesh
                 l1x, l1y, l1z, l1nx, l1ny, l1nz,
                 l2x, l2y, l2z, l2nx, l2ny, l2nz,
                 l3x, l3y, l3z, l3nx, l3ny, l3nz,
-                16f);
+                ShellUv);
             // Rounded bead along the dirt clip so the shell curves onto the neck.
             JunctionPoint(x0, 0f, clearing, neck, out var j0x, out var j0y, out var j0z, out var j0nx, out var j0ny, out var j0nz);
             JunctionPoint(x1, 0f, clearing, neck, out var j1x, out var j1y, out var j1z, out var j1nx, out var j1ny, out var j1nz);
@@ -659,7 +687,7 @@ internal static class Stage3TerrainMesh
                 j1x, j1y, j1z, j1nx, j1ny, j1nz,
                 j2x, j2y, j2z, j2nx, j2ny, j2nz,
                 j3x, j3y, j3z, j3nx, j3ny, j3nz,
-                16f);
+                ShellUv);
             for (var iz = 0; iz < skirtSegs; iz++)
             {
                 var v0 = iz / (float)skirtSegs;
@@ -673,7 +701,7 @@ internal static class Stage3TerrainMesh
                     bx, by, bz, bnx, bny, bnz,
                     cx, cy, cz, cnx, cny, cnz,
                     dx, dy, dz, dnx, dny, dnz,
-                    18f);
+                    ShellUv);
             }
         }
 
@@ -698,7 +726,7 @@ internal static class Stage3TerrainMesh
                 AddQuad(positions, normals, uvs, indices,
                     cx - 0.9f, y, cz - 0.9f, cx + 0.9f, y, cz - 0.9f,
                     cx + 0.9f, y, cz + 0.9f, cx - 0.9f, y, cz + 0.9f,
-                    0, 1, 0, 22f);
+                    0, 1, 0, NeckUv);
             }
         }
         return Finish(positions, normals, uvs, indices);
@@ -924,11 +952,11 @@ internal static class Stage3TerrainMesh
             AddQuad(positions, normals, uvs, indices,
                 x0, y + 10f, front0 - 6f, x1, y + 10f, front1 - 6f,
                 x1, y + 10f, front1 + 8f, x0, y + 10f, front0 + 8f,
-                0, 1, 0, 28f);
+                0, 1, 0, CobbleUv);
             AddQuad(positions, normals, uvs, indices,
                 x0, y - 22f, front0 + 8f, x1, y - 22f, front1 + 8f,
                 x1, y + 10f, front1 + 8f, x0, y + 10f, front0 + 8f,
-                0, 0, 1, 28f);
+                0, 0, 1, CobbleUv);
         }
         return Finish(positions, normals, uvs, indices);
     }
@@ -940,7 +968,7 @@ internal static class Stage3TerrainMesh
         var uvs = new List<float>(256);
         var indices = new List<uint>(256);
         const float x0 = 4064f, x1 = 5780f, z0 = 4040f, z1 = 4760f;
-        const int nx = 32, nz = 18;
+        const int nx = 48, nz = 24;
         for (var iz = 0; iz < nz; iz++)
         {
             var za = z0 + (z1 - z0) * iz / nz;
@@ -949,12 +977,28 @@ internal static class Stage3TerrainMesh
             {
                 var xa = x0 + (x1 - x0) * ix / nx;
                 var xb = x0 + (x1 - x0) * (ix + 1) / nx;
+                var cx = (xa + xb) * 0.5f;
+                var cz = (za + zb) * 0.5f;
+                // Turtle body owns the foreground; sea stays low and only past the snout / jump gap.
+                if (cx >= 4340f && cx <= 4796f && cz < 4510f)
+                    continue;
+                // Background water projects as a navy wall. Keep sky open behind the bridges and ridge.
+                var backA = BackRidgeZ(xa);
+                var backB = BackRidgeZ(xb);
+                if (za < Math.Max(backA, backB) - 2f)
+                    continue;
                 AddQuad(positions, normals, uvs, indices,
                     xa, WaterHeight, za, xb, WaterHeight, za, xb, WaterHeight, zb, xa, WaterHeight, zb,
                     0, 1, 0, 64f);
             }
         }
         return Finish(positions, normals, uvs, indices);
+    }
+
+    private static int BackRidgeZ(float x)
+    {
+        var column = Stage3HeightField.Column(x);
+        return (uint)column < 256 ? Stage3HeightField.BackWalkableZ(column) : 4136;
     }
 
     private static Mesh BuildBridgeStilts()
@@ -966,70 +1010,95 @@ internal static class Stage3TerrainMesh
         var deck = Stage3HeightField.HeightAboveFloor(Stage3HeightField.BridgeY);
         float[] left = [4740, 4772, 4794];
         float[] right = [4848, 4884, 4924];
-        void Span(float[] posts)
+        void Span(float[] posts, float foot)
         {
             for (var i = 0; i < posts.Length; i++)
             {
                 var x = posts[i];
-                AddStilt(positions, normals, uvs, indices, x, 4174, deck);
-                AddStilt(positions, normals, uvs, indices, x, 4214, deck);
+                AddStilt(positions, normals, uvs, indices, x, 4174, deck, foot);
+                AddStilt(positions, normals, uvs, indices, x, 4214, deck, foot);
                 if (i + 1 >= posts.Length)
                     continue;
                 var next = posts[i + 1];
-                AddBrace(positions, normals, uvs, indices, x, 4174, deck - 6f, next, 4214, WaterHeight + 10f);
-                AddBrace(positions, normals, uvs, indices, x, 4214, deck - 6f, next, 4174, WaterHeight + 10f);
-                AddBrace(positions, normals, uvs, indices, x, 4174, deck - 18f, next, 4174, deck - 18f);
-                AddBrace(positions, normals, uvs, indices, x, 4214, deck - 18f, next, 4214, deck - 18f);
+                AddBrace(positions, normals, uvs, indices, x, 4174, deck - 8f, next, 4214, foot + 10f);
+                AddBrace(positions, normals, uvs, indices, x, 4214, deck - 8f, next, 4174, foot + 10f);
+                AddBrace(positions, normals, uvs, indices, x, 4174, deck - 22f, next, 4174, deck - 22f);
+                AddBrace(positions, normals, uvs, indices, x, 4214, deck - 22f, next, 4214, deck - 22f);
             }
         }
-        Span(left);
-        Span(right);
+        Span(left, TurtleBodyTop(4760f) - 2f);
+        Span(right, WaterHeight + 2f);
         return Finish(positions, normals, uvs, indices);
     }
 
     private static Mesh BuildHideWall()
     {
-        var positions = new List<float>(8192);
-        var normals = new List<float>(8192);
-        var uvs = new List<float>(8192);
-        var indices = new List<uint>(8192);
-        var neckY = Stage3HeightField.HeightAboveFloor(Stage3HeightField.NeckY);
-        const int segs = 48;
-        const float xStart = 4596f;
-        const float xEnd = 4672f;
-        for (var i = 0; i < segs; i++)
+        var positions = new List<float>(32768);
+        var normals = new List<float>(32768);
+        var uvs = new List<float>(32768);
+        var indices = new List<uint>(32768);
+        var clearing = Stage3HeightField.HeightAboveFloor(Stage3HeightField.ClearingY);
+        var neck = Stage3HeightField.HeightAboveFloor(Stage3HeightField.NeckY);
+        const int xSegs = 96;
+        const int zSegs = 18;
+        const float xStart = 4348f;
+        const float xEnd = 4796f;
+        for (var ix = 0; ix < xSegs; ix++)
         {
-            var x0 = Mix(xStart, xEnd, i / (float)segs);
-            var x1 = Mix(xStart, xEnd, (i + 1) / (float)segs);
-            var lip0 = TurtleNeckLip(x0);
-            var lip1 = TurtleNeckLip(x1);
-            var inner0 = TurtleNeckDirtClip(x0) - 1.2f;
-            var inner1 = TurtleNeckDirtClip(x1) - 1.2f;
-            // Curved pebbled shelf, not a filled rectangle of blocked HeightMap cells.
-            AddQuad(positions, normals, uvs, indices,
-                x0, neckY - 1.4f, inner0, x1, neckY - 1.4f, inner1,
-                x1, neckY - 2.2f, lip1, x0, neckY - 2.2f, lip0,
-                0, 1, 0, 18f);
-            // Short curved lip only; a deep skirt reads as a solid wall in front of the turtle.
-            HideSkirtPoint(x0, 0f, neckY, out var ax, out var ay, out var az);
-            HideSkirtPoint(x1, 0f, neckY, out var bx, out var by, out var bz);
-            HideSkirtPoint(x1, 0.42f, neckY, out var cx, out var cy, out var cz);
-            HideSkirtPoint(x0, 0.42f, neckY, out var dx, out var dy, out var dz);
-            AddQuad(positions, normals, uvs, indices,
-                ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz,
-                0, 0.18f, 1, 16f);
+            var x0 = Mix(xStart, xEnd, ix / (float)xSegs);
+            var x1 = Mix(xStart, xEnd, (ix + 1) / (float)xSegs);
+            for (var iz = 0; iz < zSegs; iz++)
+            {
+                var v0 = iz / (float)zSegs;
+                var v1 = (iz + 1) / (float)zSegs;
+                TurtleBodyPoint(x0, v0, clearing, neck, out var ax, out var ay, out var az, out var anx, out var any, out var anz);
+                TurtleBodyPoint(x1, v0, clearing, neck, out var bx, out var by, out var bz, out var bnx, out var bny, out var bnz);
+                TurtleBodyPoint(x1, v1, clearing, neck, out var cx, out var cy, out var cz, out var cnx, out var cny, out var cnz);
+                TurtleBodyPoint(x0, v1, clearing, neck, out var dx, out var dy, out var dz, out var dnx, out var dny, out var dnz);
+                AddSmoothQuad(positions, normals, uvs, indices,
+                    ax, ay, az, anx, any, anz,
+                    bx, by, bz, bnx, bny, bnz,
+                    cx, cy, cz, cnx, cny, cnz,
+                    dx, dy, dz, dnx, dny, dnz,
+                    HideUv);
+            }
         }
         return Finish(positions, normals, uvs, indices);
     }
 
-    private static void HideSkirtPoint(float x, float v, float neckY, out float px, out float py, out float pz)
+    /// <summary>Top of the pebbled turtle body under the neck, steps, and left bridge.</summary>
+    internal static float TurtleBodyTop(float x)
     {
-        var lip = TurtleNeckLip(x);
+        var clearing = Stage3HeightField.HeightAboveFloor(Stage3HeightField.ClearingY);
+        var neck = Stage3HeightField.HeightAboveFloor(Stage3HeightField.NeckY);
+        TurtleBodyPoint(x, 0f, clearing, neck, out _, out var y, out _, out _, out _, out _);
+        return y;
+    }
+
+    private static void TurtleBodyPoint(float x, float v, float clearing, float neck,
+        out float px, out float py, out float pz, out float nx, out float ny, out float nz)
+    {
+        var lip = x <= 4672f ? TurtleNeckLip(x) : Mix(4224f, 4288f, Math.Clamp((x - 4672f) / 124f, 0f, 1f));
+        var top = x < 4552f
+            ? WideFrontWalkY(x, clearing, neck) - 2.4f
+            : neck - 2.2f;
+        if (x > 4672f)
+            top = Mix(neck - 2.2f, neck - 8f, Math.Clamp((x - 4672f) / 124f, 0f, 1f));
+        var snout = Math.Clamp((x - 4720f) / 76f, 0f, 1f);
+        var bellyZ = Mix(4508f, 4440f, snout);
+        var bellyY = WaterHeight - 6f - 4f * snout;
         var curve = v * v * (3f - 2f * v);
-        var angle = curve * MathF.PI * 0.48f;
+        var angle = curve * MathF.PI * 0.52f;
         px = x;
-        pz = lip + 9f * MathF.Sin(angle);
-        py = neckY - 2.2f - 22f * (1f - MathF.Cos(angle));
+        pz = lip + (bellyZ - lip) * MathF.Sin(angle);
+        py = top - (top - bellyY) * (1f - MathF.Cos(angle));
+        nx = -0.04f;
+        ny = MathF.Cos(angle);
+        nz = MathF.Sin(angle);
+        var inv = 1f / MathF.Sqrt(nx * nx + ny * ny + nz * nz);
+        nx *= inv;
+        ny *= inv;
+        nz *= inv;
     }
 
     private static Mesh BuildWoodenSteps()
@@ -1062,13 +1131,13 @@ internal static class Stage3TerrainMesh
                 for (var r = start; r <= row; r++)
                 {
                     var z = Stage3HeightField.CellZ0(r);
-                    // Thin HeightMap cover; the open seam around it keeps the bay visible.
-                    AddHollowTread(positions, normals, uvs, indices, x0 + 1.1f, x1 - 1.1f, y, z + 3.55f, z + 4.45f);
+                    // Thick weathered plank; the bay under it stays open onto the turtle body.
+                    AddHollowTread(positions, normals, uvs, indices, x0 + 0.35f, x1 - 0.35f, y, z + 2.4f, z + 5.6f);
                 }
                 var front = Stage3HeightField.CellZ0(row);
-                AddHollowTread(positions, normals, uvs, indices, x0 + 0.15f, x1 - 0.15f, y, front + 4.55f, front + 7.7f);
+                AddHollowTread(positions, normals, uvs, indices, x0 + 0.1f, x1 - 0.1f, y, front + 3.6f, front + 7.85f);
                 var back = Stage3HeightField.CellZ0(start);
-                AddHollowTread(positions, normals, uvs, indices, x0 + 0.15f, x1 - 0.15f, y, back + 0.25f, back + 2.85f);
+                AddHollowTread(positions, normals, uvs, indices, x0 + 0.1f, x1 - 0.1f, y, back + 0.15f, back + 3.4f);
                 row++;
             }
         }
@@ -1078,15 +1147,17 @@ internal static class Stage3TerrainMesh
         {
             var x = posts[i];
             var y = StepDeckY(x);
-            AddStepPost(positions, normals, uvs, indices, x, 4172f, y);
-            AddStepPost(positions, normals, uvs, indices, x, 4218f, y);
+            var foot = TurtleBodyTop(x) - 1.2f;
+            AddStepPost(positions, normals, uvs, indices, x, 4172f, y, foot);
+            AddStepPost(positions, normals, uvs, indices, x, 4218f, y, foot);
             if (i + 1 >= posts.Length)
                 continue;
             var next = posts[i + 1];
             var yNext = StepDeckY(next);
-            AddBrace(positions, normals, uvs, indices, x, 4218f, y - 3.5f, next, 4218f, yNext - 3.5f);
-            AddBrace(positions, normals, uvs, indices, x, 4172f, y - 6f, next, 4218f, WaterHeight + 14f);
-            AddBrace(positions, normals, uvs, indices, x, 4218f, y - 6f, next, 4172f, WaterHeight + 14f);
+            var footNext = TurtleBodyTop(next) - 1.2f;
+            AddBrace(positions, normals, uvs, indices, x, 4218f, y - 4.5f, next, 4218f, yNext - 4.5f);
+            AddBrace(positions, normals, uvs, indices, x, 4172f, y - 8f, next, 4218f, Math.Min(foot, footNext) + 8f);
+            AddBrace(positions, normals, uvs, indices, x, 4218f, y - 8f, next, 4172f, Math.Min(foot, footNext) + 8f);
         }
         return Finish(positions, normals, uvs, indices);
     }
@@ -1113,10 +1184,10 @@ internal static class Stage3TerrainMesh
             x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1,
             0, 1, 0, 8f);
         AddQuad(positions, normals, uvs, indices,
-            x0, y - 1.15f, z1, x1, y - 1.15f, z1, x1, y, z1, x0, y, z1,
+            x0, y - 2.4f, z1, x1, y - 2.4f, z1, x1, y, z1, x0, y, z1,
             0, 0, 1, 8f);
         AddQuad(positions, normals, uvs, indices,
-            x0, y - 1.15f, z0, x1, y - 1.15f, z0, x1, y, z0, x0, y, z0,
+            x0, y - 2.4f, z0, x1, y - 2.4f, z0, x1, y, z0, x0, y, z0,
             0, 0, -1, 8f);
     }
 
@@ -1146,24 +1217,47 @@ internal static class Stage3TerrainMesh
     }
 
     private static void AddStepPost(List<float> positions, List<float> normals, List<float> uvs, List<uint> indices,
-        float x, float z, float deck)
+        float x, float z, float deck, float foot)
     {
-        AddBox(positions, normals, uvs, indices, x - 1.15f, WaterHeight - 1f, z - 1.15f, x + 1.15f, deck - 0.15f, z + 1.15f, 8f);
+        AddLogColumn(positions, normals, uvs, indices, x, z, foot, deck - 0.15f, 4.6f);
     }
 
     private static void AddBrace(List<float> positions, List<float> normals, List<float> uvs, List<uint> indices,
         float x0, float z0, float y0, float x1, float z1, float y1)
     {
-        const float t = 1.1f;
+        const float t = 2.6f;
         AddQuad(positions, normals, uvs, indices,
-            x0, y0, z0 - t, x1, y1, z1 - t, x1, y1 + 2.2f, z1 + t, x0, y0 + 2.2f, z0 + t,
+            x0, y0, z0 - t, x1, y1, z1 - t, x1, y1 + 4.4f, z1 + t, x0, y0 + 4.4f, z0 + t,
             0.2f, 0.3f, 1, 8f);
+        AddQuad(positions, normals, uvs, indices,
+            x0, y0, z0 + t, x1, y1, z1 + t, x1, y1 + 4.4f, z1 - t, x0, y0 + 4.4f, z0 - t,
+            0.2f, 0.3f, -1, 8f);
     }
 
     private static void AddStilt(List<float> positions, List<float> normals, List<float> uvs, List<uint> indices,
-        float x, float z, float deck)
+        float x, float z, float deck, float foot)
     {
-        AddBox(positions, normals, uvs, indices, x - 1.2f, WaterHeight - 2f, z - 1.2f, x + 1.2f, deck, z + 1.2f, 16f);
+        AddLogColumn(positions, normals, uvs, indices, x, z, foot, deck, 5.2f);
+    }
+
+    private static void AddLogColumn(List<float> positions, List<float> normals, List<float> uvs, List<uint> indices,
+        float x, float z, float y0, float y1, float radius)
+    {
+        const int sides = 8;
+        for (var i = 0; i < sides; i++)
+        {
+            var a0 = i * MathF.Tau / sides;
+            var a1 = (i + 1) * MathF.Tau / sides;
+            var x0 = x + MathF.Cos(a0) * radius;
+            var z0 = z + MathF.Sin(a0) * radius;
+            var x1 = x + MathF.Cos(a1) * radius;
+            var z1 = z + MathF.Sin(a1) * radius;
+            var nx = MathF.Cos((a0 + a1) * 0.5f);
+            var nz = MathF.Sin((a0 + a1) * 0.5f);
+            AddQuad(positions, normals, uvs, indices,
+                x0, y0, z0, x1, y0, z1, x1, y1, z1, x0, y1, z0,
+                nx, 0, nz, 10f);
+        }
     }
 
     private static Mesh BuildCastleTowers()
@@ -1232,26 +1326,25 @@ internal static class Stage3TerrainMesh
         var normals = new List<float>(2048);
         var uvs = new List<float>(2048);
         var indices = new List<uint>(2048);
-        // Diagonal plank awning in front of the tavern, with fascia and posts.
-        const int planks = 10;
+        // Small awning tucked on the far-left alley edge so the boss square stays open.
+        const int planks = 5;
         for (var i = 0; i < planks; i++)
         {
-            var x0 = 5336f + i * 13.2f;
-            var x1 = x0 + 11.4f;
+            var x0 = 5248f + i * 12.2f;
+            var x1 = x0 + 10.6f;
             AddQuad(positions, normals, uvs, indices,
-                x0, 62f, 4166, x1, 62f, 4166, x1, 40f, 4224, x0, 40f, 4224,
+                x0, 54f, 4148, x1, 54f, 4148, x1, 42f, 4188, x0, 42f, 4188,
                 0, 0.88f, 0.36f, 10f);
             AddQuad(positions, normals, uvs, indices,
-                x0, 59.2f, 4166, x1, 59.2f, 4166, x1, 37.2f, 4224, x0, 37.2f, 4224,
+                x0, 51.4f, 4148, x1, 51.4f, 4148, x1, 39.4f, 4188, x0, 39.4f, 4188,
                 0, -0.88f, -0.36f, 10f);
             AddQuad(positions, normals, uvs, indices,
-                x1, 37.2f, 4224, x1, 59.2f, 4166, x1, 62f, 4166, x1, 40f, 4224,
+                x1, 39.4f, 4188, x1, 51.4f, 4148, x1, 54f, 4148, x1, 42f, 4188,
                 1, 0, 0, 8f);
         }
-        AddBox(positions, normals, uvs, indices, 5334, 36, 4216, 5470, 42, 4226, 8f);
-        AddBox(positions, normals, uvs, indices, 5338, 0, 4214, 5348, 40, 4224, 8f);
-        AddBox(positions, normals, uvs, indices, 5456, 0, 4214, 5466, 40, 4224, 8f);
-        AddBox(positions, normals, uvs, indices, 5396, 0, 4214, 5406, 40, 4224, 8f);
+        AddBox(positions, normals, uvs, indices, 5246, 38, 4182, 5310, 43, 4190, 8f);
+        AddBox(positions, normals, uvs, indices, 5250, 0, 4180, 5258, 40, 4188, 8f);
+        AddBox(positions, normals, uvs, indices, 5300, 0, 4180, 5308, 40, 4188, 8f);
         // Timber corner posts and window frames on the tavern facade.
         AddBox(positions, normals, uvs, indices, 5370, 16, 4166, 5380, 80, 4174, 8f);
         AddBox(positions, normals, uvs, indices, 5464, 16, 4166, 5474, 80, 4174, 8f);
@@ -1284,18 +1377,18 @@ internal static class Stage3TerrainMesh
         var uvs = new List<float>(512);
         var indices = new List<uint>(512);
         AddQuad(positions, normals, uvs, indices,
-            5354, 78, 4184, 5490, 78, 4184, 5490, 124, 4128, 5354, 124, 4128,
+            5372, 78, 4176, 5472, 78, 4176, 5472, 98, 4132, 5372, 98, 4132,
             0, 0.78f, 0.62f, 10f);
         AddQuad(positions, normals, uvs, indices,
-            5490, 78, 4072, 5354, 78, 4072, 5354, 124, 4128, 5490, 124, 4128,
+            5472, 78, 4088, 5372, 78, 4088, 5372, 98, 4132, 5472, 98, 4132,
             0, 0.78f, -0.62f, 10f);
         AddQuad(positions, normals, uvs, indices,
-            5358, 80, 4076, 5358, 80, 4180, 5358, 112, 4128, 5358, 112, 4128,
+            5374, 80, 4092, 5374, 80, 4172, 5374, 94, 4132, 5374, 94, 4132,
             -1, 0.3f, 0, 12f);
         AddQuad(positions, normals, uvs, indices,
-            5486, 80, 4180, 5486, 80, 4076, 5486, 112, 4128, 5486, 112, 4128,
+            5470, 80, 4172, 5470, 80, 4092, 5470, 94, 4132, 5470, 94, 4132,
             1, 0.3f, 0, 12f);
-        AddBox(positions, normals, uvs, indices, 5356, 110, 4122, 5488, 116, 4134, 8f);
+        AddBox(positions, normals, uvs, indices, 5374, 92, 4126, 5470, 98, 4138, 8f);
         return Finish(positions, normals, uvs, indices);
     }
 
@@ -1355,17 +1448,17 @@ internal static class Stage3TerrainMesh
             // The smooth diagonal silhouette comes from AlleyWall, which occludes the back edge.
             AddQuad(positions, normals, uvs, indices,
                 x0, 0f, 4028f, x1, 0f, 4028f, x1, 0f, 4224f, x0, 0f, 4224f,
-                0, 1, 0, 22f);
+                0, 1, 0, CobbleUv);
             // Straight diagonal cobble curb covers the stepped alley lip.
             var lip0 = 4188f - (x0 - 5224f) * 1.35f;
             var lip1 = 4188f - (x1 - 5224f) * 1.35f;
             // Wide smooth cobble band hides the voxel stair lip along the alley.
             AddQuad(positions, normals, uvs, indices,
                 x0, 1.1f, z0 - 8f, x1, 1.1f, z1 - 8f, x1, 1.1f, Math.Max(z0, z1) + 36f, x0, 1.1f, Math.Max(z0, z1) + 36f,
-                0, 1, 0, 18f);
+                0, 1, 0, CobbleUv);
             AddQuad(positions, normals, uvs, indices,
                 x0, 0.2f, lip0 + 30f, x1, 0.2f, lip1 + 30f, x1, 14f, lip1 + 30f, x0, 14f, lip0 + 30f,
-                0, 0.2f, 1, 14f);
+                0, 0.2f, 1, CobbleUv);
         }
         return Finish(positions, normals, uvs, indices);
     }
@@ -1388,16 +1481,16 @@ internal static class Stage3TerrainMesh
             // Wall sits on the camera side of the stepped back edge so voxel stairs stay hidden.
             AddQuad(positions, normals, uvs, indices,
                 x0, 0f, back0 + 18f, x1, 0f, back1 + 18f, x1, 92f, back1 + 10f, x0, 92f, back0 + 10f,
-                0.12f, 0.18f, 1, 16f);
+                0.12f, 0.18f, 1, DirtUv);
             AddQuad(positions, normals, uvs, indices,
                 x0, 86f, back0 - 10f, x1, 86f, back1 - 10f, x1, 86f, back1 - 36f, x0, 86f, back0 - 36f,
-                0, 1, 0, 16f);
+                0, 1, 0, DirtUv);
             AddQuad(positions, normals, uvs, indices,
                 x0, 0f, back0 - 36f, x1, 0f, back1 - 36f, x1, 86f, back1 - 36f, x0, 86f, back0 - 36f,
-                0, 0.1f, -1, 16f);
+                0, 0.1f, -1, DirtUv);
             AddQuad(positions, normals, uvs, indices,
                 x0, 0.3f, back0 + 10f, x1, 0.3f, back1 + 10f, x1, 0.3f, back1 - 8f, x0, 0.3f, back0 - 8f,
-                0, 1, 0, 16f);
+                0, 1, 0, DirtUv);
         }
         return Finish(positions, normals, uvs, indices);
     }
@@ -1410,7 +1503,7 @@ internal static class Stage3TerrainMesh
         var indices = new List<uint>(256);
         AddQuad(positions, normals, uvs, indices,
             5520, 0.18f, 4032, 6120, 0.18f, 4032, 6120, 0.18f, 4320, 5520, 0.18f, 4320,
-            0, 1, 0, 28f);
+            0, 1, 0, CobbleUv);
         return Finish(positions, normals, uvs, indices);
     }
 

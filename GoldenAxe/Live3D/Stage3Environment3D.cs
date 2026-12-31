@@ -52,10 +52,10 @@ internal static class Stage3Environment3D
     public const string BushyTreeModel = "environment/stage2/stage2_bushy_tree.glb";
     public const string FenceModel = "environment/stage1/stage1_fence_post.glb";
     public const string CliffRockModel = "environment/stage1/cliff_wall_rock.glb";
-    public const float HeadScale = 0.44f;
-    public const float HeadX = 4752f;
-    public const float HeadZ = 4310f;
-    public const float HeadOriginY = 4990f;
+    public const float HeadScale = 0.50f;
+    public const float HeadX = 4768f;
+    public const float HeadZ = 4296f;
+    public const float HeadOriginY = 4986f;
     public const float EyeLocalX = 1.66f;
     public const float EyeLocalY = 3.67f;
     public const float EyeLocalZ = 0.84f;
@@ -275,7 +275,7 @@ internal static class Stage3Environment3D
 
         var towerScale = 0.52f;
         var towerStep = PalisadeSpacing(towerScale);
-        for (var x = 4588f; x <= 4688f; x += towerStep)
+        for (var x = 4588f; x <= 4720f; x += towerStep)
             list.Add(Prop(Stage3PropKind.Palisade, x, ScenicZ(x, 4148), GroundY(x, 4168), towerScale, 0f, id++));
 
         list.Add(Prop(Stage3PropKind.CreatureHead, HeadX, HeadZ, HeadOriginY, HeadScale, 0f, id++));
@@ -286,7 +286,7 @@ internal static class Stage3Environment3D
         list.Add(Prop(Stage3PropKind.StoneGatehouse, TownDoorX, TownDoorZ, GroundY(TownDoorX, TownDoorZ), 0.52f, 0f, id++));
         list.Add(Prop(Stage3PropKind.StoneGatehouse, BossDoorX, BossDoorZ, GroundY(BossDoorX, BossDoorZ), 0.52f, 0f, id++));
         list.Add(Prop(Stage3PropKind.PlasterFacade, 5568, ScenicZ(5568, 4064), GroundY(5568, 4080), 0.54f, 0f, id++));
-        list.Add(Prop(Stage3PropKind.TimberHouse, 5240, ScenicZ(5240, 4140), GroundY(5240, 4168), 0.42f, -0.04f, id++));
+        list.Add(Prop(Stage3PropKind.TimberHouse, 5278, ScenicZ(5278, 4128), GroundY(5278, 4168), 0.28f, -0.04f, id++));
 
         return list.ToArray();
     }

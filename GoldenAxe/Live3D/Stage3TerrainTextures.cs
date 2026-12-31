@@ -1,20 +1,28 @@
 using System;
+using System.IO;
 
 namespace GoldenAxe;
 
-/// <summary>Tileable 512px Stage 3 albedo and normal maps synthesized in C#.</summary>
+/// <summary>
+/// Stage 3 floor maps baked from the original arcade panels, with procedural
+/// fallbacks for wood, brick, water, and any missing PNG.
+/// </summary>
 internal static class Stage3TerrainTextures
 {
     public const int Size = 512;
 
-    public static GltfTexture DirtAlbedo { get; } = BuildDirt(false);
-    public static GltfTexture DirtNormal { get; } = BuildDirt(true);
-    public static GltfTexture NeckAlbedo { get; } = BuildNeck(false);
-    public static GltfTexture NeckNormal { get; } = BuildNeck(true);
-    public static GltfTexture CobbleAlbedo { get; } = BuildCobble(false);
-    public static GltfTexture CobbleNormal { get; } = BuildCobble(true);
-    public static GltfTexture ShellAlbedo { get; } = BuildShell(false);
-    public static GltfTexture ShellNormal { get; } = BuildShell(true);
+    public static GltfTexture DirtAlbedo { get; } = LoadFloor("dirt_albedo.png", () => BuildDirt(false));
+    public static GltfTexture DirtNormal { get; } = LoadFloor("dirt_normal.png", () => BuildDirt(true));
+    public static GltfTexture DirtRough { get; } = LoadFloor("dirt_rough.png", () => GltfTexture.DefaultMetalRough);
+    public static GltfTexture NeckAlbedo { get; } = LoadFloor("neck_albedo.png", () => BuildNeck(false));
+    public static GltfTexture NeckNormal { get; } = LoadFloor("neck_normal.png", () => BuildNeck(true));
+    public static GltfTexture NeckRough { get; } = LoadFloor("neck_rough.png", () => GltfTexture.DefaultMetalRough);
+    public static GltfTexture CobbleAlbedo { get; } = LoadFloor("cobble_albedo.png", () => BuildCobble(false));
+    public static GltfTexture CobbleNormal { get; } = LoadFloor("cobble_normal.png", () => BuildCobble(true));
+    public static GltfTexture CobbleRough { get; } = LoadFloor("cobble_rough.png", () => GltfTexture.DefaultMetalRough);
+    public static GltfTexture ShellAlbedo { get; } = LoadFloor("shell_albedo.png", () => BuildShell(false));
+    public static GltfTexture ShellNormal { get; } = LoadFloor("shell_normal.png", () => BuildShell(true));
+    public static GltfTexture ShellRough { get; } = LoadFloor("shell_rough.png", () => GltfTexture.DefaultMetalRough);
     public static GltfTexture CliffAlbedo { get; } = BuildCliff(false);
     public static GltfTexture CliffNormal { get; } = BuildCliff(true);
     public static GltfTexture WoodAlbedo { get; } = BuildWood(false);
@@ -33,13 +41,51 @@ internal static class Stage3TerrainTextures
     public static GltfTexture TavernNormal { get; } = BuildTavern(true);
     public static GltfTexture RedDoorAlbedo { get; } = BuildRedDoor();
     public static GltfTexture CloudAlbedo { get; } = BuildClouds();
-    public static GltfTexture HideAlbedo { get; } = BuildHide(false);
-    public static GltfTexture HideNormal { get; } = BuildHide(true);
+    public static GltfTexture HideAlbedo { get; } = LoadFloor("hide_albedo.png", () => BuildHide(false));
+    public static GltfTexture HideNormal { get; } = LoadFloor("hide_normal.png", () => BuildHide(true));
+    public static GltfTexture HideRough { get; } = LoadFloor("hide_rough.png", () => GltfTexture.DefaultMetalRough);
 
     public static bool AllReady =>
         DirtAlbedo.Width == Size && NeckAlbedo.Width == Size && CobbleAlbedo.Width == Size &&
-        ShellAlbedo.Width == Size && CliffAlbedo.Width == Size && WaterAlbedo.Width == Size &&
-        DirtAlbedo.Rgba.Length == Size * Size * 4;
+        ShellAlbedo.Width == Size && HideAlbedo.Width == Size && CliffAlbedo.Width == Size &&
+        WaterAlbedo.Width == Size && DirtAlbedo.Rgba.Length == Size * Size * 4 &&
+        DirtRough.Width == Size && NeckRough.Width == Size && CobbleRough.Width == Size &&
+        ShellRough.Width == Size && HideRough.Width == Size;
+
+    private static GltfTexture LoadFloor(string fileName, Func<GltfTexture> fallback)
+    {
+        foreach (var root in TextureRoots())
+        {
+            var path = Path.Combine(root, fileName);
+            if (!File.Exists(path))
+                continue;
+            try
+            {
+                var decoded = GltfTexture.TryDecode(File.ReadAllBytes(path));
+                if (decoded != null && decoded.Width == Size && decoded.Height == Size)
+                    return decoded;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+        return fallback();
+    }
+
+    private static string[] TextureRoots()
+    {
+        var roots = new System.Collections.Generic.List<string>
+        {
+            Path.Combine(AppContext.BaseDirectory, "Assets", "3D", "environment", "stage3", "textures")
+        };
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        for (var i = 0; i < 6 && dir != null; i++, dir = dir.Parent)
+        {
+            roots.Add(Path.Combine(dir.FullName, "GoldenAxe", "Assets", "3D", "environment", "stage3", "textures"));
+            roots.Add(Path.Combine(dir.FullName, "Assets", "3D", "environment", "stage3", "textures"));
+        }
+        return roots.ToArray();
+    }
 
     private static GltfTexture BuildDirt(bool normal) =>
         Build(normal, (x, y, _) =>

@@ -104,6 +104,23 @@ public class Live3DStage3EnvironmentTests
         Assert.That(Stage3TerrainMesh.ShellRim.Indices.Length, Is.GreaterThan(0));
         Assert.That(Stage3TerrainMesh.Water.Indices.Length, Is.GreaterThan(0));
         Assert.That(Stage3TerrainTextures.AllReady, Is.True);
+        var textureRoot = Path.Combine(AppContext.BaseDirectory, "Assets", "3D", "environment", "stage3", "textures");
+        foreach (var name in new[]
+                 {
+                     "dirt_albedo.png", "neck_albedo.png", "cobble_albedo.png", "shell_albedo.png", "hide_albedo.png",
+                     "dirt_normal.png", "cobble_rough.png", "hide_rough.png"
+                 })
+            Assert.That(File.Exists(Path.Combine(textureRoot, name)), Is.True, name);
+        var dirtMean = MeanRgb(Stage3TerrainTextures.DirtAlbedo);
+        Assert.That(dirtMean.R, Is.GreaterThan(dirtMean.B + 20f), "opening dirt must stay the original warm ochre");
+        var cobbleMean = MeanRgb(Stage3TerrainTextures.CobbleAlbedo);
+        Assert.That(cobbleMean.R, Is.GreaterThan(80f), "town cobbles must keep the original hand-painted arcade stones");
+        Assert.That(Math.Abs(cobbleMean.R - cobbleMean.G), Is.LessThan(16f),
+            "town cobbles must stay the original warm grey-brown flagstones");
+        var hideMean = MeanRgb(Stage3TerrainTextures.HideAlbedo);
+        Assert.That(hideMean.R, Is.GreaterThan(hideMean.B), "turtle hide must stay the original dark brown pebbles");
+        Assert.That(Stage3TerrainMesh.WaterLeavesSkyBehindBridges(), Is.True,
+            "sea must stay in the pits and foreground so the broken bridges silhouette against open sky");
     }
 
     [Test]
@@ -225,6 +242,19 @@ public class Live3DStage3EnvironmentTests
         {
             device.Dispose();
         }
+    }
+
+    private static (float R, float G, float B) MeanRgb(GltfTexture texture)
+    {
+        double r = 0, g = 0, b = 0;
+        var pixels = texture.Width * texture.Height;
+        for (var i = 0; i < pixels; i++)
+        {
+            r += texture.Rgba[i * 4];
+            g += texture.Rgba[i * 4 + 1];
+            b += texture.Rgba[i * 4 + 2];
+        }
+        return ((float)(r / pixels), (float)(g / pixels), (float)(b / pixels));
     }
 
     private static GltfModel Decode(Assets3DCatalog catalog, string path)

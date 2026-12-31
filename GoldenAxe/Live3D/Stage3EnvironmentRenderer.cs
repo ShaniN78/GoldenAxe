@@ -123,6 +123,19 @@ internal sealed class Stage3EnvironmentRenderer : IDisposable
             m_ramp = UploadMesh(gl, Stage3TerrainMesh.ShellRamp);
             m_textures.Get(Stage3TerrainTextures.DirtAlbedo, true);
             m_textures.Get(Stage3TerrainTextures.DirtNormal, false);
+            m_textures.Get(Stage3TerrainTextures.DirtRough, false);
+            m_textures.Get(Stage3TerrainTextures.NeckAlbedo, true);
+            m_textures.Get(Stage3TerrainTextures.NeckNormal, false);
+            m_textures.Get(Stage3TerrainTextures.NeckRough, false);
+            m_textures.Get(Stage3TerrainTextures.CobbleAlbedo, true);
+            m_textures.Get(Stage3TerrainTextures.CobbleNormal, false);
+            m_textures.Get(Stage3TerrainTextures.CobbleRough, false);
+            m_textures.Get(Stage3TerrainTextures.ShellAlbedo, true);
+            m_textures.Get(Stage3TerrainTextures.ShellNormal, false);
+            m_textures.Get(Stage3TerrainTextures.ShellRough, false);
+            m_textures.Get(Stage3TerrainTextures.HideAlbedo, true);
+            m_textures.Get(Stage3TerrainTextures.HideNormal, false);
+            m_textures.Get(Stage3TerrainTextures.HideRough, false);
             m_loaded = true;
         }
         m_progress = 4096.0 - snapshot.CameraX - 7.0;
@@ -165,6 +178,7 @@ internal sealed class Stage3EnvironmentRenderer : IDisposable
         gl.Uniform1(m_locs.CliffBias, 0f);
         gl.Uniform1(m_locs.Yaw, 0f);
         gl.Uniform1(m_locs.ClipEnable, 0f);
+        gl.Uniform1(m_locs.ArcadeFloor, 0f);
         gl.Uniform1(m_locs.FloorY, Stage3Environment3D.FloorY);
         gl.Uniform1(m_locs.CampFlatten, 0f);
         gl.Disable(EnableCap.Blend);
@@ -190,23 +204,23 @@ internal sealed class Stage3EnvironmentRenderer : IDisposable
 
     private void DrawTerrain(GL gl)
     {
-        DrawTextured(gl, m_dirt, Stage3TerrainTextures.DirtAlbedo, Stage3TerrainTextures.DirtNormal, 1f, 1f, 1f);
-        DrawTextured(gl, m_openingDirt, Stage3TerrainTextures.DirtAlbedo, Stage3TerrainTextures.DirtNormal, 1f, 1f, 1f);
-        DrawTextured(gl, m_scenic, Stage3TerrainTextures.DirtAlbedo, Stage3TerrainTextures.DirtNormal, 0.94f, 0.92f, 0.86f);
-        DrawTextured(gl, m_neck, Stage3TerrainTextures.DirtAlbedo, Stage3TerrainTextures.DirtNormal, 0.92f, 0.78f, 0.58f);
+        DrawTextured(gl, m_dirt, Stage3TerrainTextures.DirtAlbedo, Stage3TerrainTextures.DirtNormal, 1f, 1f, 1f, Stage3TerrainTextures.DirtRough, arcadeFloor: true);
+        DrawTextured(gl, m_openingDirt, Stage3TerrainTextures.DirtAlbedo, Stage3TerrainTextures.DirtNormal, 1f, 1f, 1f, Stage3TerrainTextures.DirtRough, arcadeFloor: true);
+        DrawTextured(gl, m_scenic, Stage3TerrainTextures.DirtAlbedo, Stage3TerrainTextures.DirtNormal, 0.94f, 0.92f, 0.86f, Stage3TerrainTextures.DirtRough, arcadeFloor: true);
+        DrawTextured(gl, m_neck, Stage3TerrainTextures.NeckAlbedo, Stage3TerrainTextures.NeckNormal, 1f, 1f, 1f, Stage3TerrainTextures.NeckRough, arcadeFloor: true);
         DrawTextured(gl, m_bridge, Stage3TerrainTextures.WoodAlbedo, Stage3TerrainTextures.WoodNormal, 1f, 1f, 1f);
         DrawTextured(gl, m_steps, Stage3TerrainTextures.WoodAlbedo, Stage3TerrainTextures.WoodNormal, 1.08f, 0.92f, 0.70f);
-        DrawTextured(gl, m_town, Stage3TerrainTextures.CobbleAlbedo, Stage3TerrainTextures.CobbleNormal, 1f, 1f, 1f);
-        DrawTextured(gl, m_rim, Stage3TerrainTextures.ShellAlbedo, Stage3TerrainTextures.ShellNormal, 1.02f, 1.02f, 1.00f);
-        DrawTextured(gl, m_ledge, Stage3TerrainTextures.ShellAlbedo, Stage3TerrainTextures.ShellNormal, 1f, 1f, 1f);
-        DrawTextured(gl, m_cliff, Stage3TerrainTextures.NeckAlbedo, Stage3TerrainTextures.NeckNormal, 0.92f, 0.88f, 0.78f);
+        DrawTextured(gl, m_town, Stage3TerrainTextures.CobbleAlbedo, Stage3TerrainTextures.CobbleNormal, 1f, 1f, 1f, Stage3TerrainTextures.CobbleRough, arcadeFloor: true);
+        DrawTextured(gl, m_rim, Stage3TerrainTextures.ShellAlbedo, Stage3TerrainTextures.ShellNormal, 1.02f, 1.02f, 1.00f, Stage3TerrainTextures.ShellRough, arcadeFloor: true);
+        DrawTextured(gl, m_ledge, Stage3TerrainTextures.ShellAlbedo, Stage3TerrainTextures.ShellNormal, 1f, 1f, 1f, Stage3TerrainTextures.ShellRough, arcadeFloor: true);
+        DrawTextured(gl, m_cliff, Stage3TerrainTextures.NeckAlbedo, Stage3TerrainTextures.NeckNormal, 0.92f, 0.88f, 0.78f, Stage3TerrainTextures.NeckRough, arcadeFloor: true);
         DrawTextured(gl, m_step, Stage3TerrainTextures.CliffAlbedo, Stage3TerrainTextures.CliffNormal, 1.02f, 0.98f, 0.92f);
         gl.Uniform1(m_locs.CliffBias, 3.2f);
-        DrawTextured(gl, m_ramp, Stage3TerrainTextures.ShellAlbedo, Stage3TerrainTextures.ShellNormal, 1.08f, 1.10f, 1.06f);
+        DrawTextured(gl, m_ramp, Stage3TerrainTextures.ShellAlbedo, Stage3TerrainTextures.ShellNormal, 1.08f, 1.10f, 1.06f, Stage3TerrainTextures.ShellRough, arcadeFloor: true);
         gl.Uniform1(m_locs.CliffBias, 0f);
-        DrawTextured(gl, m_parapet, Stage3TerrainTextures.CobbleAlbedo, Stage3TerrainTextures.CobbleNormal, 0.92f, 0.92f, 0.94f);
-        DrawTextured(gl, m_hide, Stage3TerrainTextures.ShellAlbedo, Stage3TerrainTextures.ShellNormal, 1.06f, 1.04f, 1.00f);
-        DrawTextured(gl, m_stilts, Stage3TerrainTextures.WoodAlbedo, Stage3TerrainTextures.WoodNormal, 0.82f, 0.70f, 0.52f);
+        DrawTextured(gl, m_parapet, Stage3TerrainTextures.CobbleAlbedo, Stage3TerrainTextures.CobbleNormal, 0.92f, 0.92f, 0.94f, Stage3TerrainTextures.CobbleRough, arcadeFloor: true);
+        DrawTextured(gl, m_hide, Stage3TerrainTextures.HideAlbedo, Stage3TerrainTextures.HideNormal, 1f, 1f, 1f, Stage3TerrainTextures.HideRough, arcadeFloor: true);
+        DrawTextured(gl, m_stilts, Stage3TerrainTextures.WoodAlbedo, Stage3TerrainTextures.WoodNormal, 0.78f, 0.66f, 0.50f);
         if (m_progress >= 4780)
             DrawTextured(gl, m_towers, Stage3TerrainTextures.BrickAlbedo, Stage3TerrainTextures.BrickNormal, 0.58f, 0.46f, 0.74f);
         if (m_progress >= 4860)
@@ -218,14 +232,15 @@ internal sealed class Stage3EnvironmentRenderer : IDisposable
             DrawTextured(gl, m_roof, Stage3TerrainTextures.ShingleAlbedo, Stage3TerrainTextures.ShingleNormal, 1f, 1f, 1f);
             DrawTextured(gl, m_tavernDoor, Stage3TerrainTextures.RedDoorAlbedo, Stage3TerrainTextures.WoodNormal, 1f, 1f, 1f);
             DrawTextured(gl, m_barrels, Stage3TerrainTextures.BarrelAlbedo, Stage3TerrainTextures.BarrelNormal, 1f, 1f, 1f);
-            DrawTextured(gl, m_alley, Stage3TerrainTextures.CobbleAlbedo, Stage3TerrainTextures.CobbleNormal, 0.96f, 0.94f, 0.90f);
-            DrawTextured(gl, m_alleyWall, Stage3TerrainTextures.DirtAlbedo, Stage3TerrainTextures.DirtNormal, 0.92f, 0.88f, 0.80f);
-            DrawTextured(gl, m_edge, Stage3TerrainTextures.CobbleAlbedo, Stage3TerrainTextures.CobbleNormal, 1f, 1f, 1f);
+            DrawTextured(gl, m_alley, Stage3TerrainTextures.CobbleAlbedo, Stage3TerrainTextures.CobbleNormal, 0.96f, 0.94f, 0.90f, Stage3TerrainTextures.CobbleRough, arcadeFloor: true);
+            DrawTextured(gl, m_alleyWall, Stage3TerrainTextures.DirtAlbedo, Stage3TerrainTextures.DirtNormal, 0.92f, 0.88f, 0.80f, Stage3TerrainTextures.DirtRough, arcadeFloor: true);
+            DrawTextured(gl, m_edge, Stage3TerrainTextures.CobbleAlbedo, Stage3TerrainTextures.CobbleNormal, 1f, 1f, 1f, Stage3TerrainTextures.CobbleRough, arcadeFloor: true);
             DrawTextured(gl, m_rightWall, Stage3TerrainTextures.BrickAlbedo, Stage3TerrainTextures.BrickNormal, 1.08f, 1.02f, 0.96f);
         }
     }
 
-    private void DrawTextured(GL gl, GpuMesh mesh, GltfTexture albedo, GltfTexture normal, float r, float g, float b)
+    private void DrawTextured(GL gl, GpuMesh mesh, GltfTexture albedo, GltfTexture normal, float r, float g, float b,
+        GltfTexture rough = null, bool arcadeFloor = false)
     {
         if (mesh.IndexCount <= 0)
             return;
@@ -238,8 +253,9 @@ internal sealed class Stage3EnvironmentRenderer : IDisposable
         gl.Uniform1(m_locs.ScaleZ, 1f);
         gl.Uniform1(m_locs.HasTexture, 1f);
         gl.Uniform1(m_locs.HasEmissive, 0f);
+        gl.Uniform1(m_locs.ArcadeFloor, arcadeFloor ? 1f : 0f);
         gl.Uniform4(m_locs.BaseColor, r, g, b, 1f);
-        gl.Uniform1(m_locs.NormalScale, 1.15f);
+        gl.Uniform1(m_locs.NormalScale, arcadeFloor ? 1.35f : 1.15f);
         gl.Uniform1(m_locs.MetallicFactor, 0.04f);
         gl.Uniform1(m_locs.RoughnessFactor, 0.82f);
         gl.ActiveTexture(TextureUnit.Texture0);
@@ -249,7 +265,7 @@ internal sealed class Stage3EnvironmentRenderer : IDisposable
         gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(normal, false));
         gl.Uniform1(m_locs.NormalMap, 1);
         gl.ActiveTexture(TextureUnit.Texture2);
-        gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(GltfTexture.DefaultMetalRough, false));
+        gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(rough ?? GltfTexture.DefaultMetalRough, false));
         gl.Uniform1(m_locs.MetalRough, 2);
         gl.BindVertexArray(mesh.Vao);
         unsafe
@@ -257,6 +273,7 @@ internal sealed class Stage3EnvironmentRenderer : IDisposable
             gl.DrawElements(PrimitiveType.Triangles, (uint)mesh.IndexCount, DrawElementsType.UnsignedInt, null);
         }
         gl.Uniform1(m_locs.Cliff, 0f);
+        gl.Uniform1(m_locs.ArcadeFloor, 0f);
         gl.Uniform4(m_locs.BaseColor, 1f, 1f, 1f, 1f);
         gl.Uniform1(m_locs.HasTexture, 0f);
     }
@@ -550,7 +567,7 @@ internal sealed class Stage3EnvironmentRenderer : IDisposable
         public readonly int Instance, Scale, ScaleZ, Camera, Shake, Cliff, CliffBias, Yaw, ClipEnable, ClipXz, FloorY, CampFlatten;
         public readonly int BaseColor, HasTexture, NormalScale, MetallicFactor, RoughnessFactor;
         public readonly int EmissiveFactor, EmissiveStrength, HasEmissive, HasEmissiveMap, AlphaBlend;
-        public readonly int Albedo, NormalMap, MetalRough, ShadowMap, HasShadow, EmissiveMap;
+        public readonly int Albedo, NormalMap, MetalRough, ShadowMap, HasShadow, EmissiveMap, ArcadeFloor;
         public readonly int SunDir, SunColor, Ambient, RimColor, RimStrength, PointCount;
 
         private Locs(GL gl, uint program)
@@ -587,6 +604,7 @@ internal sealed class Stage3EnvironmentRenderer : IDisposable
             ShadowMap = gl.GetUniformLocation(program, "uShadowMap");
             HasShadow = gl.GetUniformLocation(program, "uHasShadow");
             EmissiveMap = gl.GetUniformLocation(program, "uEmissiveMap");
+            ArcadeFloor = gl.GetUniformLocation(program, "uArcadeFloor");
             SunDir = gl.GetUniformLocation(program, "uSunDir");
             SunColor = gl.GetUniformLocation(program, "uSunColor");
             Ambient = gl.GetUniformLocation(program, "uAmbient");

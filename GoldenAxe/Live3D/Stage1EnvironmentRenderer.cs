@@ -789,6 +789,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         uniform float uAlphaBlend;
         uniform float uHasShadow;
         uniform float uClipEnable;
+        uniform float uArcadeFloor;
         uniform vec4 uClipXz;
         uniform sampler2D uAlbedo;
         uniform sampler2D uNormalMap;
@@ -931,8 +932,19 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             }
             lit += emissive;
             if (any(isnan(lit)) || any(isinf(lit))) lit = vec3(0.45, 0.38, 0.32);
-            lit = Aces(max(lit, vec3(0.0)) * 0.92);
-            lit = pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2));
+            if (uArcadeFloor > 0.5) {
+                // Keep the hand-painted arcade floor colours. Normals still shade dirt grain, shell cracks and cobbles.
+                vec3 painted = pow(clamp(albedo, vec3(0.0), vec3(1.0)), vec3(1.0 / 2.2));
+                float relief = clamp(ndotl * shadow, 0.0, 1.0);
+                float facing = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+                float shade = mix(0.92, 1.14, relief) * mix(0.94, 1.04, facing);
+                float warmth = smoothstep(0.12, 0.80, uSunColor.r - uSunColor.b);
+                vec3 mood = mix(vec3(1.0), vec3(1.12, 0.92, 0.78), warmth);
+                lit = painted * shade * mood;
+            } else {
+                lit = Aces(max(lit, vec3(0.0)) * 0.92);
+                lit = pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2));
+            }
             float haze = (1.0 - smoothstep(4090.0, 4200.0, vWorld.z)) * 0.17;
             vec3 air = mix(vec3(0.65, 0.75, 0.86), vec3(0.93, 0.61, 0.42), smoothstep(0.7, 1.4, uSunColor.r - uSunColor.b));
             lit = mix(lit, air, haze * (1.0 - uWorldAlpha));
