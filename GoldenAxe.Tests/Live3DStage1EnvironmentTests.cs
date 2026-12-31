@@ -52,6 +52,8 @@ public class Live3DStage1EnvironmentTests
         Assert.That(Stage1CliffMesh.HasGeometry, Is.True);
         Assert.That(Stage1CliffMesh.CoversOnlyCliffCells(), Is.True);
         Assert.That(Stage1CliffMesh.BossArenaHasNoCliff(), Is.True);
+        Assert.That(ArcadeFloorMaps.Stage1Ready, Is.True, "Stage 1 arcade floor maps must load at 1024x1024");
+        Assert.That(ArcadeFloorMaps.WorldTile, Is.EqualTo(256f));
         Assert.That(Stage1HeightField.Ground(5000, 4200), Is.EqualTo(Stage1HeightField.LedgeY));
         Assert.That(Stage1HeightField.Ground(5000, 4240), Is.EqualTo(Stage1HeightField.FloorY));
         Assert.That(Stage1HeightField.Ground(5400, 4200), Is.EqualTo(Stage1HeightField.FloorY));

@@ -98,6 +98,7 @@ public class Live3DStage2EnvironmentTests
         Assert.That(Stage2TerrainMesh.TurtleEarth.Indices.Length, Is.GreaterThan(0));
         Assert.That(Stage2TerrainMesh.DiagonalCliff.Indices.Length, Is.GreaterThan(0));
         Assert.That(Stage2TerrainTextures.AllReady, Is.True);
+        Assert.That(ArcadeFloorMaps.Stage2Ready, Is.True, "Stage 2 arcade floor maps must load at 1024x1024");
         Assert.That(Stage2TerrainMesh.VillagePaving.Indices.Length, Is.GreaterThan(0));
         Assert.That(Stage2TerrainMesh.Barnacles.Indices.Length, Is.GreaterThan(0));
     }

@@ -148,7 +148,7 @@ internal static class Stage2TerrainMesh
                     continue;
                 var z1 = z0 + Stage2HeightField.Cell;
                 var y = Stage2HeightField.HeightAboveFloor(ground);
-                var uv = kind == TopKind.TurtleShell ? 140f : kind is TopKind.Village or TopKind.TurtleEarth ? 36f : 52f;
+                var uv = ArcadeFloorMaps.WorldTile;
                 AddQuad(positions, normals, uvs, indices,
                     x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1,
                     0, 1, 0, uv);
@@ -179,7 +179,7 @@ internal static class Stage2TerrainMesh
                 var y = Stage2HeightField.HeightAboveFloor(ground);
                 AddQuad(positions, normals, uvs, indices,
                     x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1,
-                    0, 1, 0, 40f);
+                    0, 1, 0, ArcadeFloorMaps.WorldTile);
             }
         }
         return Finish(positions, normals, uvs, indices);
@@ -220,7 +220,7 @@ internal static class Stage2TerrainMesh
                 var z1 = z0 + Stage2HeightField.Cell;
                 AddQuad(positions, normals, uvs, indices,
                     x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1,
-                    0, 1, 0, 52f);
+                    0, 1, 0, ArcadeFloorMaps.WorldTile);
             }
         }
         return Finish(positions, normals, uvs, indices);
@@ -246,14 +246,14 @@ internal static class Stage2TerrainMesh
                 var y = Stage2HeightField.HeightAboveFloor(walk) - 6f;
                 AddQuad(positions, normals, uvs, indices,
                     x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1,
-                    0, 1, 0, 40f);
+                    0, 1, 0, ArcadeFloorMaps.WorldTile);
 
                 if (row == 63 || !Stage2HeightField.IsBlockedLedge(Stage2HeightField.GroundAt(column, row + 1)))
                 {
                     var drop = y - BlockedDrop;
                     AddQuad(positions, normals, uvs, indices,
                         x0, drop, z1, x1, drop, z1, x1, y, z1, x0, y, z1,
-                        0, 0, 1, 40f);
+                        0, 0, 1, ArcadeFloorMaps.WorldTile);
                 }
             }
         }
@@ -321,7 +321,7 @@ internal static class Stage2TerrainMesh
             var zb = z0 + dz * t1;
             AddQuad(positions, normals, uvs, indices,
                 xa, WaterHeight, za, xb, WaterHeight, zb, xb, y, zb, xa, y, za,
-                nx, 0, nz, 40f);
+                nx, 0, nz, ArcadeFloorMaps.WorldTile);
         }
         return Finish(positions, normals, uvs, indices);
     }
@@ -360,7 +360,7 @@ internal static class Stage2TerrainMesh
             AddQuad(positions, normals, uvs, indices,
                 xa - nx * inset, y, za - nz * inset, xb - nx * inset, y, zb - nz * inset,
                 xb, y, zb, xa, y, za,
-                0, 1, 0, 52f);
+                0, 1, 0, ArcadeFloorMaps.WorldTile);
         }
         return Finish(positions, normals, uvs, indices);
     }
@@ -451,7 +451,7 @@ internal static class Stage2TerrainMesh
             return;
         AddQuad(positions, normals, uvs, indices,
             xa, WaterHeight, za, xb, WaterHeight, zb, xb, y, zb, xa, y, za,
-            nx, ny, nz, 40f);
+            nx, ny, nz, ArcadeFloorMaps.WorldTile);
     }
 
     private static Mesh BuildStepFaces()
@@ -501,13 +501,13 @@ internal static class Stage2TerrainMesh
         {
             AddQuad(positions, normals, uvs, indices,
                 plane, yLo, a, plane, yLo, b, plane, yHi, b, plane, yHi, a,
-                nx, ny, nz, 40f);
+                nx, ny, nz, ArcadeFloorMaps.WorldTile);
         }
         else
         {
             AddQuad(positions, normals, uvs, indices,
                 a, yLo, plane, b, yLo, plane, b, yHi, plane, a, yHi, plane,
-                nx, ny, nz, 40f);
+                nx, ny, nz, ArcadeFloorMaps.WorldTile);
         }
     }
 
@@ -533,7 +533,7 @@ internal static class Stage2TerrainMesh
             AddQuad(positions, normals, uvs, indices,
                 x0, y + 1.2f, front0 - 64f, x1, y + 1.2f, front1 - 64f,
                 x1, y + bulge1, front1 + 4f, x0, y + bulge0, front0 + 4f,
-                0, 1, 0, 140f);
+                0, 1, 0, ArcadeFloorMaps.WorldTile);
         }
         return Finish(positions, normals, uvs, indices);
     }
@@ -559,11 +559,11 @@ internal static class Stage2TerrainMesh
             AddQuad(positions, normals, uvs, indices,
                 x0, y + 0.4f, front0 + 2f, x1, y + 0.4f, front1 + 2f,
                 x1, midY, front1 + 10f, x0, midY, front0 + 10f,
-                0, 0, 1, 72f);
+                0, 0, 1, ArcadeFloorMaps.WorldTile);
             AddQuad(positions, normals, uvs, indices,
                 x0, midY, front0 + 10f, x1, midY, front1 + 10f,
                 x1, WaterHeight + 4f, front1 + 16f, x0, WaterHeight + 4f, front0 + 16f,
-                0, 0, 1, 72f);
+                0, 0, 1, ArcadeFloorMaps.WorldTile);
         }
         return Finish(positions, normals, uvs, indices);
     }
