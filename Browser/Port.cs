@@ -53,6 +53,12 @@ internal sealed partial class ArcadeAudio : IDisposable
     public void SetPaused(bool paused) => Pause(paused);
     public void Play(ArcadeSound id, float pan) => Play(id, pan, 1);
     public void Play(ArcadeSound id, float pan, float volume) => Effect((int)id, pan, volume * 0.8);
+    internal void PlayAirstrike(AirstrikeCue cue, float pan, int level)
+    {
+        _ = cue;
+        _ = pan;
+        _ = level;
+    }
     public void Update(int requested, double elapsed, float sceneGain)
     {
         track = ArcadeMusic.Advance(track, requested, elapsed, sceneGain, ref gain);

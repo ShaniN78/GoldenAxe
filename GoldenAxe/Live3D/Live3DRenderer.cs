@@ -18,6 +18,7 @@ internal sealed class Live3DRenderer : IDisposable
     private readonly CampEnvironmentRenderer m_camp;
     private readonly Stage2EnvironmentRenderer m_stage2;
     private readonly Stage3EnvironmentRenderer m_stage3;
+    private readonly Airstrike3DRenderer m_airstrike;
     private readonly Live3DTextures m_textures;
     private readonly Dictionary<GltfPrimitive, GpuMesh> m_meshes = new();
     private readonly List<DrawItem> m_draws = [];
@@ -55,6 +56,7 @@ internal sealed class Live3DRenderer : IDisposable
         m_camp = new CampEnvironmentRenderer(device, models, m_textures);
         m_stage2 = new Stage2EnvironmentRenderer(device, models, m_textures);
         m_stage3 = new Stage3EnvironmentRenderer(device, models, m_textures);
+        m_airstrike = new Airstrike3DRenderer(device, models, m_textures);
         m_readback = new int[GlDevice.Width * GlDevice.Height];
         var gl = device.Gl;
         m_program = device.Compile(device.Header() + SkinPrelude + VertexSource, device.Header() + FragmentSource);
@@ -102,6 +104,8 @@ internal sealed class Live3DRenderer : IDisposable
     internal bool DrewPickup(int id) => m_environment.DrewPickup(id);
     internal bool CanDrawCampfire() => m_environment.CanDrawCampfire();
     internal bool DrewCampfire(int id) => m_environment.DrewCampfire(id);
+    internal bool DrewAirstrike => m_airstrike.Drew;
+    internal bool CanDrawAirstrike => m_airstrike.CanDraw;
 
     internal void WarmLoadedModels()
     {
@@ -128,6 +132,11 @@ internal sealed class Live3DRenderer : IDisposable
         if (model.Path.StartsWith("environment/stage3/", StringComparison.OrdinalIgnoreCase))
         {
             m_stage3.WarmModel(model);
+            return;
+        }
+        if (string.Equals(model.Path, Airstrike.ModelPath, StringComparison.OrdinalIgnoreCase))
+        {
+            m_airstrike.Warm();
             return;
         }
         if (model.Path.StartsWith("environment/", StringComparison.OrdinalIgnoreCase) ||
@@ -319,6 +328,9 @@ internal sealed class Live3DRenderer : IDisposable
         SetCommonUniforms(gl, snapshot, world, Live3DWorld.FloorY(game, snapshot));
         if (world)
             DrawGroundContacts(gl);
+        m_airstrike.DrawShadow(snapshot, game, Live3DWorld.FloorY(game, snapshot));
+        gl.UseProgram(m_program);
+        SetCommonUniforms(gl, snapshot, world, Live3DWorld.FloorY(game, snapshot));
         for (var i = 0; i < m_draws.Count; i++)
             DrawActor(gl, m_draws[i], m_posed[i], snapshot, shadowPass: false, world);
 
@@ -349,6 +361,8 @@ internal sealed class Live3DRenderer : IDisposable
         }
         else
             m_environment.DrawPickups(snapshot, m_lighting, stage1);
+
+        m_airstrike.DrawCraft(snapshot, game, m_lighting, Live3DWorld.FloorY(game, snapshot));
 
         UnbindShadowSampler(gl);
         if (DrewEnvironment)
@@ -842,6 +856,7 @@ internal sealed class Live3DRenderer : IDisposable
             m_camp.Dispose();
             m_stage2.Dispose();
             m_stage3.Dispose();
+            m_airstrike.Dispose();
             m_device.Gl.DeleteBuffer(m_vbo);
             m_device.Gl.DeleteBuffer(m_ebo);
             m_device.Gl.DeleteBuffer(m_boneUbo);

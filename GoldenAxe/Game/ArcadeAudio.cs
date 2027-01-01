@@ -23,6 +23,7 @@ internal sealed class ArcadeAudio : IDisposable
 {
     internal const float EffectVolume = 0.8f;
     private readonly Dictionary<ArcadeSound, Sound> m_effects = [];
+    private readonly List<Sound> m_airstrikeSounds = [];
     private readonly object m_lock = new();
     private Music m_music;
     private int m_track;
@@ -75,6 +76,58 @@ internal sealed class ArcadeAudio : IDisposable
                 Raylib.SetSoundPan(sound, 1 - pan);
                 Raylib.PlaySound(sound);
             }
+        }
+    }
+
+    internal void PlayAirstrike(AirstrikeCue cue, float pan, int level)
+    {
+        lock (m_lock)
+        {
+            if (m_closed)
+                return;
+            try
+            {
+                var pcm = AirstrikeAudio.Synthesize(cue, level);
+                unsafe
+                {
+                    fixed (short* ptr = pcm)
+                    {
+                        var wave = new Wave
+                        {
+                            SampleCount = (uint)pcm.Length,
+                            SampleRate = AirstrikeAudio.SampleRate,
+                            SampleSize = 16,
+                            Channels = 1,
+                            Data = ptr
+                        };
+                        var sound = Raylib.LoadSoundFromWave(wave);
+                        if (!Raylib.IsSoundValid(sound))
+                            return;
+                        Raylib.SetSoundVolume(sound, EffectVolume * (cue == AirstrikeCue.Flyby ? 0.72f : 0.9f));
+                        Raylib.SetSoundPan(sound, 1 - pan);
+                        Raylib.PlaySound(sound);
+                        m_airstrikeSounds.Add(sound);
+                    }
+                }
+                SweepFinishedAirstrikeSounds();
+            }
+            catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException)
+            {
+                System.Diagnostics.Trace.TraceWarning($"Airstrike audio unavailable: {ex.Message}");
+            }
+        }
+    }
+
+    private void SweepFinishedAirstrikeSounds()
+    {
+        for (var i = m_airstrikeSounds.Count - 1; i >= 0; i--)
+        {
+            var sound = m_airstrikeSounds[i];
+            if (Raylib.IsSoundValid(sound) && Raylib.IsSoundPlaying(sound))
+                continue;
+            if (Raylib.IsSoundValid(sound))
+                Raylib.UnloadSound(sound);
+            m_airstrikeSounds.RemoveAt(i);
         }
     }
 
@@ -176,6 +229,10 @@ internal sealed class ArcadeAudio : IDisposable
             foreach (var sound in m_effects.Values)
                 if (Raylib.IsSoundValid(sound))
                     Raylib.UnloadSound(sound);
+            foreach (var sound in m_airstrikeSounds)
+                if (Raylib.IsSoundValid(sound))
+                    Raylib.UnloadSound(sound);
+            m_airstrikeSounds.Clear();
             Raylib.CloseAudioDevice();
         }
     }

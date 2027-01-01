@@ -226,5 +226,11 @@
     "environment/stage1/cliff_end_rock.glb",
     "environment/stage1/stage1_boulder_cluster.glb",
     "environment/stage1/stage1_tree_gnarled.glb"
+  ],
+  "props": [
+    "props/magic_potion.glb",
+    "props/roast_meat.glb",
+    "props/campfire.glb",
+    "props/psychedelic_stealth_bomber.glb"
   ]
 }

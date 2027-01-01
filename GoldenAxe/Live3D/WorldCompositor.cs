@@ -101,13 +101,23 @@ internal sealed class WorldCompositor : IDisposable
         gl.ActiveTexture(TextureUnit.Texture0);
         var s = lighting?.Stage;
         gl.Uniform4(m_grade, s?.GradeR ?? 1f, s?.GradeG ?? 1f, s?.GradeB ?? 1f, s?.Vignette ?? 0f);
-        if (lighting != null && game.MagicTick >= 0)
+        if (lighting != null && game.Airstrike.Active && game.Airstrike.FloorFlash() > 0.05f)
+        {
+            var flash = game.Airstrike.FloorFlash();
+            gl.Uniform4(m_flash, 1f, 0.45f, 0.18f, 0.08f + flash * 0.22f);
+        }
+        else if (lighting != null && game.MagicTick >= 0)
         {
             LightingRig.MagicColor(game.MagicCharacter.MagicKey, out var r, out var g, out var b);
             gl.Uniform4(m_flash, r, g, b, 0.10f);
         }
         else
             gl.Uniform4(m_flash, 0f, 0f, 0f, 0f);
+        if (game.Airstrike.SkyDarkenAmount > 0.01f)
+        {
+            var dark = 1f - game.Airstrike.SkyDarkenAmount;
+            gl.Uniform4(m_grade, (s?.GradeR ?? 1f) * dark, (s?.GradeG ?? 1f) * dark * 0.92f, (s?.GradeB ?? 1f) * dark * 0.85f, s?.Vignette ?? 0f);
+        }
         gl.Uniform1(m_glow, lighting != null && m_device.Quality != Live3DQuality.Low ? 1 : 0);
     }
 

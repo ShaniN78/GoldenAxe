@@ -161,6 +161,8 @@ internal sealed partial class Game
     internal int BottomFeetLimit => IsCamp ? 196 : ArcadeData.Height - 2;
     public bool GameOver { get; private set; }
     internal Action<ArcadeSound, float> PlaySound { get; set; }
+    internal Action<AirstrikeCue, float, int> PlayAirstrike { get; set; }
+    internal Airstrike Airstrike { get; } = new();
 
     internal void EmitSound(ArcadeSound sound, Fighter source = null)
     {
@@ -170,6 +172,15 @@ internal sealed partial class Game
         // Keep both channels audible even for an impact at the very edge.
         var pan = 0.5f + 0.18f * (float)Math.Clamp(x / (ArcadeData.Width / 2) - 1, -1, 1);
         PlaySound(sound, pan);
+    }
+
+    internal void EmitAirstrike(AirstrikeCue cue, double worldX)
+    {
+        if (PlayAirstrike == null)
+            return;
+        var x = ProjectView(worldX, Hero.Z, Hero.Y).X;
+        var pan = 0.5f + 0.18f * (float)Math.Clamp(x / (ArcadeData.Width / 2) - 1, -1, 1);
+        PlayAirstrike(cue, pan, Airstrike.Level);
     }
     public int MagicTick { get; private set; } = -1;
     public int MagicLevel { get; private set; }
@@ -271,6 +282,7 @@ internal sealed partial class Game
         m_magicTargets.Clear();
         m_stoneBodies.Clear();
         m_openedSkeletonMounds.Clear();
+        Airstrike.Reset();
         var range = CameraRange();
         CameraY = Math.Clamp(150 - (Project(Hero.X, Hero.Z, Hero.Y).Y - CameraY), range.Low, range.High);
         ViewCamera.Reset(CameraX, CameraY);
@@ -376,6 +388,7 @@ internal sealed partial class Game
             return;
         }
         TickCount++;
+        Airstrike.TickAirstrike(this);
         m_hitFragments.RemoveAll(fragment => TickCount - fragment.Tick >= fragment.Lifetime);
         if (Opening != null)
         {
@@ -1846,6 +1859,7 @@ internal sealed partial class Game
         m_nextSpellSound = 0;
         EmitSound(ArcadeSound.AttackGrunt, caster);
         caster.SetState(FighterState.Magic, slot.Character.Magic);
+        Airstrike.TryStart(this);
         return true;
     }
 

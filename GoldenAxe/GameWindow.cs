@@ -383,6 +383,7 @@ internal sealed class GameWindow : Window
         m_campaign.HdLog = m_display.UseHd ? m_hdLog : null;
         m_campaign.HideLive3DActor = live ? actor => m_live3D.ShouldRender3D(actor, m_campaign.ActiveGame) : null;
         m_campaign.HideLive3DCaptives = live;
+        m_campaign.HideLive3DAirstrike = live && m_live3D.CanDrawAirstrike;
         m_campaign.Update(elapsed);
         m_campaign.HideTitleEmblem = live && m_campaign.TitleActive;
         if (m_campaign.HideTitleEmblem)

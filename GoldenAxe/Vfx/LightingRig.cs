@@ -105,6 +105,8 @@ internal sealed class LightingRig
             }
         }
 
+        CollectAirstrikeLights(game);
+
         if (game.MagicTick >= 0)
         {
             MagicColor(game.MagicCharacter.MagicKey, out var r, out var g, out var b);
@@ -118,6 +120,44 @@ internal sealed class LightingRig
                 R = r, G = g, B = b,
                 Radius = 140f,
                 Intensity = 1.55f * fade,
+                Kind = PointLightKind.Magic
+            });
+        }
+    }
+
+    private void CollectAirstrikeLights(Game game)
+    {
+        var strike = game.Airstrike;
+        if (!strike.Active)
+            return;
+        foreach (var bomb in strike.Bombs)
+        {
+            if (!bomb.Exploding)
+                continue;
+            var fade = 1f - bomb.ExplosionAge / (float)Airstrike.ExplosionLifetime;
+            TryAdd(new PointLight
+            {
+                X = (float)bomb.X,
+                Y = (float)(bomb.Ground - 10),
+                Z = (float)bomb.Z,
+                R = 1f,
+                G = 0.42f + 0.12f * strike.Level,
+                B = 0.18f + 0.22f * (bomb.Id % 2),
+                Radius = 70f + 18f * strike.Level,
+                Intensity = (1.1f + 0.35f * strike.Level) * fade,
+                Kind = PointLightKind.Impact
+            });
+        }
+        if (strike.Level >= 4)
+        {
+            TryAdd(new PointLight
+            {
+                X = (float)strike.ShadowX,
+                Y = (float)(strike.ShadowY - 8),
+                Z = (float)strike.ShadowZ,
+                R = 1f, G = 0.38f, B = 0.12f,
+                Radius = 180f,
+                Intensity = 0.85f * strike.FloorFlash() + 0.25f,
                 Kind = PointLightKind.Magic
             });
         }

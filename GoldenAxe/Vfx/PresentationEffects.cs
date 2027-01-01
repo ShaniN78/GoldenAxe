@@ -150,6 +150,8 @@ internal sealed class PresentationEffects
             SpawnMagic(game, (float)hero.X * HdAssetKeys.Scale, (float)hero.Y * HdAssetKeys.Scale);
         }
 
+        SpawnAirstrike(game);
+
         SpawnAmbient(game);
     }
 
@@ -305,6 +307,55 @@ internal sealed class PresentationEffects
                 Kind = ParticleKind.Dust, Additive = false
             });
         }
+    }
+
+    private void SpawnAirstrike(Game game)
+    {
+        var strike = game.Airstrike;
+        if (!strike.Active)
+            return;
+        if (strike.Tick <= strike.FlightDuration)
+        {
+            var left = game.ProjectView(strike.X, strike.Z - 18, strike.Y);
+            var right = game.ProjectView(strike.X, strike.Z + 18, strike.Y);
+            SpawnTrail((float)left.X * HdAssetKeys.Scale, (float)left.Y * HdAssetKeys.Scale, 180, 230, 255);
+            SpawnTrail((float)right.X * HdAssetKeys.Scale, (float)right.Y * HdAssetKeys.Scale, 255, 80, 210);
+        }
+        foreach (var bomb in strike.Bombs)
+        {
+            if (!bomb.Exploding || bomb.ExplosionAge > 2)
+                continue;
+            var point = game.ProjectView(bomb.X, bomb.Z, bomb.Ground);
+            var x = (float)point.X * HdAssetKeys.Scale;
+            var y = (float)point.Y * HdAssetKeys.Scale;
+            var count = 6 + strike.Level * 2;
+            for (var i = 0; i < count; i++)
+            {
+                m_pool.TrySpawn(new Particle
+                {
+                    X = x + (Hash(game.TickCount, i) % 18) - 9,
+                    Y = y - Hash(game.TickCount, i + 3) % 10,
+                    Vx = (Hash(game.TickCount, i + 5) % 40) - 20,
+                    Vy = -20f - Hash(game.TickCount, i + 7) % 24,
+                    Life = 0.28f + strike.Level * 0.04f,
+                    MaxLife = 0.28f + strike.Level * 0.04f,
+                    Size = 3.2f + strike.Level * 0.4f,
+                    R = 255, G = (byte)(120 + i * 8), B = (byte)(40 + (i % 2) * 80),
+                    Kind = ParticleKind.Ember, Additive = true
+                });
+            }
+        }
+    }
+
+    private void SpawnTrail(float x, float y, byte r, byte g, byte b)
+    {
+        m_pool.TrySpawn(new Particle
+        {
+            X = x, Y = y, Vx = -8f, Vy = 1.5f,
+            Life = 0.35f, MaxLife = 0.35f, Size = 2.4f,
+            R = r, G = g, B = b,
+            Kind = ParticleKind.Trail, Additive = true
+        });
     }
 
     private void SpawnMagic(Game game, float x, float y)
