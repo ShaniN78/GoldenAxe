@@ -97,6 +97,7 @@ internal sealed class WorldCompositor : IDisposable
         gl.UseProgram(m_program);
         gl.ActiveTexture(TextureUnit.Texture1);
         gl.BindTexture(TextureTarget.Texture2D, m_arcade);
+        gl.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
         fixed (int* pixels = m_overlay)
             gl.TexSubImage2D(TextureTarget.Texture2D, 0, 0, 0, ArcadeData.Width, ArcadeData.Height,
                 PixelFormat.Rgba, PixelType.UnsignedByte, pixels);
@@ -141,7 +142,8 @@ internal sealed class WorldCompositor : IDisposable
         if (!host.HasValue && m_read.Fbo == 0)
             m_read = Target(GlDevice.Width, GlDevice.Height);
         gl.BindFramebuffer(FramebufferTarget.Framebuffer, host ?? m_read.Fbo);
-        gl.Viewport(0, 0, (uint)width, (uint)height);
+        var viewport = Live3DSurface.CompositeViewport(host.HasValue, width, height);
+        gl.Viewport(0, 0, (uint)viewport.Width, (uint)viewport.Height);
         gl.UseProgram(m_program);
         gl.Uniform1(m_output, host.HasValue ? 0 : 1);
         gl.Uniform2(m_extent, (float)m_device.SceneWidth / GlDevice.Width, (float)m_device.SceneHeight / GlDevice.Height);

@@ -8,6 +8,8 @@ namespace GoldenAxe;
 /// <summary>Draws rune chests, prompts and puzzle overlays for classic, HD and Live 3D frames.</summary>
 internal static class RunePuzzleOverlay
 {
+    public static int RowBytes(int pixelWidth) => checked(pixelWidth * 4);
+
     public static void DrawClassic(PixelScreenData screen, Game game, ArcadeData data, ArcadeRenderer renderer)
     {
         var director = game?.RuneChests;
@@ -25,7 +27,7 @@ internal static class RunePuzzleOverlay
     public static void DrawPresented(Span<int> destination, int width, int height, Game game)
     {
         var director = game?.RuneChests;
-        if (director == null || destination.Length < width * height)
+        if (director == null || width < 1 || height < 1 || destination.Length != width * height)
             return;
         if (!director.PromptVisible && !director.CombatPaused)
             return;
@@ -37,7 +39,8 @@ internal static class RunePuzzleOverlay
     public static void DrawPresented(int[] destination, int width, int height, Game game)
     {
         var director = game?.RuneChests;
-        if (director == null || destination == null || destination.Length < width * height)
+        if (director == null || destination == null || width < 1 || height < 1 ||
+            destination.Length != width * height)
             return;
         if (!director.PromptVisible && !director.CombatPaused)
             return;
@@ -47,7 +50,7 @@ internal static class RunePuzzleOverlay
         {
             using var bitmap = new SKBitmap();
             bitmap.InstallPixels(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Unpremul),
-                handle.AddrOfPinnedObject(), width * 4);
+                handle.AddrOfPinnedObject(), RowBytes(width));
             using var canvas = new SKCanvas(bitmap);
             if (director.PromptVisible)
                 DrawHdPrompt(canvas, width, height, game, director);
