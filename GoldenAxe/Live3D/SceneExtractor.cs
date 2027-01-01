@@ -113,6 +113,11 @@ internal static class SceneExtractor
                 Live3DThrowPose.IsOverheadHold(actor)));
         }
         CastleRescue.AppendCaptives(game, snapshot);
+        if (game.RuneChests?.Chest is { } chest)
+        {
+            snapshot.Chest = new RuneChestSnapshot(
+                chest.X, chest.Z, game.Ground(chest.X, chest.Z), chest.Solved, chest.Birthday, game.TickCount);
+        }
         return snapshot;
     }
 }

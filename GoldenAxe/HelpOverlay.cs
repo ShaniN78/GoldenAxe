@@ -48,6 +48,7 @@ internal sealed class HelpOverlay
         body.Children.Add(Heading("Co-op & system"));
         body.Children.Add(Line("F12  -  Toggle friendly fire (ON by default, arcade-authentic)"));
         body.Children.Add(Line("Esc or Pause  -  Pause or resume     Esc  -  Back from difficulty, or return from hero selection to the title"));
+        body.Children.Add(Line("Rune chests  -  Stand close and press Attack or Jump. Esc or Magic closes the puzzle."));
         body.Children.Add(Line("F9  -  Load the saved area"));
         body.Children.Add(Line("Gamepad 1  -  Player 1     Gamepad 2  -  Player 2     One pad stays on Player 1"));
         body.Children.Add(Line("USB / Bluetooth gamepad  -  D-pad or left stick move; X attack; Y jump; B magic; LB + jump dismount; Start pause/join; Back title"));

@@ -86,7 +86,7 @@ internal sealed class Live3DPresenter : IDisposable
             paths.AddRange(Stage3Environment3D.ModelPaths());
             paths.AddRange([Stage1CliffRocks.WallModel, Stage1CliffRocks.EndModel,
                 Stage1Environment3D.PotionModel, Stage1Environment3D.FoodModel, CampScene3D.CampfireModel,
-                Menu3DRenderer.EmblemPath]);
+                RunePuzzleDirector.ModelPath, Menu3DRenderer.EmblemPath]);
             foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 if (token.IsCancellationRequested) return;
@@ -144,6 +144,7 @@ internal sealed class Live3DPresenter : IDisposable
         m_models.TryLoad(Stage1Environment3D.PotionModel);
         m_models.TryLoad(Stage1Environment3D.FoodModel);
         m_models.TryLoad(CampScene3D.CampfireModel);
+        m_models.TryLoad(RunePuzzleDirector.ModelPath);
         m_decoded = m_models.Loaded.Count(m => m.Skinned);
         Available = true;
         Hosted = host != null;
@@ -190,7 +191,7 @@ internal sealed class Live3DPresenter : IDisposable
             {
                 m_world.Prepare(classic, log, Lighting, game);
                 // Confirm coverage on the first frame of each new cast before bypassing readback.
-                if (framebuffer.HasValue && !DebugOverlay && VerifiedCast())
+                if (framebuffer.HasValue && !DebugOverlay && VerifiedCast() && game.RuneChests?.NeedsPresentedOverlay != true)
                     m_output = framebuffer;
             }
             m_renderer.SkipReadback = m_output.HasValue;
@@ -200,6 +201,8 @@ internal sealed class Live3DPresenter : IDisposable
         if (!RenderActors(game)) return false;
         if (DirectFrame) return true;
         Compose(classic, log, game, destination);
+        RunePuzzleOverlay.DrawPresented(destination, m_width > 0 ? m_width : GlDevice.Width,
+            m_height > 0 ? m_height : GlDevice.Height, game);
         return true;
     }
 
@@ -290,6 +293,7 @@ internal sealed class Live3DPresenter : IDisposable
             m_device.ReadBgra(m_livePixels);
         }
         Compose(classic, log, game, destination);
+        RunePuzzleOverlay.DrawPresented(destination, GlDevice.Width, GlDevice.Height, game);
     }
 
     private void Compose(ReadOnlySpan<int> classic, HdDrawLog log, Game game, Span<int> destination)
