@@ -47,6 +47,64 @@ public class CaptureRunePuzzleProofTests
         Assert.That(File.Exists("/opt/cursor/artifacts/puzzle_happy_birthday_ido.png"), Is.True);
     }
 
+    [Test]
+    public void CaptureSmallClosedAndOpenedStage1Frames()
+    {
+        Live3DCameraTuner.Reset();
+        Stage1Environment3D.Enabled = true;
+        Directory.CreateDirectory("/opt/cursor/artifacts");
+
+        var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
+        var game = new Game(data);
+        var chest = game.RuneChests.Chest;
+        game.Hero.X = chest.X - 20;
+        game.Hero.Z = chest.Z + 8;
+        game.Hero.Y = game.Ground(game.Hero.X, game.Hero.Z);
+        game.Hero.Facing = 1;
+        game.Hero.SetState(FighterState.Idle, game.Hero.Moves.Idle);
+        for (var i = 0; i < 28; i++)
+            game.Tick(default);
+        SavePresent(data, game, "/opt/cursor/artifacts/chest_small_closed_stage1.png", overlay: false);
+
+        game.Hero.X = chest.X;
+        game.Hero.Z = chest.Z + 6;
+        game.Hero.Y = game.Ground(game.Hero.X, game.Hero.Z);
+        game.Tick(new GameInput(Attack: true));
+        game.Tick(default);
+        Assert.That(game.PuzzleOverlayOpen, Is.True);
+        var solution = LightsOutPuzzle.ShortestSolution(game.RuneChests.LightsOut.Lit);
+        foreach (var tile in solution)
+        {
+            while (game.RuneChests.LightsOut.Cursor % 3 != tile % 3)
+            {
+                game.Tick(new GameInput(X: Math.Sign(tile % 3 - game.RuneChests.LightsOut.Cursor % 3)));
+                game.Tick(default);
+            }
+            while (game.RuneChests.LightsOut.Cursor / 3 != tile / 3)
+            {
+                game.Tick(new GameInput(Z: Math.Sign(tile / 3 - game.RuneChests.LightsOut.Cursor / 3)));
+                game.Tick(default);
+            }
+            game.Tick(new GameInput(Attack: true));
+            game.Tick(default);
+        }
+        Assert.That(game.RuneChests.Chest.Solved, Is.True);
+        for (var i = 0; i < RunePuzzleDirector.OpenDurationTicks + 8; i++)
+            game.Tick(default);
+        Assert.That(game.RuneChests.LidPhase, Is.EqualTo(RuneChestLidPhase.Opened));
+        game.Hero.X = chest.X - 20;
+        game.Hero.Z = chest.Z + 8;
+        game.Hero.Y = game.Ground(game.Hero.X, game.Hero.Z);
+        game.Hero.Facing = 1;
+        game.Hero.SetState(FighterState.Idle, game.Hero.Moves.Idle);
+        for (var i = 0; i < 8; i++)
+            game.Tick(default);
+        SavePresent(data, game, "/opt/cursor/artifacts/chest_small_opened_stage1.png", overlay: false);
+
+        Assert.That(File.Exists("/opt/cursor/artifacts/chest_small_closed_stage1.png"), Is.True);
+        Assert.That(File.Exists("/opt/cursor/artifacts/chest_small_opened_stage1.png"), Is.True);
+    }
+
     private static (ArcadeData data, Game game) ApproachChest(int area)
     {
         var data = new ArcadeData(ArcadeData.AssetDirectory, area);

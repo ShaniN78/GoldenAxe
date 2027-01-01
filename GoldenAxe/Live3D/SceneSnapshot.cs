@@ -39,7 +39,8 @@ internal sealed class SceneSnapshot
 }
 
 internal readonly record struct RuneChestSnapshot(
-    double X, double Z, double Ground, bool Solved, bool Birthday, int Tick);
+    double X, double Z, double Ground, bool Solved, bool Birthday, int Tick,
+    string Clip, float ClipTime, int OpenTicks, bool Burst);
 
 internal readonly record struct PickupSnapshot(
     int Id, ActorKind Kind, double X, double Z, double Y, double Ground, double DrawY);

@@ -116,7 +116,9 @@ internal static class SceneExtractor
         if (game.RuneChests?.Chest is { } chest)
         {
             snapshot.Chest = new RuneChestSnapshot(
-                chest.X, chest.Z, game.Ground(chest.X, chest.Z), chest.Solved, chest.Birthday, game.TickCount);
+                chest.X, chest.Z, game.Ground(chest.X, chest.Z), chest.Solved, chest.Birthday, game.TickCount,
+                game.RuneChests.LidClip, game.RuneChests.LidClipTime, game.RuneChests.OpenTicks,
+                game.RuneChests.LidBurstActive);
         }
         return snapshot;
     }
