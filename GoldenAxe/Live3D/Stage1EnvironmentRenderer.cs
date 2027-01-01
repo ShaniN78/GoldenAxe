@@ -26,6 +26,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
     private readonly HashSet<int> m_drawnPickups = [];
     private readonly HashSet<int> m_drawnCampfires = [];
     private readonly Dictionary<GltfModel, (float MinY, float MaxY)> m_pickupBounds = [];
+    private readonly Dictionary<GltfModel, (float MinY, float MaxY)> m_chestBounds = [];
     private readonly Dictionary<GltfModel, (float MinX, float MaxX, float MinY, float MaxY, float MinZ, float MaxZ)> m_campfireBounds = [];
     private int m_visibleCount;
     private double m_progress;
@@ -163,7 +164,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
     {
         m_drawnPickups.Clear();
         m_drawnCampfires.Clear();
-        if (snapshot.Pickups.Count == 0 && snapshot.Campfires.Count == 0)
+        if (snapshot.Pickups.Count == 0 && snapshot.Campfires.Count == 0 && snapshot.Chest == null)
             return;
         var gl = m_device.Gl;
         gl.UseProgram(m_program);
@@ -177,6 +178,8 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             DrawPickup(gl, pickup);
         foreach (var fire in snapshot.Campfires)
             DrawCampfire(gl, fire, snapshot.TickCount);
+        if (snapshot.Chest is { } chest)
+            DrawRuneChest(gl, chest);
     }
 
     internal bool CanDrawPickup(ActorKind kind)
@@ -412,6 +415,59 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         gl.Uniform1(m_locs.ClipEnable, 0f);
         gl.Uniform1(m_locs.Yaw, 0f);
         return true;
+    }
+
+    internal bool CanDrawRuneChest()
+    {
+        if (!m_models.IsLoaded(RunePuzzleDirector.ModelPath) && m_models.TryLoad(RunePuzzleDirector.ModelPath) == null)
+            return false;
+        foreach (var primitive in m_models.TryLoad(RunePuzzleDirector.ModelPath).Primitives)
+            if (!primitive.AlphaBlend && primitive.Indices.Length >= 3)
+                return true;
+        return false;
+    }
+
+    private void DrawRuneChest(GL gl, RuneChestSnapshot chest)
+    {
+        var model = m_models.TryLoad(RunePuzzleDirector.ModelPath);
+        if (model == null)
+            return;
+        if (!m_chestBounds.TryGetValue(model, out var bounds))
+        {
+            MeshBounds(model, out var min, out var max);
+            m_chestBounds[model] = bounds = (min, max);
+        }
+        var (minY, maxY) = bounds;
+        var meshHeight = Math.Max(0.05f, maxY - minY);
+        var scale = RunePuzzleDirector.HeightArcade / meshHeight;
+        var sitY = chest.Ground > 3840 && chest.Ground < 5248 ? chest.Ground : Stage1Environment3D.FloorY;
+        var originY = (float)(sitY - Stage1Environment3D.PickupDepthBias) + minY * scale;
+        var pulse = chest.Solved ? 0.18f : 0.55f + 0.25f * MathF.Sin(chest.Tick * 0.12f);
+        if (chest.Birthday && !chest.Solved)
+            pulse += 0.2f;
+        gl.Uniform1(m_locs.Cliff, 0f);
+        gl.Uniform1(m_locs.Backdrop, 0f);
+        gl.Uniform1(m_locs.ArcadeFloor, 0f);
+        gl.Uniform1(m_locs.Yaw, 0.35f);
+        gl.Uniform1(m_locs.ClipEnable, 0f);
+        gl.Uniform3(m_locs.Instance, (float)chest.X, (float)chest.Z, originY);
+        gl.Uniform1(m_locs.Scale, scale);
+        gl.Uniform1(m_locs.ScaleZ, 1f);
+        foreach (var primitive in model.Primitives)
+        {
+            if (primitive.AlphaBlend || primitive.Indices.Length < 3)
+                continue;
+            BindMaterial(gl, primitive);
+            gl.Uniform1(m_locs.HasEmissive, 1f);
+            gl.Uniform3(m_locs.EmissiveFactor, 0.18f * pulse, 0.12f * pulse, 0.03f * pulse);
+            gl.Uniform1(m_locs.EmissiveStrength, chest.Solved ? 0.12f : 0.35f);
+            var mesh = Mesh(gl, primitive);
+            gl.BindVertexArray(mesh.Vao);
+            unsafe
+            {
+                gl.DrawElements(PrimitiveType.Triangles, (uint)mesh.IndexCount, DrawElementsType.UnsignedInt, null);
+            }
+        }
     }
 
     private void DrawPickup(GL gl, PickupSnapshot actor)

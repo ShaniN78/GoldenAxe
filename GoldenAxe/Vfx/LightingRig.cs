@@ -105,6 +105,8 @@ internal sealed class LightingRig
             }
         }
 
+        CollectRuneChestLight(game);
+
         if (game.MagicTick >= 0)
         {
             MagicColor(game.MagicCharacter.MagicKey, out var r, out var g, out var b);
@@ -121,6 +123,25 @@ internal sealed class LightingRig
                 Kind = PointLightKind.Magic
             });
         }
+    }
+
+    private void CollectRuneChestLight(Game game)
+    {
+        if (game?.RuneChests?.Chest is not { } chest)
+            return;
+        var pulse = chest.Solved ? 0.28f : 0.75f + 0.25f * MathF.Sin(game.TickCount * 0.12f);
+        if (chest.Birthday && !chest.Solved)
+            pulse += 0.35f;
+        TryAdd(new PointLight
+        {
+            X = (float)chest.X,
+            Y = (float)(game.Ground(chest.X, chest.Z) - 18),
+            Z = (float)chest.Z,
+            R = 1f, G = 0.82f, B = 0.38f,
+            Radius = chest.Birthday ? 92f : 70f,
+            Intensity = pulse,
+            Kind = PointLightKind.Magic
+        });
     }
 
     public void Shade(float nx, float ny, float nz, float wx, float wy, float wz,
