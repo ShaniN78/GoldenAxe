@@ -156,7 +156,7 @@ internal sealed partial class Game
         FriendlyFire = CoopSettings.FriendlyFire;
     }
 
-    private void SyncPlayer1Resources()
+    internal void SyncPlayer1Resources()
     {
         Player1.Lives = Lives;
         Player1.Potions = Potions;

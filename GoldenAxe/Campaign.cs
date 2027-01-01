@@ -170,8 +170,13 @@ internal sealed class Campaign : IDisposable
     {
         if (m_keyboard.TakePausePress() && CanPause)
         {
-            m_pause.Toggle(m_game, m_map != null);
-            m_audio?.SetPaused(m_pause.Paused);
+            if (m_game?.PuzzleOverlayOpen == true)
+                m_game.RuneChests.CloseFromEscape();
+            else
+            {
+                m_pause.Toggle(m_game, m_map != null);
+                m_audio?.SetPaused(m_pause.Paused);
+            }
             m_keyboard.Read();
         }
         if (m_pause.Paused)

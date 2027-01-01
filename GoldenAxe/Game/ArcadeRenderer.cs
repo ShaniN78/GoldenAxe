@@ -469,6 +469,7 @@ internal sealed class ArcadeRenderer
             Text(screen, message, (ArcadeData.Width - message.Length * 8) / 2, 96);
             screen.EndTranslucentSprite();
         }
+        RunePuzzleOverlay.DrawClassic(screen, game, m_data, this);
         HdLog?.FinishHudMask(screen);
         // Apply the approved contrast after lighting, translucency, screen shake and HUD composition.
         screen.OutputColorCurve = s_outputColorCurve;

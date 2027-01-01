@@ -429,6 +429,7 @@ internal sealed class GameWindow : Window
         else if (m_display.UseHd)
         {
             m_hd.Present(m_frame, ArcadeData.Width, ArcadeData.Height, m_hdLog, m_hdFrame);
+            RunePuzzleOverlay.DrawPresented(m_hdFrame, GlDevice.Width, GlDevice.Height, game);
             ShowHd(game, vfx);
         }
         else

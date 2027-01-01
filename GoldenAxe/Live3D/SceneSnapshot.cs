@@ -35,7 +35,11 @@ internal sealed class SceneSnapshot
     public List<ActorSnapshot> Actors { get; } = [];
     public List<PickupSnapshot> Pickups { get; } = [];
     public List<CampfireSnapshot> Campfires { get; } = [];
+    public RuneChestSnapshot? Chest { get; set; }
 }
+
+internal readonly record struct RuneChestSnapshot(
+    double X, double Z, double Ground, bool Solved, bool Birthday, int Tick);
 
 internal readonly record struct PickupSnapshot(
     int Id, ActorKind Kind, double X, double Z, double Y, double Ground, double DrawY);

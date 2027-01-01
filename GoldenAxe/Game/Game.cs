@@ -158,6 +158,8 @@ internal sealed partial class Game
     public bool Complete { get; private set; }
     public CampRound Camp { get; private set; }
     public bool IsCamp => Camp != null;
+    internal RunePuzzleDirector RuneChests { get; private set; }
+    public bool PuzzleOverlayOpen => RuneChests?.CombatPaused == true;
     internal int BottomFeetLimit => IsCamp ? 196 : ArcadeData.Height - 2;
     public bool GameOver { get; private set; }
     internal Action<ArcadeSound, float> PlaySound { get; set; }
@@ -229,6 +231,7 @@ internal sealed partial class Game
             Complete = true;
             StartCamp();
         }
+        RuneChests = new RunePuzzleDirector(this);
     }
 
 
@@ -263,6 +266,7 @@ internal sealed partial class Game
         var bedsidePotions = Difficulty == Difficulty.Easy ? 0 : Potions <= 1 ? Potions : m_random.Next(1, Math.Min(3, Potions) + 1);
         Potions -= bedsidePotions;
         Camp = new CampRound(this, m_data, bedsidePotions);
+        RuneChests = new RunePuzzleDirector(this);
         Complete = false;
         TickCount = 0;
         GoVisible = false;
@@ -341,6 +345,18 @@ internal sealed partial class Game
     {
         m_coop = input;
         HandleCoopRequests();
+        if (RuneChests?.CombatPaused == true)
+        {
+            RuneChests.TickOverlay(input);
+            ViewCamera.Tick(this, m_data);
+            return;
+        }
+        RuneChests?.TickWorld(input);
+        if (RuneChests?.CombatPaused == true)
+        {
+            ViewCamera.Tick(this, m_data);
+            return;
+        }
         TickSimulation(input.Player1);
         if (AreaIndex == TurtleVillageSurf.Area && !IsCamp && Progress >= TurtleVillageSurf.StartProgress)
             m_surfStartTick ??= TickCount;

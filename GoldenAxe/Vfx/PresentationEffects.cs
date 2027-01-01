@@ -153,6 +153,49 @@ internal sealed class PresentationEffects
         SpawnAirstrike(game);
 
         SpawnAmbient(game);
+        SpawnRuneChest(game);
+    }
+
+    private void SpawnRuneChest(Game game)
+    {
+        if (game.RuneChests?.Chest is not { } chest)
+            return;
+        var screen = game.ProjectView(chest.X, chest.Z, game.Ground(chest.X, chest.Z));
+        var hx = (float)screen.X * HdAssetKeys.Scale;
+        var hy = (float)screen.Y * HdAssetKeys.Scale;
+        if (!chest.Solved && game.TickCount % 6 == 0)
+        {
+            var count = chest.Birthday ? 3 : 1;
+            for (var i = 0; i < count; i++)
+            {
+                m_pool.TrySpawn(new Particle
+                {
+                    X = hx + i * 4 - 4,
+                    Y = hy - 12,
+                    Vx = 0, Vy = -18,
+                    Life = 0.45f, MaxLife = 0.45f, Size = 2.2f,
+                    R = 255, G = 206, B = 84,
+                    Kind = ParticleKind.Mote, Additive = true
+                });
+            }
+        }
+        if (game.RuneChests.BirthdayVisible && game.RuneChests.CelebrateTick % 2 == 0)
+        {
+            for (var i = 0; i < 8; i++)
+            {
+                var seed = Hash(game.RuneChests.CelebrateTick, i + 40);
+                m_pool.TrySpawn(new Particle
+                {
+                    X = hx + (seed % 180) - 90,
+                    Y = hy - 80 - seed % 40,
+                    Vx = (seed >> 5) % 40 - 20,
+                    Vy = -20 - (seed >> 9) % 50,
+                    Life = 0.9f, MaxLife = 0.9f, Size = 2.4f,
+                    R = 255, G = (byte)(180 + seed % 60), B = 70,
+                    Kind = ParticleKind.Sparkle, Additive = true
+                });
+            }
+        }
     }
 
     private void SpawnPickup(ActorKind kind, float x, float y)
