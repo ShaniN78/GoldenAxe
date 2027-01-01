@@ -89,6 +89,7 @@ internal sealed class GltfModelCache
                 var height = m_catalog.HeightFor(relative);
                 if (height > 0 && model.Height > 0.01f)
                     model.Scale = height / model.Height;
+                ArcadeFloorMaps.ApplyGroundOverride(model);
                 m_models[relative] = model;
                 return model;
             }

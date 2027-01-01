@@ -76,6 +76,12 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
                 return false;
             m_cliffTop = UploadMesh(m_device.Gl, Stage1CliffMesh.Top);
             m_cliffFaces = UploadMesh(m_device.Gl, Stage1CliffMesh.Faces);
+            m_textures.Get(ArcadeFloorMaps.BridgeAlbedo, true);
+            m_textures.Get(ArcadeFloorMaps.BridgeNormal, false);
+            m_textures.Get(ArcadeFloorMaps.BridgeRoughness, false);
+            m_textures.Get(ArcadeFloorMaps.CliffAlbedo, true);
+            m_textures.Get(ArcadeFloorMaps.CliffNormal, false);
+            m_textures.Get(ArcadeFloorMaps.CliffRoughness, false);
             m_loaded = true;
         }
         m_progress = 4096.0 - snapshot.CameraX - 7.0;
@@ -111,6 +117,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         gl.Uniform1(m_locs.CliffBias, 0f);
         gl.Uniform1(m_locs.Yaw, 0f);
         gl.Uniform1(m_locs.ClipEnable, 0f);
+        gl.Uniform1(m_locs.ArcadeFloor, 0f);
         gl.Uniform1(m_locs.FloorY, WorldFloorY);
         gl.Uniform1(m_locs.CampFlatten, 0f);
         if (blendPass)
@@ -205,7 +212,9 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         if (model == null)
             return;
         gl.Uniform1(m_locs.Yaw, Stage1Environment3D.PropYaw(instance));
+        var ground = instance.Kind is Stage1PropKind.WildernessGround or Stage1PropKind.VillageGround or Stage1PropKind.Ledge;
         gl.Uniform1(m_locs.Backdrop, instance.Kind is Stage1PropKind.WildernessGround or Stage1PropKind.VillageGround ? 1f : 0f);
+        gl.Uniform1(m_locs.ArcadeFloor, ground && ArcadeFloorMaps.Stage1Ready ? 1f : 0f);
         gl.Uniform3(m_locs.Instance, instance.X, instance.Z, instance.Y);
         gl.Uniform1(m_locs.Scale, Stage1Environment3D.ArcadeUnitsPerMeter * instance.Scale);
         gl.Uniform1(m_locs.ScaleZ, instance.ScaleZ);
@@ -221,6 +230,26 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
                 gl.DrawElements(PrimitiveType.Triangles, (uint)mesh.IndexCount, DrawElementsType.UnsignedInt, null);
             }
         }
+        gl.Uniform1(m_locs.ArcadeFloor, 0f);
+    }
+
+    private void BindFloorMaps(GL gl, GltfTexture albedo, GltfTexture normal, GltfTexture roughness)
+    {
+        gl.Uniform1(m_locs.HasTexture, 1f);
+        gl.Uniform1(m_locs.NormalScale, 0.85f);
+        gl.Uniform1(m_locs.MetallicFactor, 0f);
+        gl.Uniform1(m_locs.RoughnessFactor, 1f);
+        gl.Uniform1(m_locs.HasEmissive, 0f);
+        gl.Uniform1(m_locs.ArcadeFloor, 1f);
+        gl.ActiveTexture(TextureUnit.Texture0);
+        gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(albedo, true));
+        gl.Uniform1(m_locs.Albedo, 0);
+        gl.ActiveTexture(TextureUnit.Texture1);
+        gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(normal, false));
+        gl.Uniform1(m_locs.NormalMap, 1);
+        gl.ActiveTexture(TextureUnit.Texture2);
+        gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(roughness, false));
+        gl.Uniform1(m_locs.MetalRough, 2);
     }
 
     private void BindMaterial(GL gl, GltfPrimitive primitive)
@@ -307,7 +336,9 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         gl.Uniform1(m_locs.ScaleZ, 1f);
         if (m_cliffTop.IndexCount > 0)
         {
-            if (topMat != null)
+            if (ArcadeFloorMaps.Stage1Ready)
+                BindFloorMaps(gl, ArcadeFloorMaps.BridgeAlbedo, ArcadeFloorMaps.BridgeNormal, ArcadeFloorMaps.BridgeRoughness);
+            else if (topMat != null)
                 BindMaterial(gl, topMat);
             gl.Uniform4(m_locs.BaseColor, 1.05f, 1.00f, 0.92f, 1f);
             gl.BindVertexArray(m_cliffTop.Vao);
@@ -317,6 +348,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             }
         }
         gl.Uniform1(m_locs.Cliff, 0f);
+        gl.Uniform1(m_locs.ArcadeFloor, 0f);
         var drewRocks = DrawCliffRocks(gl);
         if (m_cliffFaces.IndexCount > 0)
         {
@@ -324,9 +356,11 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             gl.Uniform1(m_locs.Yaw, 0f);
             gl.Uniform1(m_locs.ClipEnable, 0f);
             gl.Uniform1(m_locs.CliffBias, drewRocks ? -4f : 0f);
-            if (faceMat != null)
+            if (ArcadeFloorMaps.Stage1Ready)
+                BindFloorMaps(gl, ArcadeFloorMaps.CliffAlbedo, ArcadeFloorMaps.CliffNormal, ArcadeFloorMaps.CliffRoughness);
+            else if (faceMat != null)
                 BindMaterial(gl, faceMat);
-            gl.Uniform1(m_locs.HasTexture, faceMat != null ? 1f : 0f);
+            gl.Uniform1(m_locs.HasTexture, ArcadeFloorMaps.Stage1Ready || faceMat != null ? 1f : 0f);
             gl.Uniform4(m_locs.BaseColor, drewRocks ? 0.42f : 0.62f, drewRocks ? 0.36f : 0.58f, drewRocks ? 0.30f : 0.52f, 1f);
             gl.BindVertexArray(m_cliffFaces.Vao);
             unsafe
@@ -338,6 +372,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         }
         gl.Uniform1(m_locs.Yaw, 0f);
         gl.Uniform1(m_locs.ClipEnable, 0f);
+        gl.Uniform1(m_locs.ArcadeFloor, 0f);
         gl.Uniform4(m_locs.BaseColor, 1f, 1f, 1f, 1f);
     }
 
@@ -641,7 +676,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         public readonly int Instance, Scale, ScaleZ, Camera, Shake, Cliff, CliffBias, Yaw, ClipEnable, ClipXz, FloorY, CampFlatten;
         public readonly int BaseColor, HasTexture, NormalScale, MetallicFactor, RoughnessFactor;
         public readonly int EmissiveFactor, EmissiveStrength, HasEmissive, HasEmissiveMap, AlphaBlend;
-        public readonly int Albedo, NormalMap, MetalRough, ShadowMap, HasShadow, EmissiveMap;
+        public readonly int Albedo, NormalMap, MetalRough, ShadowMap, HasShadow, EmissiveMap, ArcadeFloor;
         public readonly int SunDir, SunColor, Ambient, RimColor, RimStrength, PointCount;
 
         private EnvLocs(GL gl, uint program)
@@ -678,6 +713,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             ShadowMap = gl.GetUniformLocation(program, "uShadowMap");
             HasShadow = gl.GetUniformLocation(program, "uHasShadow");
             EmissiveMap = gl.GetUniformLocation(program, "uEmissiveMap");
+            ArcadeFloor = gl.GetUniformLocation(program, "uArcadeFloor");
             SunDir = gl.GetUniformLocation(program, "uSunDir");
             SunColor = gl.GetUniformLocation(program, "uSunColor");
             Ambient = gl.GetUniformLocation(program, "uAmbient");

@@ -101,16 +101,31 @@ internal static class Stage1CliffMesh
         float nx, float ny, float nz)
     {
         var baseIndex = (uint)(positions.Count / 3);
-        void Vert(float x, float y, float z, float u, float v)
+        const float uvScale = ArcadeFloorMaps.WorldTile;
+        void Vert(float x, float y, float z)
         {
             positions.Add(x); positions.Add(y); positions.Add(z);
             normals.Add(nx); normals.Add(ny); normals.Add(nz);
-            uvs.Add(u); uvs.Add(v);
+            if (MathF.Abs(ny) > 0.5f)
+            {
+                uvs.Add((x - 4096f) / uvScale);
+                uvs.Add((z - 3968f) / uvScale);
+            }
+            else if (MathF.Abs(nx) > 0.5f)
+            {
+                uvs.Add((z - 3968f) / uvScale);
+                uvs.Add(y / uvScale);
+            }
+            else
+            {
+                uvs.Add((x - 4096f) / uvScale);
+                uvs.Add(y / uvScale);
+            }
         }
-        Vert(x0, y0, z0, 0, 1);
-        Vert(x1, y1, z1, 1, 1);
-        Vert(x2, y2, z2, 1, 0);
-        Vert(x3, y3, z3, 0, 0);
+        Vert(x0, y0, z0);
+        Vert(x1, y1, z1);
+        Vert(x2, y2, z2);
+        Vert(x3, y3, z3);
         indices.Add(baseIndex);
         indices.Add(baseIndex + 1);
         indices.Add(baseIndex + 2);

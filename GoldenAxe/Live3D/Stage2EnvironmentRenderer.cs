@@ -140,6 +140,7 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
         gl.Uniform1(m_locs.CliffBias, 0f);
         gl.Uniform1(m_locs.Yaw, 0f);
         gl.Uniform1(m_locs.ClipEnable, 0f);
+        gl.Uniform1(m_locs.ArcadeFloor, 0f);
         gl.Uniform1(m_locs.FloorY, Stage2Environment3D.FloorY);
         gl.Uniform1(m_locs.CampFlatten, 0f);
         gl.Disable(EnableCap.Blend);
@@ -150,7 +151,7 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
             DrawTerrain(gl);
             DrawWater(gl, snapshot);
             DrawCliffProps(gl);
-            DrawTextured(gl, m_barnacles, Stage2TerrainTextures.LedgeAlbedo, Stage2TerrainTextures.LedgeNormal, 1f, 1f, 1f);
+            DrawTextured(gl, m_barnacles, Stage2TerrainTextures.LedgeAlbedo, Stage2TerrainTextures.LedgeNormal, Stage2TerrainTextures.LedgeRoughness, 1f, 1f, 1f);
         }
 
         for (var i = 0; i < m_visibleCount; i++)
@@ -163,21 +164,21 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
 
     private void DrawTerrain(GL gl)
     {
-        DrawTextured(gl, m_plateau, Stage2TerrainTextures.PlateauAlbedo, Stage2TerrainTextures.PlateauNormal, 1f, 1f, 1f);
-        DrawTextured(gl, m_scenic, Stage2TerrainTextures.PlateauAlbedo, Stage2TerrainTextures.PlateauNormal, 0.96f, 0.94f, 0.90f);
-        DrawTextured(gl, m_village, Stage2TerrainTextures.VillageAlbedo, Stage2TerrainTextures.VillageNormal, 1f, 1f, 1f);
-        DrawTextured(gl, m_earth, Stage2TerrainTextures.VillageAlbedo, Stage2TerrainTextures.VillageNormal, 0.96f, 0.90f, 0.78f);
-        DrawTextured(gl, m_paving, Stage2TerrainTextures.LedgeAlbedo, Stage2TerrainTextures.LedgeNormal, 1f, 1f, 1f);
-        DrawTextured(gl, m_shell, Stage2TerrainTextures.ShellAlbedo, Stage2TerrainTextures.ShellNormal, 1f, 1f, 1f);
-        DrawTextured(gl, m_rim, Stage2TerrainTextures.ShellAlbedo, Stage2TerrainTextures.ShellNormal, 1.02f, 1.02f, 1.00f);
-        DrawTextured(gl, m_ledge, Stage2TerrainTextures.LedgeAlbedo, Stage2TerrainTextures.LedgeNormal, 1f, 1f, 1f);
-        DrawTextured(gl, m_cliff, Stage2TerrainTextures.CliffAlbedo, Stage2TerrainTextures.CliffNormal, 1f, 1f, 1f);
-        DrawTextured(gl, m_diagCliff, Stage2TerrainTextures.CliffAlbedo, Stage2TerrainTextures.CliffNormal, 1f, 0.98f, 0.94f);
-        DrawTextured(gl, m_step, Stage2TerrainTextures.CliffAlbedo, Stage2TerrainTextures.CliffNormal, 1.02f, 0.98f, 0.92f);
-        DrawTextured(gl, m_lower, Stage2TerrainTextures.LowerShellAlbedo, Stage2TerrainTextures.LowerShellNormal, 1f, 1f, 1f);
+        DrawTextured(gl, m_plateau, Stage2TerrainTextures.PlateauAlbedo, Stage2TerrainTextures.PlateauNormal, Stage2TerrainTextures.PlateauRoughness, 1f, 1f, 1f);
+        DrawTextured(gl, m_scenic, Stage2TerrainTextures.PlateauAlbedo, Stage2TerrainTextures.PlateauNormal, Stage2TerrainTextures.PlateauRoughness, 0.96f, 0.94f, 0.90f);
+        DrawTextured(gl, m_village, Stage2TerrainTextures.VillageAlbedo, Stage2TerrainTextures.VillageNormal, Stage2TerrainTextures.VillageRoughness, 1f, 1f, 1f);
+        DrawTextured(gl, m_earth, Stage2TerrainTextures.VillageAlbedo, Stage2TerrainTextures.VillageNormal, Stage2TerrainTextures.VillageRoughness, 0.96f, 0.90f, 0.78f);
+        DrawTextured(gl, m_paving, Stage2TerrainTextures.LedgeAlbedo, Stage2TerrainTextures.LedgeNormal, Stage2TerrainTextures.LedgeRoughness, 1f, 1f, 1f);
+        DrawTextured(gl, m_shell, Stage2TerrainTextures.ShellAlbedo, Stage2TerrainTextures.ShellNormal, Stage2TerrainTextures.ShellRoughness, 1f, 1f, 1f);
+        DrawTextured(gl, m_rim, Stage2TerrainTextures.RimAlbedo, Stage2TerrainTextures.RimNormal, Stage2TerrainTextures.RimRoughness, 1.02f, 1.02f, 1.00f);
+        DrawTextured(gl, m_ledge, Stage2TerrainTextures.LedgeAlbedo, Stage2TerrainTextures.LedgeNormal, Stage2TerrainTextures.LedgeRoughness, 1f, 1f, 1f);
+        DrawTextured(gl, m_cliff, Stage2TerrainTextures.CliffAlbedo, Stage2TerrainTextures.CliffNormal, Stage2TerrainTextures.CliffRoughness, 1f, 1f, 1f);
+        DrawTextured(gl, m_diagCliff, Stage2TerrainTextures.CliffAlbedo, Stage2TerrainTextures.CliffNormal, Stage2TerrainTextures.CliffRoughness, 1f, 0.98f, 0.94f);
+        DrawTextured(gl, m_step, Stage2TerrainTextures.CliffAlbedo, Stage2TerrainTextures.CliffNormal, Stage2TerrainTextures.CliffRoughness, 1.02f, 0.98f, 0.92f);
+        DrawTextured(gl, m_lower, Stage2TerrainTextures.LowerShellAlbedo, Stage2TerrainTextures.LowerShellNormal, Stage2TerrainTextures.LowerShellRoughness, 1f, 1f, 1f);
     }
 
-    private void DrawTextured(GL gl, GpuMesh mesh, GltfTexture albedo, GltfTexture normal, float r, float g, float b)
+    private void DrawTextured(GL gl, GpuMesh mesh, GltfTexture albedo, GltfTexture normal, GltfTexture roughness, float r, float g, float b)
     {
         if (mesh.IndexCount <= 0)
             return;
@@ -190,10 +191,11 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
         gl.Uniform1(m_locs.ScaleZ, 1f);
         gl.Uniform1(m_locs.HasTexture, 1f);
         gl.Uniform1(m_locs.HasEmissive, 0f);
+        gl.Uniform1(m_locs.ArcadeFloor, 1f);
         gl.Uniform4(m_locs.BaseColor, r, g, b, 1f);
-        gl.Uniform1(m_locs.NormalScale, 1.15f);
-        gl.Uniform1(m_locs.MetallicFactor, 0.04f);
-        gl.Uniform1(m_locs.RoughnessFactor, 0.82f);
+        gl.Uniform1(m_locs.NormalScale, 0.85f);
+        gl.Uniform1(m_locs.MetallicFactor, 0f);
+        gl.Uniform1(m_locs.RoughnessFactor, 1f);
         gl.ActiveTexture(TextureUnit.Texture0);
         gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(albedo, true));
         gl.Uniform1(m_locs.Albedo, 0);
@@ -201,7 +203,7 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
         gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(normal, false));
         gl.Uniform1(m_locs.NormalMap, 1);
         gl.ActiveTexture(TextureUnit.Texture2);
-        gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(GltfTexture.DefaultMetalRough, false));
+        gl.BindTexture(TextureTarget.Texture2D, m_textures.Get(roughness, false));
         gl.Uniform1(m_locs.MetalRough, 2);
         gl.BindVertexArray(mesh.Vao);
         unsafe
@@ -209,6 +211,7 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
             gl.DrawElements(PrimitiveType.Triangles, (uint)mesh.IndexCount, DrawElementsType.UnsignedInt, null);
         }
         gl.Uniform1(m_locs.Cliff, 0f);
+        gl.Uniform1(m_locs.ArcadeFloor, 0f);
         gl.Uniform4(m_locs.BaseColor, 1f, 1f, 1f, 1f);
         gl.Uniform1(m_locs.HasTexture, 0f);
     }
@@ -482,7 +485,7 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
         public readonly int Instance, Scale, ScaleZ, Camera, Shake, Cliff, CliffBias, Yaw, ClipEnable, ClipXz, FloorY, CampFlatten;
         public readonly int BaseColor, HasTexture, NormalScale, MetallicFactor, RoughnessFactor;
         public readonly int EmissiveFactor, EmissiveStrength, HasEmissive, HasEmissiveMap, AlphaBlend;
-        public readonly int Albedo, NormalMap, MetalRough, ShadowMap, HasShadow, EmissiveMap;
+        public readonly int Albedo, NormalMap, MetalRough, ShadowMap, HasShadow, EmissiveMap, ArcadeFloor;
         public readonly int SunDir, SunColor, Ambient, RimColor, RimStrength, PointCount;
 
         private Locs(GL gl, uint program)
@@ -519,6 +522,7 @@ internal sealed class Stage2EnvironmentRenderer : IDisposable
             ShadowMap = gl.GetUniformLocation(program, "uShadowMap");
             HasShadow = gl.GetUniformLocation(program, "uHasShadow");
             EmissiveMap = gl.GetUniformLocation(program, "uEmissiveMap");
+            ArcadeFloor = gl.GetUniformLocation(program, "uArcadeFloor");
             SunDir = gl.GetUniformLocation(program, "uSunDir");
             SunColor = gl.GetUniformLocation(program, "uSunColor");
             Ambient = gl.GetUniformLocation(program, "uAmbient");
