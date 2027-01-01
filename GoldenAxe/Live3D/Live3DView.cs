@@ -49,8 +49,9 @@ internal sealed class Live3DView : OpenGlControlBase
         if (!ContextReady) return;
         var api = m_device.Gl;
         var scale = VisualRoot?.RenderScaling ?? 1;
-        int w = Math.Max(1, (int)Math.Round(Bounds.Width * scale));
-        int h = Math.Max(1, (int)Math.Round(Bounds.Height * scale));
+        var pixels = Live3DSurface.HostPixelSize(Bounds.Width, Bounds.Height, scale);
+        int w = pixels.Width;
+        int h = pixels.Height;
         try
         {
             Dispatcher.UIThread.VerifyAccess();

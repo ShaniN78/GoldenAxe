@@ -202,8 +202,7 @@ internal sealed class Live3DPresenter : IDisposable
         if (!RenderActors(game)) return false;
         if (DirectFrame) return true;
         Compose(classic, log, game, destination);
-        RunePuzzleOverlay.DrawPresented(destination, m_width > 0 ? m_width : GlDevice.Width,
-            m_height > 0 ? m_height : GlDevice.Height, game);
+        RunePuzzleOverlay.DrawPresented(destination, GlDevice.Width, GlDevice.Height, game);
         return true;
     }
 
