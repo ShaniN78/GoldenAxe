@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using Silk.NET.OpenGL;
 
 namespace GoldenAxe;
@@ -17,6 +18,11 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
     private readonly uint m_program;
     private readonly uint m_skyProgram;
     private readonly uint m_skyVao;
+    private readonly uint m_boneUbo;
+    private readonly float[] m_boneFloats = new float[MaxChestBones * 16];
+    private RuneChestAnimator m_chestPose;
+    private GltfModel m_chestModel;
+    private const int MaxChestBones = 8;
     private readonly int[] m_pointPos = new int[LightingRig.MaxPointLights];
     private readonly int[] m_pointColor = new int[LightingRig.MaxPointLights];
     private readonly int[] m_pointRadius = new int[LightingRig.MaxPointLights];
@@ -45,6 +51,15 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         m_skyProgram = device.Compile(device.Header() + SkyVertex, device.Header() + SkyFragment);
         m_skyVao = gl.GenVertexArray();
         m_locs = EnvLocs.Capture(gl, m_program);
+        m_boneUbo = gl.GenBuffer();
+        gl.BindBuffer(BufferTargetARB.UniformBuffer, m_boneUbo);
+        unsafe
+        {
+            gl.BufferData(BufferTargetARB.UniformBuffer, (nuint)(MaxChestBones * 16 * sizeof(float)), null, BufferUsageARB.DynamicDraw);
+        }
+        var boneBlock = gl.GetUniformBlockIndex(m_program, "BoneBlock");
+        if (boneBlock != uint.MaxValue)
+            gl.UniformBlockBinding(m_program, boneBlock, 1);
         m_skyMood = gl.GetUniformLocation(m_skyProgram, "uMood");
         m_skyAmbient = gl.GetUniformLocation(m_skyProgram, "uAmbient");
         m_skyScroll = gl.GetUniformLocation(m_skyProgram, "uScroll");
@@ -61,12 +76,17 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
 
     public void WarmModel(GltfModel model)
     {
+        var skinned = IsRiggedChest(model);
         foreach (var primitive in model.Primitives)
         {
-            Mesh(m_device.Gl, primitive);
+            Mesh(m_device.Gl, primitive, skinned);
             m_textures.Warm(primitive);
         }
     }
+
+    private static bool IsRiggedChest(GltfModel model) =>
+        model != null && model.Skinned &&
+        string.Equals(model.Path, RunePuzzleDirector.ModelPath, StringComparison.OrdinalIgnoreCase);
 
     public bool BeginWorld(SceneSnapshot snapshot)
     {
@@ -121,6 +141,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         gl.Uniform1(m_locs.ArcadeFloor, 0f);
         gl.Uniform1(m_locs.FloorY, WorldFloorY);
         gl.Uniform1(m_locs.CampFlatten, 0f);
+        gl.Uniform1(m_locs.Skin, 0f);
         if (blendPass)
         {
             gl.ColorMask(true, true, true, false);
@@ -172,6 +193,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             SetUniforms(gl, snapshot, lighting, false);
         gl.Uniform1(m_locs.Backdrop, 0f);
         gl.Uniform1(m_locs.Cliff, 0f);
+        gl.Uniform1(m_locs.Skin, 0f);
         gl.Disable(EnableCap.Blend);
         gl.DepthMask(true);
         foreach (var pickup in snapshot.Pickups)
@@ -226,7 +248,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             if (primitive.AlphaBlend != blendPass)
                 continue;
             BindMaterial(gl, primitive);
-            var mesh = Mesh(gl, primitive);
+            var mesh = Mesh(gl, primitive, skinned: false);
             gl.BindVertexArray(mesh.Vao);
             unsafe
             {
@@ -286,6 +308,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
 
     private void SetUniforms(GL gl, SceneSnapshot snapshot, LightingRig lighting, bool stage1)
     {
+        gl.Uniform1(m_locs.Skin, 0f);
         gl.Uniform1(m_locs.WorldAlpha, stage1 ? 0f : 1f);
         gl.Uniform1(m_locs.HasShadow, stage1 && m_device.ShadowFramebuffer != 0 && m_device.Quality != Live3DQuality.Low ? 1f : 0f);
         gl.Uniform1(m_locs.Time, (snapshot.TickCount % 36000) / 60f);
@@ -404,7 +427,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
                 BindMaterial(gl, primitive);
                 gl.Uniform3(m_locs.EmissiveFactor, 0f, 0f, 0f);
                 gl.Uniform1(m_locs.HasEmissive, 0f);
-                var mesh = Mesh(gl, primitive);
+                var mesh = Mesh(gl, primitive, skinned: false);
                 gl.BindVertexArray(mesh.Vao);
                 unsafe
                 {
@@ -419,9 +442,12 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
 
     internal bool CanDrawRuneChest()
     {
-        if (!m_models.IsLoaded(RunePuzzleDirector.ModelPath) && m_models.TryLoad(RunePuzzleDirector.ModelPath) == null)
+        var model = m_models.IsLoaded(RunePuzzleDirector.ModelPath)
+            ? m_models.TryLoad(RunePuzzleDirector.ModelPath)
+            : m_models.TryLoad(RunePuzzleDirector.ModelPath);
+        if (model == null || !model.Skinned)
             return false;
-        foreach (var primitive in m_models.TryLoad(RunePuzzleDirector.ModelPath).Primitives)
+        foreach (var primitive in model.Primitives)
             if (!primitive.AlphaBlend && primitive.Indices.Length >= 3)
                 return true;
         return false;
@@ -430,8 +456,14 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
     private void DrawRuneChest(GL gl, RuneChestSnapshot chest)
     {
         var model = m_models.TryLoad(RunePuzzleDirector.ModelPath);
-        if (model == null)
+        if (model == null || !model.Skinned)
             return;
+        if (!ReferenceEquals(m_chestModel, model) || m_chestPose == null)
+        {
+            m_chestModel = model;
+            m_chestPose = new RuneChestAnimator(model);
+        }
+        m_chestPose.Apply(chest.Clip ?? RunePuzzleDirector.ClosedClip, chest.ClipTime);
         if (!m_chestBounds.TryGetValue(model, out var bounds))
         {
             MeshBounds(model, out var min, out var max);
@@ -441,15 +473,22 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         var meshHeight = Math.Max(0.05f, maxY - minY);
         var scale = RunePuzzleDirector.HeightArcade / meshHeight;
         var sitY = chest.Ground > 3840 && chest.Ground < 5248 ? chest.Ground : Stage1Environment3D.FloorY;
-        var originY = (float)(sitY - Stage1Environment3D.PickupDepthBias) + minY * scale;
-        var pulse = chest.Solved ? 0.18f : 0.55f + 0.25f * MathF.Sin(chest.Tick * 0.12f);
+        var originY = (float)(sitY - Stage1Environment3D.PickupDepthBias * RunePuzzleDirector.RenderScale) + minY * scale;
+        var pulse = chest.Solved ? 0.22f : 0.55f + 0.25f * MathF.Sin(chest.Tick * 0.12f);
         if (chest.Birthday && !chest.Solved)
             pulse += 0.2f;
+        if (chest.Burst)
+        {
+            var t = chest.OpenTicks / (float)RunePuzzleDirector.OpenDurationTicks;
+            pulse = 0.85f + 0.45f * (1f - t);
+        }
+        UploadChestBones(gl, m_chestPose.Bones());
         gl.Uniform1(m_locs.Cliff, 0f);
         gl.Uniform1(m_locs.Backdrop, 0f);
         gl.Uniform1(m_locs.ArcadeFloor, 0f);
         gl.Uniform1(m_locs.Yaw, 0.35f);
         gl.Uniform1(m_locs.ClipEnable, 0f);
+        gl.Uniform1(m_locs.Skin, 1f);
         gl.Uniform3(m_locs.Instance, (float)chest.X, (float)chest.Z, originY);
         gl.Uniform1(m_locs.Scale, scale);
         gl.Uniform1(m_locs.ScaleZ, 1f);
@@ -460,14 +499,47 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             BindMaterial(gl, primitive);
             gl.Uniform1(m_locs.HasEmissive, 1f);
             gl.Uniform3(m_locs.EmissiveFactor, 0.18f * pulse, 0.12f * pulse, 0.03f * pulse);
-            gl.Uniform1(m_locs.EmissiveStrength, chest.Solved ? 0.12f : 0.35f);
-            var mesh = Mesh(gl, primitive);
+            gl.Uniform1(m_locs.EmissiveStrength, chest.Burst ? 0.85f : chest.Solved ? 0.22f : 0.35f);
+            var mesh = Mesh(gl, primitive, skinned: true);
             gl.BindVertexArray(mesh.Vao);
             unsafe
             {
                 gl.DrawElements(PrimitiveType.Triangles, (uint)mesh.IndexCount, DrawElementsType.UnsignedInt, null);
             }
         }
+        gl.Uniform1(m_locs.Skin, 0f);
+        gl.Uniform1(m_locs.Yaw, 0f);
+    }
+
+    private void UploadChestBones(GL gl, IReadOnlyList<Matrix4x4> bones)
+    {
+        var count = Math.Min(MaxChestBones, bones?.Count ?? 0);
+        for (var i = 0; i < MaxChestBones; i++)
+        {
+            var o = i * 16;
+            if (i < count)
+            {
+                var m = bones[i];
+                m_boneFloats[o] = m.M11; m_boneFloats[o + 1] = m.M12; m_boneFloats[o + 2] = m.M13; m_boneFloats[o + 3] = m.M14;
+                m_boneFloats[o + 4] = m.M21; m_boneFloats[o + 5] = m.M22; m_boneFloats[o + 6] = m.M23; m_boneFloats[o + 7] = m.M24;
+                m_boneFloats[o + 8] = m.M31; m_boneFloats[o + 9] = m.M32; m_boneFloats[o + 10] = m.M33; m_boneFloats[o + 11] = m.M34;
+                m_boneFloats[o + 12] = m.M41; m_boneFloats[o + 13] = m.M42; m_boneFloats[o + 14] = m.M43; m_boneFloats[o + 15] = m.M44;
+            }
+            else
+            {
+                m_boneFloats[o] = 1; m_boneFloats[o + 1] = 0; m_boneFloats[o + 2] = 0; m_boneFloats[o + 3] = 0;
+                m_boneFloats[o + 4] = 0; m_boneFloats[o + 5] = 1; m_boneFloats[o + 6] = 0; m_boneFloats[o + 7] = 0;
+                m_boneFloats[o + 8] = 0; m_boneFloats[o + 9] = 0; m_boneFloats[o + 10] = 1; m_boneFloats[o + 11] = 0;
+                m_boneFloats[o + 12] = 0; m_boneFloats[o + 13] = 0; m_boneFloats[o + 14] = 0; m_boneFloats[o + 15] = 1;
+            }
+        }
+        gl.BindBuffer(BufferTargetARB.UniformBuffer, m_boneUbo);
+        unsafe
+        {
+            fixed (float* ptr = m_boneFloats)
+                gl.BufferSubData(BufferTargetARB.UniformBuffer, 0, (nuint)(m_boneFloats.Length * sizeof(float)), ptr);
+        }
+        gl.BindBufferBase(BufferTargetARB.UniformBuffer, 1, m_boneUbo);
     }
 
     private void DrawPickup(GL gl, PickupSnapshot actor)
@@ -504,7 +576,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
                 gl.Uniform3(m_locs.EmissiveFactor, 0.12f, 0.28f, 0.72f);
                 gl.Uniform1(m_locs.EmissiveStrength, 0.85f);
             }
-            var mesh = Mesh(gl, primitive);
+            var mesh = Mesh(gl, primitive, skinned: false);
             gl.BindVertexArray(mesh.Vao);
             unsafe
             {
@@ -543,7 +615,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             gl.Uniform1(m_locs.HasEmissive, 1f);
             gl.Uniform3(m_locs.EmissiveFactor, 0.22f * flicker, 0.09f * flicker, 0.02f * flicker);
             gl.Uniform1(m_locs.EmissiveStrength, 0.95f * flicker);
-            var mesh = Mesh(gl, primitive);
+            var mesh = Mesh(gl, primitive, skinned: false);
             gl.BindVertexArray(mesh.Vao);
             unsafe
             {
@@ -643,22 +715,33 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         return new GpuMesh(vao, vbo, ebo, mesh.Indices.Length);
     }
 
-    private GpuMesh Mesh(GL gl, GltfPrimitive primitive)
+    private GpuMesh Mesh(GL gl, GltfPrimitive primitive, bool skinned)
     {
         if (m_meshes.TryGetValue(primitive, out var cached))
             return cached;
         var count = primitive.Positions.Length / 3;
-        var packed = new float[count * 8];
+        var stride = skinned ? 16 : 8;
+        var packed = new float[count * stride];
         for (var i = 0; i < count; i++)
         {
-            packed[i * 8] = primitive.Positions[i * 3];
-            packed[i * 8 + 1] = primitive.Positions[i * 3 + 1];
-            packed[i * 8 + 2] = primitive.Positions[i * 3 + 2];
-            packed[i * 8 + 3] = primitive.Normals[i * 3];
-            packed[i * 8 + 4] = primitive.Normals[i * 3 + 1];
-            packed[i * 8 + 5] = primitive.Normals[i * 3 + 2];
-            packed[i * 8 + 6] = primitive.Uvs != null && primitive.Uvs.Length > i * 2 + 1 ? primitive.Uvs[i * 2] : 0;
-            packed[i * 8 + 7] = primitive.Uvs != null && primitive.Uvs.Length > i * 2 + 1 ? primitive.Uvs[i * 2 + 1] : 0;
+            packed[i * stride] = primitive.Positions[i * 3];
+            packed[i * stride + 1] = primitive.Positions[i * 3 + 1];
+            packed[i * stride + 2] = primitive.Positions[i * 3 + 2];
+            packed[i * stride + 3] = primitive.Normals[i * 3];
+            packed[i * stride + 4] = primitive.Normals[i * 3 + 1];
+            packed[i * stride + 5] = primitive.Normals[i * 3 + 2];
+            packed[i * stride + 6] = primitive.Uvs != null && primitive.Uvs.Length > i * 2 + 1 ? primitive.Uvs[i * 2] : 0;
+            packed[i * stride + 7] = primitive.Uvs != null && primitive.Uvs.Length > i * 2 + 1 ? primitive.Uvs[i * 2 + 1] : 0;
+            if (!skinned)
+                continue;
+            packed[i * stride + 8] = primitive.Joints != null ? primitive.Joints[i * 4] : 0;
+            packed[i * stride + 9] = primitive.Joints != null ? primitive.Joints[i * 4 + 1] : 0;
+            packed[i * stride + 10] = primitive.Joints != null ? primitive.Joints[i * 4 + 2] : 0;
+            packed[i * stride + 11] = primitive.Joints != null ? primitive.Joints[i * 4 + 3] : 0;
+            packed[i * stride + 12] = primitive.Weights != null ? primitive.Weights[i * 4] : 1;
+            packed[i * stride + 13] = primitive.Weights != null ? primitive.Weights[i * 4 + 1] : 0;
+            packed[i * stride + 14] = primitive.Weights != null ? primitive.Weights[i * 4 + 2] : 0;
+            packed[i * stride + 15] = primitive.Weights != null ? primitive.Weights[i * 4 + 3] : 0;
         }
         var vao = gl.GenVertexArray();
         var vbo = gl.GenBuffer();
@@ -672,9 +755,16 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             gl.EnableVertexAttribArray(0);
             gl.EnableVertexAttribArray(1);
             gl.EnableVertexAttribArray(2);
-            gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)0);
-            gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)(3 * sizeof(float)));
-            gl.VertexAttribPointer(2, 2, VertexAttribPointerType.Float, false, 8 * sizeof(float), (void*)(6 * sizeof(float)));
+            gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, (uint)(stride * sizeof(float)), (void*)0);
+            gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, (uint)(stride * sizeof(float)), (void*)(3 * sizeof(float)));
+            gl.VertexAttribPointer(2, 2, VertexAttribPointerType.Float, false, (uint)(stride * sizeof(float)), (void*)(6 * sizeof(float)));
+            if (skinned)
+            {
+                gl.EnableVertexAttribArray(3);
+                gl.EnableVertexAttribArray(4);
+                gl.VertexAttribPointer(3, 4, VertexAttribPointerType.Float, false, (uint)(stride * sizeof(float)), (void*)(8 * sizeof(float)));
+                gl.VertexAttribPointer(4, 4, VertexAttribPointerType.Float, false, (uint)(stride * sizeof(float)), (void*)(12 * sizeof(float)));
+            }
         }
         gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, ebo);
         unsafe
@@ -705,6 +795,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             m_device.Gl.DeleteProgram(m_program);
             m_device.Gl.DeleteProgram(m_skyProgram);
             m_device.Gl.DeleteVertexArray(m_skyVao);
+            m_device.Gl.DeleteBuffer(m_boneUbo);
             if (m_cliffTop.Vao != 0)
             {
                 m_device.Gl.DeleteBuffer(m_cliffTop.Vbo);
@@ -729,7 +820,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
     private readonly struct EnvLocs
     {
         public readonly int WorldAlpha, Time, WorldToShadow, Backdrop;
-        public readonly int Instance, Scale, ScaleZ, Camera, Shake, Cliff, CliffBias, Yaw, ClipEnable, ClipXz, FloorY, CampFlatten;
+        public readonly int Instance, Scale, ScaleZ, Camera, Shake, Cliff, CliffBias, Yaw, ClipEnable, ClipXz, FloorY, CampFlatten, Skin;
         public readonly int BaseColor, HasTexture, NormalScale, MetallicFactor, RoughnessFactor;
         public readonly int EmissiveFactor, EmissiveStrength, HasEmissive, HasEmissiveMap, AlphaBlend;
         public readonly int Albedo, NormalMap, MetalRough, ShadowMap, HasShadow, EmissiveMap, ArcadeFloor;
@@ -752,6 +843,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             FloorY = gl.GetUniformLocation(program, "uFloorY");
             ClipEnable = gl.GetUniformLocation(program, "uClipEnable");
             CampFlatten = gl.GetUniformLocation(program, "uCampFlatten");
+            Skin = gl.GetUniformLocation(program, "uSkin");
             ClipXz = gl.GetUniformLocation(program, "uClipXz");
             BaseColor = gl.GetUniformLocation(program, "uBaseColor");
             HasTexture = gl.GetUniformLocation(program, "uHasTexture");
@@ -785,6 +877,8 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 aNrm;
         layout(location = 2) in vec2 aUv;
+        layout(location = 3) in vec4 aJoints;
+        layout(location = 4) in vec4 aWeights;
         uniform vec3 uInstance;
         uniform float uScale;
         uniform float uScaleZ;
@@ -799,6 +893,10 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         uniform float uYaw;
         uniform float uFloorY;
         uniform float uCampFlatten;
+        uniform float uSkin;
+        layout(std140) uniform BoneBlock {
+            mat4 uBones[8];
+        };
         out vec3 vNrm;
         out vec3 vWorld;
         out vec3 vLocal;
@@ -806,12 +904,22 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
         out vec4 vShadow;
         void main() {
             vUv = aUv;
+            vec3 pos = aPos;
+            vec3 nrm = aNrm;
+            if (uSkin > 0.5) {
+                mat4 m = aWeights.x * uBones[int(aJoints.x)]
+                       + aWeights.y * uBones[int(aJoints.y)]
+                       + aWeights.z * uBones[int(aJoints.z)]
+                       + aWeights.w * uBones[int(aJoints.w)];
+                pos = (m * vec4(aPos, 1.0)).xyz;
+                nrm = mat3(m) * aNrm;
+            }
             float c = cos(uYaw);
             float s = sin(uYaw);
-            float lx = aPos.x * c + aPos.z * s;
-            float lz = -aPos.x * s + aPos.z * c;
+            float lx = pos.x * c + pos.z * s;
+            float lz = -pos.x * s + pos.z * c;
             float mx = lx * uScale;
-            float my = aPos.y * uScale;
+            float my = pos.y * uScale;
             // Lower only the distant rim of the ground kit. Keep the walk surface and ledges fixed.
             if (uBackdrop > 0.5 && my > 8.0)
                 my = 8.0 + (my - 8.0) * 0.49;
@@ -833,10 +941,10 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             float arcadeZ = uInstance.y + mz;
             float arcadeY = uInstance.z - my;
             if (uCliff > 0.5) {
-                arcadeX = aPos.x;
-                arcadeZ = aPos.z + uCliffBias;
-                arcadeY = uFloorY - aPos.y;
-                my = aPos.y;
+                arcadeX = pos.x;
+                arcadeZ = pos.z + uCliffBias;
+                arcadeY = uFloorY - pos.y;
+                my = pos.y;
             }
             float dz0 = arcadeZ - 4096.0;
             float sx = arcadeX - 4096.0 + uCamera.x + 8.0 + uShake.x;
@@ -844,7 +952,7 @@ internal sealed class Stage1EnvironmentRenderer : IDisposable
             float t = clamp((arcadeZ - 3840.0) / 1408.0, 0.0, 1.0);
             float ndcZ = 1.0 - t * 2.0;
             gl_Position = vec4(sx / 160.0 - 1.0, 1.0 - sy / 112.0, ndcZ, 1.0);
-            vNrm = vec3(aNrm.x * c + aNrm.z * s, aNrm.y, -aNrm.x * s + aNrm.z * c);
+            vNrm = vec3(nrm.x * c + nrm.z * s, nrm.y, -nrm.x * s + nrm.z * c);
             vWorld = vec3(arcadeX, uFloorY - arcadeY, arcadeZ);
             vLocal = vec3(mx, my, mz);
             vShadow = uWorldToShadow * vec4(vWorld, 1.0);

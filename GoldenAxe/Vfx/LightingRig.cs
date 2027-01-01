@@ -168,16 +168,24 @@ internal sealed class LightingRig
     {
         if (game?.RuneChests?.Chest is not { } chest)
             return;
-        var pulse = chest.Solved ? 0.28f : 0.75f + 0.25f * MathF.Sin(game.TickCount * 0.12f);
+        var director = game.RuneChests;
+        var pulse = chest.Solved ? 0.32f : 0.75f + 0.25f * MathF.Sin(game.TickCount * 0.12f);
         if (chest.Birthday && !chest.Solved)
             pulse += 0.35f;
+        var radius = chest.Birthday && !chest.Solved ? 36f : RunePuzzleDirector.LightRadius;
+        if (director.LidBurstActive)
+        {
+            var t = director.OpenTicks / (float)RunePuzzleDirector.OpenDurationTicks;
+            pulse = 1.15f + 0.55f * (1f - t);
+            radius = RunePuzzleDirector.BurstLightRadius;
+        }
         TryAdd(new PointLight
         {
             X = (float)chest.X,
-            Y = (float)(game.Ground(chest.X, chest.Z) - 18),
+            Y = (float)(game.Ground(chest.X, chest.Z) - RunePuzzleDirector.LightHeightArcade),
             Z = (float)chest.Z,
             R = 1f, G = 0.82f, B = 0.38f,
-            Radius = chest.Birthday ? 92f : 70f,
+            Radius = radius,
             Intensity = pulse,
             Kind = PointLightKind.Magic
         });

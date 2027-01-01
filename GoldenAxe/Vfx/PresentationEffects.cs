@@ -170,14 +170,41 @@ internal sealed class PresentationEffects
             {
                 m_pool.TrySpawn(new Particle
                 {
-                    X = hx + i * 4 - 4,
-                    Y = hy - 12,
-                    Vx = 0, Vy = -18,
-                    Life = 0.45f, MaxLife = 0.45f, Size = 2.2f,
+                    X = hx + i * 2 - 2,
+                    Y = hy - 4,
+                    Vx = 0, Vy = -12,
+                    Life = 0.45f, MaxLife = 0.45f, Size = 1.6f,
                     R = 255, G = 206, B = 84,
                     Kind = ParticleKind.Mote, Additive = true
                 });
             }
+        }
+        if (game.RuneChests.LidBurstActive)
+        {
+            for (var i = 0; i < 6; i++)
+            {
+                var seed = Hash(game.RuneChests.OpenTicks, i + 11);
+                m_pool.TrySpawn(new Particle
+                {
+                    X = hx + (seed % 18) - 9,
+                    Y = hy - 6 - seed % 8,
+                    Vx = (seed >> 4) % 16 - 8,
+                    Vy = -18 - (seed >> 8) % 22,
+                    Life = 0.55f, MaxLife = 0.55f, Size = 2.1f,
+                    R = 255, G = (byte)(196 + seed % 50), B = 72,
+                    Kind = ParticleKind.Sparkle, Additive = true
+                });
+            }
+        }
+        else if (chest.Solved && game.TickCount % 10 == 0)
+        {
+            m_pool.TrySpawn(new Particle
+            {
+                X = hx, Y = hy - 5, Vx = 0, Vy = -8,
+                Life = 0.4f, MaxLife = 0.4f, Size = 1.4f,
+                R = 255, G = 210, B = 96,
+                Kind = ParticleKind.Mote, Additive = true
+            });
         }
         if (game.RuneChests.BirthdayVisible && game.RuneChests.CelebrateTick % 2 == 0)
         {

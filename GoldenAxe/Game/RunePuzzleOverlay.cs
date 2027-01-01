@@ -73,22 +73,36 @@ internal static class RunePuzzleOverlay
             return;
         var wood = Nearest(data, 92, 58, 32);
         var gold = Nearest(data, 220, 176, 64);
-        var dark = data.Black;
-        var dim = chest.Solved;
-        Fill(screen, x - 10, y - 12, 20, 12, dim ? dark : wood);
-        Fill(screen, x - 10, y - 16, 20, 5, dim ? wood : gold);
-        Fill(screen, x - 2, y - 10, 4, 5, gold);
-        screen.SetPixel(x - 8, y - 14, gold);
-        screen.SetPixel(x + 7, y - 14, gold);
+        var opened = chest.Solved && game.RuneChests.LidPhase != RuneChestLidPhase.Closed;
+        if (opened)
+        {
+            Fill(screen, x - 3, y - 4, 6, 4, wood);
+            Fill(screen, x - 2, y - 3, 4, 2, gold);
+            Fill(screen, x - 3, y - 8, 6, 3, wood);
+            screen.SetPixel(x - 2, y - 8, gold);
+            screen.SetPixel(x + 1, y - 8, gold);
+        }
+        else
+        {
+            Fill(screen, x - 3, y - 4, 6, 4, wood);
+            Fill(screen, x - 3, y - 6, 6, 2, gold);
+            Fill(screen, x - 1, y - 3, 2, 2, gold);
+            screen.SetPixel(x - 2, y - 5, gold);
+            screen.SetPixel(x + 1, y - 5, gold);
+        }
         if (!chest.Solved)
         {
-            var pulse = 6 + game.TickCount / 6 % 3;
+            var pulse = RunePuzzleDirector.ClassicShimmerRadius + game.TickCount / 6 % 2;
             for (var i = -pulse; i <= pulse; i++)
             {
                 screen.SetPixel(x + i, y + 1, gold);
                 if (Math.Abs(i) == pulse)
                     screen.SetPixel(x + i, y, gold);
             }
+        }
+        else
+        {
+            screen.SetPixel(x, y - 2, gold);
         }
     }
 
@@ -98,7 +112,7 @@ internal static class RunePuzzleOverlay
         var point = game.ProjectView(chest.X, chest.Z, game.Ground(chest.X, chest.Z));
         var text = RunePuzzleDirector.Prompt;
         var left = Math.Clamp((int)point.X - text.Length * 4, 2, ArcadeData.Width - text.Length * 8 - 2);
-        var top = Math.Clamp((int)point.Y - 36, 18, 180);
+        var top = Math.Clamp((int)point.Y - RunePuzzleDirector.ClassicPromptLift, 18, 180);
         Fill(screen, left - 2, top - 2, text.Length * 8 + 4, 12, data.Black);
         DrawClassicText(screen, data, text, left, top, Nearest(data, 255, 220, 96));
     }
@@ -164,7 +178,7 @@ internal static class RunePuzzleOverlay
         var chest = director.Chest;
         var point = game.ProjectView(chest.X, chest.Z, game.Ground(chest.X, chest.Z));
         var sx = (float)point.X * width / ArcadeData.Width;
-        var sy = (float)point.Y * height / ArcadeData.Height - 70;
+        var sy = (float)point.Y * height / ArcadeData.Height - RunePuzzleDirector.HdPromptLift;
         using var fill = new SKPaint { Color = new SKColor(12, 10, 8, 220), IsAntialias = true };
         using var gold = new SKPaint { Color = new SKColor(232, 188, 72), IsAntialias = true };
         using var text = TextPaint(22, new SKColor(255, 230, 150));

@@ -2,6 +2,13 @@ using System;
 
 namespace GoldenAxe;
 
+internal enum RuneChestLidPhase
+{
+    Closed,
+    Opening,
+    Opened
+}
+
 internal sealed class RuneChest
 {
     public int AreaIndex { get; init; }
@@ -15,9 +22,22 @@ internal sealed class RuneChest
 internal sealed class RunePuzzleDirector
 {
     public const string ModelPath = "props/rune_puzzle_chest.glb";
+    public const string ClosedClip = "Closed";
+    public const string OpenClip = "Open";
+    public const string OpenedClip = "Opened";
     public const float HeightMeters = 1.011f;
     public const float ArcadeUnitsPerMeter = 40.8f;
-    public const float HeightArcade = HeightMeters * ArcadeUnitsPerMeter;
+    public const float RenderScale = 0.25f;
+    public const float UnscaledHeightArcade = HeightMeters * ArcadeUnitsPerMeter;
+    public const float HeightArcade = UnscaledHeightArcade * RenderScale;
+    public const float OpenDurationSeconds = 0.8f;
+    public const int OpenDurationTicks = 48;
+    public const int ClassicPromptLift = 18;
+    public const float HdPromptLift = 52f;
+    public const int ClassicShimmerRadius = 2;
+    public const float LightHeightArcade = 6f;
+    public const float LightRadius = 28f;
+    public const float BurstLightRadius = 52f;
     public const double InteractRangeX = 38;
     public const double InteractRangeZ = 22;
     public const int ExitInvulnerableTicks = 48;
@@ -48,6 +68,30 @@ internal sealed class RunePuzzleDirector
     public ConduitPuzzle Conduit { get; }
     public bool RewardGranted { get; private set; }
     public string Status { get; private set; } = "";
+    public int OpenTicks { get; private set; }
+
+    public RuneChestLidPhase LidPhase
+    {
+        get
+        {
+            if (Chest?.Solved != true)
+                return RuneChestLidPhase.Closed;
+            return OpenTicks < OpenDurationTicks ? RuneChestLidPhase.Opening : RuneChestLidPhase.Opened;
+        }
+    }
+
+    public string LidClip => LidPhase switch
+    {
+        RuneChestLidPhase.Opening => OpenClip,
+        RuneChestLidPhase.Opened => OpenedClip,
+        _ => ClosedClip
+    };
+
+    public float LidClipTime => LidPhase == RuneChestLidPhase.Opening
+        ? Math.Min(OpenDurationSeconds, OpenTicks / 60f)
+        : 0f;
+
+    public bool LidBurstActive => Chest?.Solved == true && OpenTicks < OpenDurationTicks;
 
     public bool CombatPaused => OverlayOpen || BirthdayVisible;
     public bool NeedsPresentedOverlay => CombatPaused || PromptVisible;
@@ -104,6 +148,7 @@ internal sealed class RunePuzzleDirector
 
     public void TickWorld(CoopInput input)
     {
+        TickLid();
         if (Chest == null || Chest.Solved || m_game.IsCamp || m_game.Opening != null || m_game.Complete || m_game.GameOver)
             return;
         TryOpen(m_game.Hero, input.Player1);
@@ -113,6 +158,7 @@ internal sealed class RunePuzzleDirector
 
     public void TickOverlay(CoopInput input)
     {
+        TickLid();
         OverlayTick++;
         if (BirthdayVisible)
         {
@@ -176,7 +222,7 @@ internal sealed class RunePuzzleDirector
         if (!OverlayOpen)
             Open(m_game.Hero);
         GrantReward();
-        Chest.Solved = true;
+        BeginLidOpen();
         if (Chest.Birthday)
         {
             BirthdayVisible = true;
@@ -307,8 +353,22 @@ internal sealed class RunePuzzleDirector
     private void CompletePuzzle()
     {
         GrantReward();
-        Chest.Solved = true;
+        BeginLidOpen();
         m_game.EmitSound(ArcadeSound.Pickup, Opener);
+    }
+
+    private void BeginLidOpen()
+    {
+        if (Chest == null)
+            return;
+        Chest.Solved = true;
+        OpenTicks = 0;
+    }
+
+    private void TickLid()
+    {
+        if (Chest?.Solved == true && OpenTicks < OpenDurationTicks)
+            OpenTicks++;
     }
 
     private void BeginCelebrationOrClose()

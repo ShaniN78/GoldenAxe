@@ -1,4 +1,7 @@
+using System;
+using System.IO;
 using System.Linq;
+using System.Numerics;
 using NUnit.Framework;
 
 namespace GoldenAxe.Tests;
@@ -177,12 +180,165 @@ public class RunePuzzleChestTests
     [Test]
     public void ChestModelIsRegisteredBesideTheOtherLive3DProps()
     {
-        var path = System.IO.Path.Combine(System.AppContext.BaseDirectory, "Assets", "3D", "props", "rune_puzzle_chest.glb");
-        Assert.That(System.IO.File.Exists(path), Is.True);
+        var path = Path.Combine(AppContext.BaseDirectory, "Assets", "3D", "props", "rune_puzzle_chest.glb");
+        Assert.That(File.Exists(path), Is.True);
         var catalog = Assets3DCatalog.CreateDefault();
         Assert.That(catalog.TryResolveModel(RunePuzzleDirector.ModelPath), Is.Not.Null);
-        var manifest = System.IO.File.ReadAllText(System.IO.Path.Combine(System.AppContext.BaseDirectory, "Assets", "3D", "manifest.json"));
+        var manifest = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "3D", "manifest.json"));
         Assert.That(manifest, Does.Contain("props/rune_puzzle_chest.glb"));
+    }
+
+    [Test]
+    public void ChestRenderScaleIsTwentyFivePercentOfThePreviousArcadeHeight()
+    {
+        Assert.That(RunePuzzleDirector.RenderScale, Is.EqualTo(0.25f));
+        Assert.That(RunePuzzleDirector.UnscaledHeightArcade,
+            Is.EqualTo(RunePuzzleDirector.HeightMeters * RunePuzzleDirector.ArcadeUnitsPerMeter).Within(0.0001f));
+        Assert.That(RunePuzzleDirector.HeightArcade,
+            Is.EqualTo(RunePuzzleDirector.UnscaledHeightArcade * 0.25f).Within(0.0001f));
+        Assert.That(RunePuzzleDirector.HeightArcade, Is.LessThan(Stage1Environment3D.HeroHeightArcade * 0.3f),
+            "the compact chest stays well below Ido");
+        Assert.That(RunePuzzleDirector.ClassicPromptLift, Is.EqualTo(18));
+        Assert.That(RunePuzzleDirector.HdPromptLift, Is.EqualTo(52f));
+        Assert.That(RunePuzzleDirector.ClassicShimmerRadius, Is.EqualTo(2));
+        Assert.That(RunePuzzleDirector.InteractRangeX, Is.EqualTo(38));
+        Assert.That(RunePuzzleDirector.InteractRangeZ, Is.EqualTo(22));
+    }
+
+    [Test]
+    public void RiggedChestGlbCarriesChestRigSkinAndLidClips()
+    {
+        var cache = new GltfModelCache(Assets3DCatalog.CreateDefault());
+        var model = cache.TryLoad(RunePuzzleDirector.ModelPath);
+        Assert.That(model, Is.Not.Null);
+        Assert.That(model.Skinned, Is.True, "the chest must load through the skinned glTF path");
+        Assert.That(model.JointCount, Is.GreaterThanOrEqualTo(2));
+        Assert.That(model.ClipIndex.ContainsKey(RunePuzzleDirector.ClosedClip), Is.True);
+        Assert.That(model.ClipIndex.ContainsKey(RunePuzzleDirector.OpenClip), Is.True);
+        Assert.That(model.ClipIndex.ContainsKey(RunePuzzleDirector.OpenedClip), Is.True);
+        Assert.That(model.ClipDuration[RunePuzzleDirector.OpenClip], Is.EqualTo(0.8f).Within(0.02f));
+        Assert.That(model.Primitives.Any(p => p.Joints != null && p.Weights != null), Is.True);
+    }
+
+    [Test]
+    public void OpenClipSwingsTheLidBoneAndOpenedPoseHoldsIt()
+    {
+        var cache = new GltfModelCache(Assets3DCatalog.CreateDefault());
+        var model = cache.TryLoad(RunePuzzleDirector.ModelPath);
+        var pose = new RuneChestAnimator(model);
+        pose.Apply(RunePuzzleDirector.ClosedClip, 0f);
+        var closed = SkinLidSample(model, pose);
+        pose.Apply(RunePuzzleDirector.OpenClip, 0.4f);
+        var mid = SkinLidSample(model, pose);
+        pose.Apply(RunePuzzleDirector.OpenedClip, 0f);
+        var opened = SkinLidSample(model, pose);
+        Assert.That(Vector3.Distance(closed, mid), Is.GreaterThan(0.05f), "the lid mesh swings during Open");
+        Assert.That(Vector3.Distance(closed, opened), Is.GreaterThan(0.08f), "Opened holds the swung lid");
+        Assert.That(opened.Z, Is.LessThan(closed.Z - 0.04f), "the lid swings backward around the rear hinge");
+    }
+
+    [Test]
+    public void ChestLidStaysClosedUntilSolvedThenOpensOverPointEightSecondsAndHolds()
+    {
+        var game = new Game(new ArcadeData(ArcadeData.AssetDirectory, 0));
+        Assert.That(game.RuneChests.LidPhase, Is.EqualTo(RuneChestLidPhase.Closed));
+        Assert.That(game.RuneChests.LidClip, Is.EqualTo(RunePuzzleDirector.ClosedClip));
+
+        game.RuneChests.ForceSolveForCapture();
+        Assert.That(game.RuneChests.Chest.Solved, Is.True);
+        Assert.That(game.RuneChests.LidPhase, Is.EqualTo(RuneChestLidPhase.Opening));
+        Assert.That(game.RuneChests.LidClip, Is.EqualTo(RunePuzzleDirector.OpenClip));
+        Assert.That(game.RuneChests.LidClipTime, Is.EqualTo(0f).Within(0.0001f));
+
+        var halfTicks = RunePuzzleDirector.OpenDurationTicks / 2;
+        for (var i = 0; i < halfTicks; i++)
+            game.Tick(default);
+        Assert.That(game.RuneChests.LidPhase, Is.EqualTo(RuneChestLidPhase.Opening));
+        Assert.That(game.RuneChests.LidClip, Is.EqualTo(RunePuzzleDirector.OpenClip));
+        Assert.That(game.RuneChests.LidClipTime, Is.EqualTo(0.4f).Within(0.02f));
+
+        for (var i = 0; i < RunePuzzleDirector.OpenDurationTicks; i++)
+            game.Tick(default);
+        Assert.That(game.RuneChests.LidPhase, Is.EqualTo(RuneChestLidPhase.Opened));
+        Assert.That(game.RuneChests.LidClip, Is.EqualTo(RunePuzzleDirector.OpenedClip));
+
+        for (var i = 0; i < 30; i++)
+            game.Tick(default);
+        Assert.That(game.RuneChests.LidPhase, Is.EqualTo(RuneChestLidPhase.Opened));
+        Assert.That(game.RuneChests.LidClip, Is.EqualTo(RunePuzzleDirector.OpenedClip));
+        Assert.That(game.RuneChests.LidClip, Is.Not.EqualTo(RunePuzzleDirector.ClosedClip),
+            "a solved chest never returns to the closed lid");
+    }
+
+    [Test]
+    public void SolvingLightsOutStartsTheOpenClipWhenThePlayfieldReturns()
+    {
+        var game = new Game(new ArcadeData(ArcadeData.AssetDirectory, 0));
+        PlaceHero(game, game.RuneChests.Chest);
+        game.Tick(new GameInput(Attack: true));
+        Assert.That(game.PuzzleOverlayOpen, Is.True);
+        Assert.That(game.RuneChests.LidPhase, Is.EqualTo(RuneChestLidPhase.Closed));
+
+        var solution = LightsOutPuzzle.ShortestSolution(game.RuneChests.LightsOut.Lit);
+        Assert.That(solution, Is.Not.Null.And.Not.Empty);
+        foreach (var tile in solution)
+        {
+            MoveLightsOutCursor(game, tile);
+            game.Tick(new GameInput(Attack: true));
+            game.Tick(default);
+        }
+
+        Assert.That(game.RuneChests.Chest.Solved, Is.True);
+        Assert.That(game.PuzzleOverlayOpen, Is.False);
+        Assert.That(game.RuneChests.LidPhase, Is.EqualTo(RuneChestLidPhase.Opening));
+        Assert.That(game.RuneChests.LidClip, Is.EqualTo(RunePuzzleDirector.OpenClip));
+    }
+
+    private static Vector3 SkinLidSample(GltfModel model, RuneChestAnimator pose)
+    {
+        var bones = pose.Bones();
+        GltfPrimitive lid = null;
+        var best = -1;
+        var bestWeight = 0f;
+        foreach (var primitive in model.Primitives)
+        {
+            var count = primitive.Positions.Length / 3;
+            for (var i = 0; i < count; i++)
+            {
+                for (var k = 0; k < 4; k++)
+                {
+                    if (primitive.Joints[i * 4 + k] != 1)
+                        continue;
+                    var weight = primitive.Weights[i * 4 + k];
+                    if (weight > bestWeight)
+                    {
+                        bestWeight = weight;
+                        best = i;
+                        lid = primitive;
+                    }
+                }
+            }
+        }
+        Assert.That(lid, Is.Not.Null, "the GLB skins lid vertices to ChestLid");
+        var positions = new float[lid.Positions.Length];
+        var normals = new float[lid.Normals.Length];
+        GltfModelCache.Skin(lid, bones, positions, normals);
+        return new Vector3(positions[best * 3], positions[best * 3 + 1], positions[best * 3 + 2]);
+    }
+
+    private static void MoveLightsOutCursor(Game game, int tile)
+    {
+        var puzzle = game.RuneChests.LightsOut;
+        while (puzzle.Cursor % 3 != tile % 3)
+        {
+            game.Tick(new GameInput(X: Math.Sign(tile % 3 - puzzle.Cursor % 3)));
+            game.Tick(default);
+        }
+        while (puzzle.Cursor / 3 != tile / 3)
+        {
+            game.Tick(new GameInput(Z: Math.Sign(tile / 3 - puzzle.Cursor / 3)));
+            game.Tick(default);
+        }
     }
 
     private static void PlaceHero(Game game, RuneChest chest)
