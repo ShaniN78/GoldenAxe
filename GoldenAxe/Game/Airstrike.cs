@@ -36,6 +36,7 @@ internal sealed class Airstrike
     public const float ModelWingspanMeters = 6f;
     public const float ModelLengthMeters = 3f;
     public const float ViewportWidthFraction = 0.40f;
+    public const float CameraPitchRadians = 0.20f;
     public const int ExplosionLifetime = 18;
 
     private readonly List<AirstrikeBomb> m_bombs = [];
@@ -78,10 +79,10 @@ internal sealed class Airstrike
 
     public static int FlightTicks(int magicLevel) => magicLevel switch
     {
-        <= 1 => 52,
-        2 => 44,
-        3 => 60,
-        _ => 76
+        <= 1 => 300,
+        2 => 292,
+        3 => 300,
+        _ => 308
     };
 
     public static float BlastScaleFor(int magicLevel) => magicLevel switch
@@ -199,14 +200,14 @@ internal sealed class Airstrike
 
     private void SamplePose()
     {
-        var t = FlightDuration <= 0 ? 1f : Math.Clamp(Tick / (float)FlightDuration, 0f, 1.15f);
-        FlightProgress = Math.Clamp(t, 0f, 1f);
-        var ease = t * t * (3f - 2f * Math.Min(t, 1f));
-        X = m_startX + (m_endX - m_startX) * Math.Min(ease, 1.15f);
-        Z = m_laneZ + Math.Sin(Math.Min(t, 1f) * Math.PI) * (Level >= 3 ? 22 : 14);
+        var t = FlightDuration <= 0 ? 1f : Math.Clamp(Tick / (float)FlightDuration, 0f, 1f);
+        FlightProgress = t;
+        var glide = Glide(t);
+        X = m_startX + (m_endX - m_startX) * glide;
+        Z = m_laneZ + Math.Sin(t * Math.PI) * (Level >= 3 ? 22 : 14);
         var ground = GroundAt(X, Z);
-        Y = ground - m_altitude - Math.Sin(Math.Min(t, 1f) * Math.PI) * 6;
-        Bank = Math.Sin(Math.Min(t, 1f) * Math.PI) * (Level >= 3 ? 0.22 : 0.14);
+        Y = ground - m_altitude - Math.Sin(t * Math.PI) * 6;
+        Bank = Math.Sin(t * Math.PI) * (Level >= 3 ? 0.16 : 0.10);
         ShadowX = X;
         ShadowZ = Z;
         ShadowY = ground;
@@ -279,6 +280,13 @@ internal sealed class Airstrike
     }
 
     private const double StageFallbackGround = 4864;
+
+    /// <summary>Keeps the ends smooth and slows the middle of the pass so the banner can be read.</summary>
+    internal static float Glide(float t)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        return t + 0.11f * MathF.Sin(t * MathF.PI * 2f);
+    }
 
     private float Envelope()
     {

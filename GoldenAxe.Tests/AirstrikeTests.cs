@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -86,7 +87,7 @@ public class AirstrikeTests
         var sawFalling = false;
         var sawBlast = false;
         var detonations = 0;
-        for (var i = 0; i < 90 && game.Airstrike.Active; i++)
+        for (var i = 0; i < 800 && game.Airstrike.Active; i++)
         {
             game.Tick(default);
             sawFalling |= game.Airstrike.Bombs.Any(b => b.Falling);
@@ -159,6 +160,58 @@ public class AirstrikeTests
         Assert.That(model.Primitives.Sum(p => p.Indices.Length / 3), Is.GreaterThan(1000));
         var manifest = File.ReadAllText(Path.Combine(assets, "manifest.json"));
         Assert.That(manifest, Does.Contain(Airstrike.ModelPath));
+    }
+
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    [TestCase(4)]
+    public void BomberCruisesSlowlyAcrossTheVisiblePlayfield(int level)
+    {
+        var potions = level switch { 1 => 1, 2 => 3, 3 => 5, _ => 6 };
+        var game = new Game(Stage1(), character: 0);
+        game.Actors.RemoveAll(a => a != game.Hero);
+        typeof(Game).GetProperty(nameof(Game.Potions))!.SetValue(game, potions);
+        game.Tick(new GameInput(Magic: true));
+        Assert.That(game.Airstrike.Level, Is.EqualTo(level));
+
+        const double hudClearance = 34;
+        var onScreen = 0;
+        var midScreen = 0;
+        var minY = double.PositiveInfinity;
+        var maxY = double.NegativeInfinity;
+        var previousX = game.Airstrike.X;
+        var midTravel = 0.0;
+        while (game.Airstrike.Active && game.Airstrike.Tick <= game.Airstrike.FlightDuration)
+        {
+            var point = game.ProjectView(game.Airstrike.X, game.Airstrike.Z, game.Airstrike.Y);
+            minY = Math.Min(minY, point.Y);
+            maxY = Math.Max(maxY, point.Y);
+            if (point.X is >= 24 and <= 296)
+            {
+                onScreen++;
+                if (point.X is >= 90 and <= 230)
+                {
+                    midScreen++;
+                    midTravel += Math.Abs(game.Airstrike.X - previousX);
+                }
+            }
+            previousX = game.Airstrike.X;
+            game.Tick(default);
+        }
+
+        var dwellSeconds = onScreen / 60.0;
+        Assert.That(dwellSeconds, Is.InRange(3.2, 4.0),
+            $"level {level} on-screen dwell {dwellSeconds:0.00}s must stay readable");
+        Assert.That(midScreen / 60.0, Is.GreaterThanOrEqualTo(2.0),
+            "the middle of the pass must linger long enough to read REMOVE BEFORE FLIGHT");
+        Assert.That(minY, Is.GreaterThanOrEqualTo(hudClearance),
+            "the bomber must stay below the top HUD and inside the viewport");
+        Assert.That(maxY, Is.LessThan(150),
+            "the bomber must remain in the upper playfield rather than dropping into the combat lane");
+        Assert.That(Airstrike.CameraPitchRadians, Is.InRange(0.12f, 0.32f),
+            "a slight camera-facing tilt keeps the wing banner readable");
+        Assert.That(AirstrikeAudio.FlybySeconds(level), Is.EqualTo(Airstrike.FlightTicks(level) / 60f).Within(0.02f));
     }
 
     [Test]

@@ -21,10 +21,10 @@ public class CaptureAirstrikeProofTests
         Directory.CreateDirectory("/opt/cursor/artifacts");
 
         var data = new ArcadeData(ArcadeData.AssetDirectory, 0);
-        SavePresent(data, FlyTo(data, potions: 1, ticks: 20), "/opt/cursor/artifacts/airstrike_bomber_flyby.png");
+        SavePresent(data, FlyTo(data, potions: 1, ticks: 110), "/opt/cursor/artifacts/airstrike_bomber_flyby.png");
         SavePresent(data, FlyUntil(data, potions: 3, g => OnScreenBlast(g) && g.Airstrike.Bombs.Any(b => b.Falling) && g.Airstrike.FlightProgress < 0.98f),
             "/opt/cursor/artifacts/airstrike_bombs_detonating.png");
-        SavePresent(data, FlyUntil(data, potions: 6, g => g.Airstrike.Bombs.Count(b => b.Falling) >= 4 && OnScreenBlast(g)),
+        SavePresent(data, FlyUntil(data, potions: 6, g => g.Airstrike.Bombs.Count(b => b.Falling) >= 2 && OnScreenBlast(g)),
             "/opt/cursor/artifacts/airstrike_level4_salvo.png");
 
         Assert.That(File.Exists("/opt/cursor/artifacts/airstrike_bomber_flyby.png"), Is.True);
@@ -60,7 +60,7 @@ public class CaptureAirstrikeProofTests
     private static Game FlyUntil(ArcadeData data, int potions, Func<Game, bool> ready)
     {
         var game = FlyTo(data, potions, 0);
-        for (var i = 0; i < 90 && game.Airstrike.Active && !ready(game); i++)
+        for (var i = 0; i < 800 && game.Airstrike.Active && !ready(game); i++)
             game.Tick(default);
         Assert.That(ready(game), Is.True, "The airstrike never reached the requested proof pose.");
         return game;

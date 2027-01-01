@@ -9,6 +9,8 @@ internal static class AirstrikeAudio
     public const int PeakCeiling = 14000;
     public const int MaxExplosionVoices = 3;
 
+    public static float FlybySeconds(int level) => Airstrike.FlightTicks(level) / 60f;
+
     public static short[] Synthesize(AirstrikeCue cue, int level)
     {
         level = Math.Clamp(level, 1, 4);
@@ -17,7 +19,7 @@ internal static class AirstrikeAudio
 
     private static short[] Flyby(int level)
     {
-        var seconds = 0.85f + level * 0.12f;
+        var seconds = FlybySeconds(level);
         var count = (int)(SampleRate * seconds);
         var samples = new short[count];
         var rng = new Random(0xA15 + level * 97);
