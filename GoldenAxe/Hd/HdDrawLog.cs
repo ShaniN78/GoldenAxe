@@ -170,6 +170,34 @@ internal sealed class HdDrawLog
         screen.Pixels.CopyTo(m_hudBaseline, 0);
     }
 
+    /// <summary>Moves gameplay and priority masks with <see cref="PixelScreenData.OffsetScene"/>.</summary>
+    public void ShiftOverlayMasks(int dx, int dy, int width, int height)
+    {
+        if (dx == 0 && dy == 0)
+            return;
+        if (HasGameplayMask && GameplayMask != null)
+            ShiftMask(GameplayMask, dx, dy, width, height);
+        if (HasPriorityMask && PriorityMask != null)
+            ShiftMask(PriorityMask, dx, dy, width, height);
+    }
+
+    private static void ShiftMask(byte[] mask, int dx, int dy, int width, int height)
+    {
+        if (mask.Length < width * height)
+            return;
+        var shifted = new byte[width * height];
+        for (var y = 0; y < height; y++)
+        {
+            var sourceY = Math.Clamp(y - dy, 0, height - 1);
+            for (var x = 0; x < width; x++)
+            {
+                var sourceX = Math.Clamp(x - dx, 0, width - 1);
+                shifted[y * width + x] = mask[sourceY * width + sourceX];
+            }
+        }
+        shifted.CopyTo(mask, 0);
+    }
+
     public void FinishHudMask(PixelScreenData screen)
     {
         var length = screen.Width * screen.Height;

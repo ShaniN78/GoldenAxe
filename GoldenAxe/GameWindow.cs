@@ -15,7 +15,7 @@ internal sealed class GameWindow : Window
     private readonly Stopwatch m_statsClock = new();
     private int m_frames;
     private double m_fps;
-    private bool m_closed, m_pendingFrame, m_qualityKeyHeld, m_fpsKeyHeld;
+    private bool m_closed, m_pendingFrame, m_frameReady, m_qualityKeyHeld, m_fpsKeyHeld;
     private readonly bool m_offscreen;
     private readonly int[] m_frame = new int[ArcadeData.Width * ArcadeData.Height];
     private readonly int[] m_hdFrame = new int[ArcadeData.Width * HdAssetKeys.Scale * ArcadeData.Height * HdAssetKeys.Scale];
@@ -324,12 +324,15 @@ internal sealed class GameWindow : Window
         if (m_live3D.CpuReady)
             OnAssetsLoaded(m_live3D.FinishLoading(device));
         if (!m_live3D.Hosted) return;
-        if (!m_pendingFrame)
-        {
-            m_live3D.UploadNext();
-            return;
-        }
+        var pending = m_pendingFrame;
         m_pendingFrame = false;
+        if (!pending)
+            m_live3D.UploadNext();
+        // Avalonia may redraw the GL surface more often than the simulation. Always
+        // refill the host framebuffer so a skipped present cannot flash 2D sprites or
+        // an uninitialized NVIDIA back buffer.
+        if (!m_frameReady || !m_display.UseLive3D || !m_live3D.Available)
+            return;
         if (m_campaign.ActiveGame != null)
             PresentLive(m_campaign.ActiveGame, framebuffer, width, height);
         else if (m_campaign.TitleActive)
@@ -439,6 +442,7 @@ internal sealed class GameWindow : Window
             m_frames++;
         }
         m_backdrop.Update(m_frame, ClientSize);
+        m_frameReady = true;
     }
 
     private readonly int[] m_titleBackground = new int[ArcadeData.Width * ArcadeData.Height];
