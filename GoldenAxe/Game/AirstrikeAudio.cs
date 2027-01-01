@@ -6,6 +6,10 @@ namespace GoldenAxe;
 internal static class AirstrikeAudio
 {
     public const int SampleRate = 22050;
+    public const int PeakCeiling = 14000;
+    public const int MaxExplosionVoices = 3;
+
+    public static float FlybySeconds(int level) => Airstrike.FlightTicks(level) / 60f;
 
     public static short[] Synthesize(AirstrikeCue cue, int level)
     {
@@ -15,7 +19,7 @@ internal static class AirstrikeAudio
 
     private static short[] Flyby(int level)
     {
-        var seconds = 0.85f + level * 0.12f;
+        var seconds = FlybySeconds(level);
         var count = (int)(SampleRate * seconds);
         var samples = new short[count];
         var rng = new Random(0xA15 + level * 97);
@@ -33,7 +37,7 @@ internal static class AirstrikeAudio
             var tone = Math.Sin(phase) * 0.22 + Math.Sin(phase * 2.03) * 0.08;
             var whoosh = noise * (0.18 + 0.22 * (1 - Math.Abs(u - 0.45)));
             var sample = (tone + whoosh) * envelope * (0.55 + 0.1 * level);
-            samples[i] = (short)Math.Clamp(sample * 28000, short.MinValue, short.MaxValue);
+            samples[i] = Encode(sample);
         }
         return samples;
     }
@@ -52,8 +56,18 @@ internal static class AirstrikeAudio
             var crack = (rng.NextDouble() * 2 - 1) * Math.Exp(-u * 14);
             var rumble = Math.Sin(2 * Math.PI * 38 * t) * Math.Exp(-u * 4.2) * 0.45;
             var sample = (thump * 0.7 + crack * 0.35 + rumble) * (0.7 + 0.12 * level);
-            samples[i] = (short)Math.Clamp(sample * 30000, short.MinValue, short.MaxValue);
+            samples[i] = Encode(sample);
         }
         return samples;
+    }
+
+    /// <summary>Soft-clip into a ceiling that leaves room for music, arcade SFX and overlapping blasts.</summary>
+    internal static short Encode(double sample)
+    {
+        if (!double.IsFinite(sample))
+            return 0;
+        var limited = Math.Tanh(sample);
+        var pcm = (int)Math.Round(limited * PeakCeiling);
+        return (short)Math.Clamp(pcm, -PeakCeiling, PeakCeiling);
     }
 }

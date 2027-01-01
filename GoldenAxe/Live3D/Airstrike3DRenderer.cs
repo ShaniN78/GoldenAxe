@@ -219,6 +219,7 @@ internal sealed class Airstrike3DRenderer : IDisposable
         gl.Uniform2(m_locs.Shake, snapshot.SceneShake.X, snapshot.SceneShake.Y);
         gl.Uniform1(m_locs.FloorY, floorY);
         gl.Uniform1(m_locs.Yaw, 0f);
+        gl.Uniform1(m_locs.Pitch, Airstrike.CameraPitchRadians);
         gl.Enable(EnableCap.DepthTest);
         gl.DepthFunc(DepthFunction.Lequal);
     }
@@ -456,7 +457,7 @@ internal sealed class Airstrike3DRenderer : IDisposable
 
     private readonly struct Locs
     {
-        public readonly int Instance, Scale, Yaw, Bank, Camera, Shake, FloorY;
+        public readonly int Instance, Scale, Yaw, Pitch, Bank, Camera, Shake, FloorY;
         public readonly int Tint, BaseColor, UseTexture, Albedo, Emissive;
         public readonly int SunDir, SunColor, Ambient;
 
@@ -465,6 +466,7 @@ internal sealed class Airstrike3DRenderer : IDisposable
             Instance = gl.GetUniformLocation(program, "uInstance");
             Scale = gl.GetUniformLocation(program, "uScale");
             Yaw = gl.GetUniformLocation(program, "uYaw");
+            Pitch = gl.GetUniformLocation(program, "uPitch");
             Bank = gl.GetUniformLocation(program, "uBank");
             Camera = gl.GetUniformLocation(program, "uCamera");
             Shake = gl.GetUniformLocation(program, "uShake");
@@ -489,6 +491,7 @@ internal sealed class Airstrike3DRenderer : IDisposable
         uniform vec3 uInstance;
         uniform float uScale;
         uniform float uYaw;
+        uniform float uPitch;
         uniform float uBank;
         uniform vec2 uCamera;
         uniform vec2 uShake;
@@ -500,13 +503,17 @@ internal sealed class Airstrike3DRenderer : IDisposable
             float sy = sin(uYaw);
             float lx = aPos.x * cy + aPos.z * sy;
             float lz = -aPos.x * sy + aPos.z * cy;
+            float cp = cos(uPitch);
+            float sp = sin(uPitch);
+            float py = aPos.y * cp - lz * sp;
+            float pz = aPos.y * sp + lz * cp;
             float cb = cos(uBank);
             float sb = sin(uBank);
-            float bx = lx * cb - aPos.y * sb;
-            float by = lx * sb + aPos.y * cb;
+            float bx = lx * cb - py * sb;
+            float by = lx * sb + py * cb;
             float mx = bx * uScale;
             float my = by * uScale;
-            float mz = lz * uScale;
+            float mz = pz * uScale;
             float arcadeX = uInstance.x + mx;
             float arcadeZ = uInstance.y + mz;
             float arcadeY = uInstance.z - my;
@@ -516,7 +523,9 @@ internal sealed class Airstrike3DRenderer : IDisposable
             float t = clamp((arcadeZ - 3840.0) / 1408.0, 0.0, 1.0);
             float ndcZ = 1.0 - t * 2.0;
             gl_Position = vec4(sx / 160.0 - 1.0, 1.0 - syScreen / 112.0, ndcZ, 1.0);
-            vNrm = vec3(aNrm.x * cy + aNrm.z * sy, aNrm.y, -aNrm.x * sy + aNrm.z * cy);
+            float ny = aNrm.y * cp - (-aNrm.x * sy + aNrm.z * cy) * sp;
+            float nz = aNrm.y * sp + (-aNrm.x * sy + aNrm.z * cy) * cp;
+            vNrm = vec3(aNrm.x * cy + aNrm.z * sy, ny, nz);
             vUv = aUv;
         }
         """;

@@ -23,6 +23,7 @@ internal sealed class ArcadeAudio : IDisposable
 {
     internal const float EffectVolume = 0.8f;
     private readonly Dictionary<ArcadeSound, Sound> m_effects = [];
+    private readonly Dictionary<(AirstrikeCue Cue, int Level), Sound> m_airstrikeBank = [];
     private readonly List<Sound> m_airstrikeSounds = [];
     private readonly object m_lock = new();
     private Music m_music;
@@ -81,41 +82,94 @@ internal sealed class ArcadeAudio : IDisposable
 
     internal void PlayAirstrike(AirstrikeCue cue, float pan, int level)
     {
+        level = Math.Clamp(level, 1, 4);
+        var needsBank = false;
         lock (m_lock)
         {
             if (m_closed)
                 return;
+            needsBank = !m_airstrikeBank.ContainsKey((cue, level));
+        }
+
+        short[] pcm = needsBank ? AirstrikeAudio.Synthesize(cue, level) : null;
+
+        Sound bank = default;
+        if (pcm != null)
+        {
             try
             {
-                var pcm = AirstrikeAudio.Synthesize(cue, level);
-                unsafe
+                bank = LoadBankSound(pcm);
+            }
+            catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException)
+            {
+                System.Diagnostics.Trace.TraceWarning($"Airstrike audio unavailable: {ex.Message}");
+                return;
+            }
+        }
+
+        lock (m_lock)
+        {
+            if (m_closed)
+            {
+                if (Raylib.IsSoundValid(bank))
+                    Raylib.UnloadSound(bank);
+                return;
+            }
+            try
+            {
+                if (!m_airstrikeBank.TryGetValue((cue, level), out var source) || !Raylib.IsSoundValid(source))
                 {
-                    fixed (short* ptr = pcm)
-                    {
-                        var wave = new Wave
-                        {
-                            SampleCount = (uint)pcm.Length,
-                            SampleRate = AirstrikeAudio.SampleRate,
-                            SampleSize = 16,
-                            Channels = 1,
-                            Data = ptr
-                        };
-                        var sound = Raylib.LoadSoundFromWave(wave);
-                        if (!Raylib.IsSoundValid(sound))
-                            return;
-                        Raylib.SetSoundVolume(sound, EffectVolume * (cue == AirstrikeCue.Flyby ? 0.72f : 0.9f));
-                        Raylib.SetSoundPan(sound, 1 - pan);
-                        Raylib.PlaySound(sound);
-                        m_airstrikeSounds.Add(sound);
-                    }
+                    if (!Raylib.IsSoundValid(bank))
+                        return;
+                    m_airstrikeBank[(cue, level)] = bank;
+                    source = bank;
+                    bank = default;
                 }
+                else if (Raylib.IsSoundValid(bank))
+                    Raylib.UnloadSound(bank);
+
                 SweepFinishedAirstrikeSounds();
+                if (CountPlayingAirstrikeVoices() >= AirstrikeAudio.MaxExplosionVoices + 1)
+                    return;
+
+                var alias = Raylib.LoadSoundAlias(source);
+                if (!Raylib.IsSoundValid(alias))
+                    return;
+                Raylib.SetSoundVolume(alias, EffectVolume * (cue == AirstrikeCue.Flyby ? 0.55f : 0.48f));
+                Raylib.SetSoundPan(alias, 1 - pan);
+                Raylib.PlaySound(alias);
+                m_airstrikeSounds.Add(alias);
             }
             catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException)
             {
                 System.Diagnostics.Trace.TraceWarning($"Airstrike audio unavailable: {ex.Message}");
             }
         }
+    }
+
+    private static unsafe Sound LoadBankSound(short[] pcm)
+    {
+        fixed (short* ptr = pcm)
+        {
+            var wave = new Wave
+            {
+                SampleCount = (uint)pcm.Length,
+                SampleRate = AirstrikeAudio.SampleRate,
+                SampleSize = 16,
+                Channels = 1,
+                Data = ptr
+            };
+            return Raylib.LoadSoundFromWave(wave);
+        }
+    }
+
+    private int CountPlayingAirstrikeVoices()
+    {
+        var playing = 0;
+        foreach (var sound in m_airstrikeSounds)
+            if (Raylib.IsSoundValid(sound) && Raylib.IsSoundPlaying(sound))
+                playing++;
+        return playing;
     }
 
     private void SweepFinishedAirstrikeSounds()
@@ -126,7 +180,7 @@ internal sealed class ArcadeAudio : IDisposable
             if (Raylib.IsSoundValid(sound) && Raylib.IsSoundPlaying(sound))
                 continue;
             if (Raylib.IsSoundValid(sound))
-                Raylib.UnloadSound(sound);
+                Raylib.UnloadSoundAlias(sound);
             m_airstrikeSounds.RemoveAt(i);
         }
     }
@@ -185,6 +239,13 @@ internal sealed class ArcadeAudio : IDisposable
                     Raylib.PauseSound(sound);
                     m_pausedSounds.Add(sound);
                 }
+                foreach (var sound in m_airstrikeSounds)
+                {
+                    if (!Raylib.IsSoundValid(sound) || !Raylib.IsSoundPlaying(sound))
+                        continue;
+                    Raylib.PauseSound(sound);
+                    m_pausedSounds.Add(sound);
+                }
             }
             else
             {
@@ -205,6 +266,8 @@ internal sealed class ArcadeAudio : IDisposable
             {
                 if (m_closed)
                     return;
+                if (!m_paused)
+                    SweepFinishedAirstrikeSounds();
                 if (!m_paused && Raylib.IsMusicValid(m_music))
                     Raylib.UpdateMusicStream(m_music);
             }
@@ -231,8 +294,12 @@ internal sealed class ArcadeAudio : IDisposable
                     Raylib.UnloadSound(sound);
             foreach (var sound in m_airstrikeSounds)
                 if (Raylib.IsSoundValid(sound))
-                    Raylib.UnloadSound(sound);
+                    Raylib.UnloadSoundAlias(sound);
             m_airstrikeSounds.Clear();
+            foreach (var sound in m_airstrikeBank.Values)
+                if (Raylib.IsSoundValid(sound))
+                    Raylib.UnloadSound(sound);
+            m_airstrikeBank.Clear();
             Raylib.CloseAudioDevice();
         }
     }

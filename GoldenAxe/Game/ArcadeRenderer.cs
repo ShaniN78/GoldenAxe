@@ -294,7 +294,8 @@ internal sealed class ArcadeRenderer
                         Game.DoorPalette(entrance.X), door.X, door.Y + (open ? 2 : -3), false);
                 }
             }
-            if (actor.Kind == ActorKind.DeathAdder && actor.State == FighterState.Entering)
+            if (actor.Kind == ActorKind.DeathAdder && actor.State == FighterState.Entering &&
+                HideLive3DActor?.Invoke(actor) != true)
                 DeathAdderEntrance.Draw(screen, game, actor, this);
             if (actor.WaitingUnderMound)
             {
@@ -338,7 +339,7 @@ internal sealed class ArcadeRenderer
                     point.X + step.Dx * actor.Facing, point.Y + step.Dy, flip,
                     flash: actor.Flash > 0 && !magicTint, softFlash: effects, softenOutline: effects && IsCharacter(actor),
                     campfireWood: effects && actor.Kind == ActorKind.Campfire);
-            if (actor.Kind == ActorKind.BodyPile)
+            if (actor.Kind == ActorKind.BodyPile && !hide3D)
                 Sprite(screen, 1129 + actor.StateTicks / 6 % 4, DeathAdderEntrance.SnakePalette, point.X, point.Y, flip);
             if (magicTint && !hide3D)
                 DrawMagicTint(screen, game, step.Frame, actor.Palette, point.X + step.Dx * actor.Facing, point.Y + step.Dy, flip);
@@ -419,7 +420,10 @@ internal sealed class ArcadeRenderer
         var shake = AirstrikeDraw.CombineShake(MagicScreenShake.Sample(game.MagicTick - game.MagicShakeStart,
             game.MagicDuration - game.MagicShakeStart, game.MagicLevel), game);
         if (shake != default)
+        {
             screen.OffsetScene(shake.X, shake.Y);
+            HdLog?.ShiftOverlayMasks(shake.X, shake.Y, screen.Width, screen.Height);
+        }
         if (HdLog != null)
             HdLog.SceneShake = shake;
         ProfileStage?.Invoke("screen shake");

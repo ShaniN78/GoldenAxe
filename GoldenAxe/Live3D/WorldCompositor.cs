@@ -56,7 +56,9 @@ internal sealed class WorldCompositor : IDisposable
         var gl = m_gl;
         var texture = gl.GenTexture();
         gl.BindTexture(TextureTarget.Texture2D, texture);
-        gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba8, w, h, 0, PixelFormat.Rgba, PixelType.UnsignedByte, null);
+        var zeros = new byte[checked((int)(w * h * 4))];
+        fixed (byte* clear = zeros)
+            gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba8, w, h, 0, PixelFormat.Rgba, PixelType.UnsignedByte, clear);
         int filter = (int)(nearest ? TextureMinFilter.Nearest : TextureMinFilter.Linear);
         gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, filter);
         gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, filter);
