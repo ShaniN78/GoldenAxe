@@ -37,6 +37,7 @@ internal sealed class ArcadeRenderer
     private (int Stage, int Capacity) m_glowLayout;
     private (byte Strength, int[] Offsets)[] m_hudGlow;
     private readonly byte m_emberCore;
+    private readonly byte m_airstrikeHull, m_airstrikeShadow, m_airstrikeAccent, m_airstrikeBanner, m_airstrikeBannerInk;
     private readonly byte[] m_campfireWood;
     private readonly byte[] m_redTint, m_whiteTint;
     private readonly byte[] m_bloodColors;
@@ -59,6 +60,19 @@ internal sealed class ArcadeRenderer
 
     /// <summary>Live 3D hides the castle-rescue King and Princess sprites after their 3D bodies draw.</summary>
     internal bool HideLive3DCaptives { get; set; }
+
+    /// <summary>Live 3D hides the 2D airstrike overlay after the GLB flyby draws.</summary>
+    internal bool HideLive3DAirstrike { get; set; }
+
+    internal byte AirstrikeHull => m_airstrikeHull;
+    internal byte AirstrikeShadow => m_airstrikeShadow;
+    internal byte AirstrikeAccent => m_airstrikeAccent;
+    internal byte AirstrikeBanner => m_airstrikeBanner;
+    internal byte AirstrikeBannerInk => m_airstrikeBannerInk;
+    internal byte AirstrikeFire => m_orange;
+    internal byte AirstrikeCore => m_emberCore;
+    internal byte AirstrikeContrail => m_lightBlue;
+    internal byte AirstrikeCyan => m_blueLip;
 
     private enum EllipseEffect { Fire, Smoke, Magic, Dust, Shadow }
     private readonly record struct MagicVisual(int[] Effect, byte Opacity, byte GapOpacity)
@@ -91,6 +105,11 @@ internal sealed class ArcadeRenderer
         m_yellow = Color(255, 255, 0);
         m_livesYellow = Color(255, 203, 0);
         m_emberCore = Color(255, 202, 94);
+        m_airstrikeHull = Color(48, 28, 72);
+        m_airstrikeShadow = Color(12, 10, 16);
+        m_airstrikeAccent = Color(255, 64, 196);
+        m_airstrikeBanner = Color(220, 24, 32);
+        m_airstrikeBannerInk = Color(255, 236, 236);
         m_campfireWood = [Color(53, 31, 18), Color(79, 46, 24), Color(110, 64, 31)];
     }
 
@@ -233,6 +252,8 @@ internal sealed class ArcadeRenderer
         DrawFloorLightningTrail(screen, game);
         if (effects)
             DrawFloorLightningSmoke(screen, game);
+        if (!HideLive3DAirstrike)
+            AirstrikeDraw.DrawShadow(screen, game, this);
         // Flames cover fresh smoke; the lingering plume is revealed as they move away.
         if (effects)
             DrawDragonSmoke(screen, game);
@@ -371,6 +392,9 @@ internal sealed class ArcadeRenderer
         if (casting && !behindActors)
             DrawMagic(screen, game, effects, tint, effectOpacity, skipFloorExplosions: sortFloorExplosions);
         ProfileStage?.Invoke("magic");
+        if (!HideLive3DAirstrike)
+            AirstrikeDraw.DrawCraftAndOrdnance(screen, game, this);
+        ProfileStage?.Invoke("airstrike");
         if (effects)
         {
             DrawFireLighting(screen, game);
@@ -392,8 +416,8 @@ internal sealed class ArcadeRenderer
         ProfileStage?.Invoke("priority scenery");
         DrawSurf(screen, game, effects ? effectOpacity : (byte)0);
         ProfileStage?.Invoke("surf");
-        var shake = MagicScreenShake.Sample(game.MagicTick - game.MagicShakeStart,
-            game.MagicDuration - game.MagicShakeStart, game.MagicLevel);
+        var shake = AirstrikeDraw.CombineShake(MagicScreenShake.Sample(game.MagicTick - game.MagicShakeStart,
+            game.MagicDuration - game.MagicShakeStart, game.MagicLevel), game);
         if (shake != default)
             screen.OffsetScene(shake.X, shake.Y);
         if (HdLog != null)

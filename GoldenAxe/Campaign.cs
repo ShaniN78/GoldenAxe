@@ -136,6 +136,7 @@ internal sealed class Campaign : IDisposable
     {
         if (m_game != null)
             m_game.PlaySound = null;
+            m_game.PlayAirstrike = null;
         m_audio?.Dispose();
         m_map?.Dispose();
     }
@@ -327,6 +328,9 @@ internal sealed class Campaign : IDisposable
     /// <summary>When set, castle-rescue captives skip their 2D sprites so Live 3D can draw them.</summary>
     internal bool HideLive3DCaptives { get; set; }
 
+    /// <summary>When set, Live 3D draws the stealth bomber GLB and the 2D overlay stays hidden.</summary>
+    internal bool HideLive3DAirstrike { get; set; }
+
     public void CopyFrame(Span<int> destination) => m_pixels.CopyToBgra(destination);
 
     internal bool NeedsPresentedFrame => m_album?.NeedsPresentedFrame == true;
@@ -352,6 +356,7 @@ internal sealed class Campaign : IDisposable
             m_renderer.HdLog = HdLog;
             m_renderer.HideLive3DActor = HideLive3DActor;
             m_renderer.HideLive3DCaptives = HideLive3DCaptives;
+            m_renderer.HideLive3DAirstrike = HideLive3DAirstrike;
         }
         HdLog?.Clear();
         if (m_map != null)
@@ -473,7 +478,10 @@ internal sealed class Campaign : IDisposable
         m_game = game;
         m_checkpoint = game.CreateCheckpoint();
         if (m_audio != null)
+        {
             m_game.PlaySound = m_audio.Play;
+            m_game.PlayAirstrike = m_audio.PlayAirstrike;
+        }
     }
 
     private void LoadArea(int area)

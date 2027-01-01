@@ -86,7 +86,7 @@ internal sealed class Live3DPresenter : IDisposable
             paths.AddRange(Stage3Environment3D.ModelPaths());
             paths.AddRange([Stage1CliffRocks.WallModel, Stage1CliffRocks.EndModel,
                 Stage1Environment3D.PotionModel, Stage1Environment3D.FoodModel, CampScene3D.CampfireModel,
-                RunePuzzleDirector.ModelPath, Menu3DRenderer.EmblemPath]);
+                Airstrike.ModelPath, RunePuzzleDirector.ModelPath, Menu3DRenderer.EmblemPath]);
             foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 if (token.IsCancellationRequested) return;
@@ -144,6 +144,7 @@ internal sealed class Live3DPresenter : IDisposable
         m_models.TryLoad(Stage1Environment3D.PotionModel);
         m_models.TryLoad(Stage1Environment3D.FoodModel);
         m_models.TryLoad(CampScene3D.CampfireModel);
+        m_models.TryLoad(Airstrike.ModelPath);
         m_models.TryLoad(RunePuzzleDirector.ModelPath);
         m_decoded = m_models.Loaded.Count(m => m.Skinned);
         Available = true;
@@ -335,6 +336,8 @@ internal sealed class Live3DPresenter : IDisposable
 
     public bool ShouldSuppressSprite(Fighter actor, Game game) =>
         m_game == game && ShouldRender3D(actor, game) && m_drawnActors.Contains(actor.Id);
+
+    public bool CanDrawAirstrike => Available && (m_models.IsLoaded(Airstrike.ModelPath) || m_models.TryLoad(Airstrike.ModelPath) != null);
 
     public bool ShouldSuppressCaptives(Game game)
     {
